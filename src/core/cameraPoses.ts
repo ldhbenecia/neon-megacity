@@ -19,58 +19,35 @@ export interface CameraPose {
 }
 type Pose = CameraPose;
 
-/** Map-relative presets: the same framing whichever layout version is loaded. */
 const TOPDOWN_Y = Math.max(CITY.extentX, CITY.extentZ) / 2 + 700;
-/** Polar margin every preset keeps under maxPolarAngle (rad), shared with ux `fitPolar`. */
-export const POLAR_MARGIN = 0.01;
+export const POLAR_MARGIN = 0.01; // rad, 모든 프리셋이 maxPolarAngle 아래로 두는 여유(ux fitPolar와 공유)
 
-/**
- * OrbitControls limits applied by main.ts. Every camera preset must satisfy them,
- * otherwise controls.update() silently moves the camera on the first frame.
- * The camera always looks down at (or level with) its target: polar angle is
- * measured from +Y, so maxPolarAngle just under PI/2 keeps it above the horizon.
- * maxDistance lets the whole map fit the 55 deg view: the sphere around the map's half-diagonal
- * spans the vertical field of view, with 10 % to spare (v3 ~5700 m). Zoom-out scales around the
- * orbit target, and the camera itself stays inside cameraRing() (see below).
- */
 export const CAMERA_FOV = 55;
 const FIT_DISTANCE = Math.ceil(
   (Math.hypot(CITY.extentX, CITY.extentZ) / 2 / Math.sin(((CAMERA_FOV / 2) * Math.PI) / 180)) * 1.1,
 );
+// main.ts가 OrbitControls에 거는 한계. 프리셋이 벗어나면 첫 프레임의 controls.update()가 카메라를 말없이 옮긴다
 export const CAMERA_LIMITS = {
   minDistance: 20,
   maxDistance: Math.max(FIT_DISTANCE, TOPDOWN_Y + 700),
   maxPolarAngle: Math.PI * 0.495,
 } as const;
 
-// Everything below that reads LAYOUT is computed on first use, never at module evaluation: the
-// async boot evaluates app modules while the layout is still being generated in a Worker.
-
-/**
- * The camera stays this far (horizontally) from the map centre: inside the nearest ridge ring and
- * the ground disc, so their edges never stand between the camera and the city. A low zoom-out
- * therefore stops at the ring; looking down, the full maxDistance is reachable.
- */
+// LAYOUT을 읽는 값은 처음 쓸 때 계산한다: 부팅 중 앱 모듈은 레이아웃이 워커에서 만들어지는 동안 평가된다
 export function cameraRing(): number {
   return Math.min(...LAYOUT.ridges.map((r) => r.radius)) - 150;
 }
 
-/** Far plane: the farthest ridge seen from the zoom-out limit across the map. */
 export function cameraFar(): number {
   return CAMERA_LIMITS.maxDistance + Math.max(...LAYOUT.ridges.map((r) => r.radius)) + 500;
 }
 
 export interface StreetAnchor {
   kind: string;
-  /** Zone display name, used for the rig preset label. */
   name: string;
   want: Vec2;
 }
 
-/**
- * Where the eye-level street preset may go, in order of preference: a nightlife zone's grid
- * origin (layout v3, 홍대), then the sangga point of ART_DIRECTION 8.4 preset 3 (v2, 등불가).
- */
 export function streetAnchors(
   zones: readonly Pick<DistrictZone, 'kind' | 'name' | 'origin'>[],
 ): StreetAnchor[] {
@@ -88,13 +65,11 @@ function streetLook(road: Road, t: number, reverse: boolean): Pose {
   const len = Math.hypot(to.x - from.x, to.z - from.z);
   const ux = (to.x - from.x) / len;
   const uz = (to.z - from.z) / len;
-  // Keep 160 m of road ahead of the camera.
   const s = Math.min(reverse ? 1 - t : t, 1 - 160 / len) * len;
   const px = from.x + ux * s;
   const pz = from.z + uz * s;
   const tx = px + ux * 140;
   const tz = pz + uz * 140;
-  // A little over head height, so both rows of shop signs recede along the street.
   return {
     position: [px, surfaceHeight(px, pz) + STREET_EYE, pz],
     target: [tx, surfaceHeight(tx, tz) + 2, tz],
@@ -103,10 +78,6 @@ function streetLook(road: Road, t: number, reverse: boolean): Pose {
 
 const STREET_EYE = 8;
 
-/**
- * Buildings fronting the first 140 m of the view, counted on the side with fewer: a street lined
- * on both sides reads as an alley, one with a gap on one side reads as an open lot.
- */
 export function streetFrontage({ position: p, target: t }: Pose): number {
   const dx = t[0] - p[0];
   const dz = t[2] - p[2];
@@ -131,14 +102,10 @@ export function streetFrontage({ position: p, target: t }: Pose): number {
 
 const MIN_DROP = Math.tan(Math.PI / 2 - CAMERA_LIMITS.maxPolarAngle + POLAR_MARGIN);
 
-/** Inside maxPolarAngle (with margin), level enough to read as a street, no crest hides it. */
 function streetViewClear({ position: p, target: t }: Pose, strict = true): boolean {
   if (p[1] - t[1] < Math.hypot(t[0] - p[0], t[2] - p[2]) * MIN_DROP) return false;
   if (!strict) return terrainClear(p, t);
-  // A street dropping away down a slope fills the lower frame with dark roofs.
   if (Math.abs(p[1] - STREET_EYE - (t[1] - 2)) > 4) return false;
-  // No building over the first 80 m of the street below eye height (a low roof right in front of
-  // the lens fills the lower half of the frame).
   const dx = t[0] - p[0];
   const dz = t[2] - p[2];
   const len = Math.hypot(dx, dz);
@@ -146,8 +113,6 @@ function streetViewClear({ position: p, target: t }: Pose, strict = true): boole
     const x = p[0] + (dx / len) * d;
     const z = p[2] + (dz / len) * d;
     const ground = surfaceHeight(x, z);
-    // The street ahead stays level with the camera's own ground (a rise reads as a dark wall), and
-    // at road level: where the terrain lies above the flat road mesh it covers the street.
     if (Math.abs(ground - (p[1] - STREET_EYE)) > 2 || ground > 0.3) return false;
     for (let y = ground + 1; y < p[1]; y += 2) {
       if (buildingContaining(LAYOUT, x, y, z) !== null) return false;
@@ -156,7 +121,6 @@ function streetViewClear({ position: p, target: t }: Pose, strict = true): boole
   return terrainClear(p, t);
 }
 
-/** No terrain crest between the eye and the target. */
 function terrainClear(p: Tuple, t: Tuple): boolean {
   for (let i = 1; i < 20; i++) {
     const f = i / 20;
@@ -166,10 +130,6 @@ function terrainClear(p: Tuple, t: Tuple): boolean {
   return true;
 }
 
-/**
- * Shot along the center line of an `anchor.kind` street: among the streets near `anchor.want`
- * whose view (either direction) is clear of hills, the one lined best on both sides.
- */
 export function streetPose(roads: readonly Road[], anchor: StreetAnchor): Pose | null {
   const { want } = anchor;
   const candidates: { road: Road; t: number; d: number }[] = [];
@@ -180,7 +140,6 @@ export function streetPose(roads: readonly Road[], anchor: StreetAnchor): Pose |
     candidates.push({ road, t, d: pointSegmentDistance(want, road.a, road.b) });
   }
   candidates.sort((x, y) => x.d - y.d);
-  // The anchor's quarter only: the best-lined level street there, else the nearest clear one.
   const near = (q: Pose): boolean =>
     Math.hypot(q.position[0] - want.x, q.position[2] - want.z) < STREET_REACH;
   let best: { pose: Pose; score: number } | null = null;
@@ -214,7 +173,6 @@ function findStreet(): { pose: Pose; anchor: StreetAnchor } | null {
 
 let streetCache: { pose: Pose; anchor: StreetAnchor } | null | undefined;
 
-/** First anchor with a clear street view, or null (the preset then uses streetFallback()). */
 export function streetPreset(): { pose: Pose; anchor: StreetAnchor } | null {
   if (streetCache === undefined) streetCache = findStreet();
   return streetCache;
@@ -226,7 +184,6 @@ const lifted = (x: number, y: number, z: number, clear: number): [number, number
   z,
 ];
 
-/** Lowers the target just enough that the view keeps POLAR_MARGIN under maxPolarAngle. */
 function levelFit(pose: Pose): Pose {
   const [px, py, pz] = pose.position;
   const [tx, ty, tz] = pose.target;
@@ -235,7 +192,6 @@ function levelFit(pose: Pose): Pose {
   return ty <= maxY ? pose : { position: pose.position, target: [tx, maxY, tz] };
 }
 
-/** Pose kept above the terrain (camera 5 m, target 1 m) and inside the polar limit. */
 const pose = (p: Tuple, t: Tuple): Pose =>
   levelFit({
     position: lifted(p[0], p[1], p[2], 5),
@@ -260,15 +216,10 @@ const bridge = (id: string): (typeof LAYOUT.bridges)[number] => {
   return br;
 };
 
-/**
- * Trees and buildings standing in the near part of the view (closer than 60 m, within 40 degrees
- * of the line of sight): at that range a tree crown or a corner fills a quarter of the frame.
- */
 export function nearBlockers({ position: p, target: t }: Pose): number {
   const dx = t[0] - p[0];
   const dz = t[2] - p[2];
   const len = Math.hypot(dx, dz);
-  // No line of sight to judge: count it as blocked.
   if (len < 1) return Infinity;
   const ux = dx / len;
   const uz = dz / len;
@@ -289,10 +240,6 @@ export function nearBlockers({ position: p, target: t }: Pose): number {
   return n;
 }
 
-/**
- * Above the traffic on a named road's centre line, looking 250 m down the road: the first spot
- * from 8 % along with no tree or building close in front of the lens.
- */
 function roadPose(id: string): Pose {
   const r = LAYOUT.namedRoads.find((n) => n.id === id);
   const a = r?.points[0];
@@ -318,29 +265,18 @@ function roadPose(id: string): Pose {
   return at(0.08);
 }
 
-/**
- * The same view with the orbit target moved along the line of sight to the point nearest `near`
- * (horizontally): orbiting and the current-zone label then follow the subject in the foreground,
- * not a landmark far behind it.
- */
 function pivotNear(view: Pose, near: Vec2): Pose {
   const [px, py, pz] = view.position;
   const [tx, ty, tz] = view.target;
   const dx = tx - px;
   const dz = tz - pz;
   const h2 = Math.max(dx * dx + dz * dz, 1e-6);
-  // Never onto the camera itself: the orbit needs a target some way out.
   const f = Math.min(1, Math.max(0.05, ((near.x - px) * dx + (near.z - pz) * dz) / h2));
   return { position: view.position, target: [px + dx * f, py + (ty - py) * f, pz + dz * f] };
 }
 
-/**
- * Slope from the eye to the top edge of the frame when the camera looks as level as the polar
- * limit allows, with about 3 degrees of headroom.
- */
 const TOP_SLOPE = Math.tan(((CAMERA_FOV / 2 - 3) * Math.PI) / 180 - Math.atan(MIN_DROP));
 
-/** Line from the eye to half the hero's height passes no other building. */
 function heroInSight(
   e: Tuple,
   hero: { x: number; z: number; h: number; id: number | null },
@@ -356,10 +292,6 @@ function heroInSight(
   return true;
 }
 
-/**
- * A point over the Han from which the whole landmark tower fits the frame (top included) with
- * nothing standing in front of it: the open water the tower rises behind, nearest to `near`.
- */
 function overWaterView(id: LandmarkId, near: Vec2, eye: number, fallback: Pose): Pose {
   const l = LAYOUT.landmarks.find((m) => m.id === id);
   if (!l) throw new Error(`layout has no landmark ${id}`);
@@ -382,23 +314,17 @@ function overWaterView(id: LandmarkId, near: Vec2, eye: number, fallback: Pose):
       const e: Tuple = [x, Math.max(eye, surfaceHeight(x, z) + 5), z];
       const score = Math.hypot(x - near.x, z - near.z);
       if (best && score >= best.d) continue;
-      // ?cam= poses skip the rig's safePose: the spot itself must already be a legal camera.
+      // ?cam= 포즈는 리그의 safePose를 거치지 않으므로 자리 자체가 합법이어야 한다
       if (Math.hypot(x, z) > cameraRing() || buildingContaining(LAYOUT, x, e[1], z) !== null)
         continue;
       if (!heroInSight(e, { x: l.x, z: l.z, h: l.h, id: l.buildingId })) continue;
       best = { e, d: score };
     }
   }
-  // A layout without such a spot keeps the old fixed framing rather than failing every preset.
   if (!best) return fallback;
   return pose(best.e, [l.x, best.e[1], l.z]);
 }
 
-/**
- * SEOUL.md 6 viewpoints, keyed by `?cam=` name, all derived from layout features (bridges,
- * landmarks, mountain peaks, named roads, map extents) so the framing follows layout changes.
- * Heights over hills are terrain-relative, so lower mountains move the cameras with them.
- */
 const SEOUL_KEYS = [
   'banpo',
   'yeouido',
@@ -414,7 +340,6 @@ type SeoulKey = (typeof SEOUL_KEYS)[number];
 
 function seoulPoses(): Record<SeoulKey, Pose> {
   const banpo = bridge('br-banpo');
-  // South abutment (b) plus 20 m down the span, looking back across to the north landing.
   const bu = Math.hypot(banpo.b.x - banpo.a.x, banpo.b.z - banpo.a.z);
   const bx = banpo.b.x + ((banpo.b.x - banpo.a.x) / bu) * 20;
   const bz = banpo.b.z + ((banpo.b.z - banpo.a.z) / bu) * 20;
@@ -427,22 +352,18 @@ function seoulPoses(): Record<SeoulKey, Pose> {
   const sx = (seongsu.a.x + seongsu.b.x) / 2;
   const sz = (seongsu.a.z + seongsu.b.z) / 2;
   return {
-    // Off the south end of the bridge over the water, far enough back for the Yongsan tower's top.
     banpo: overWaterView(
       'yongsan-apex',
       { x: bx, z: bz },
       70,
       pose([bx, banpo.deckY + 22, bz], [banpo.landA.x, 10, banpo.landA.z]),
     ),
-    // Over the river east of the island, looking down at the cluster around the gold tower.
     yeouido: pose([gold.x + 510, 260, gold.z - 120], [gold.x, 140, gold.z]),
-    // Just off the summit, over Yongsan's towers toward Yeouido and the river bend.
     namsan: pose(
       [mast.x + 26, surfaceHeight(mast.x + 26, mast.z + 29) + 80, mast.z + 29],
       [(apex.x + gold.x) / 2, 60, (apex.z + gold.z) / 2],
     ),
     teheran: roadPose('rd-teheran'),
-    // Above the truss at mid-span, looking upstream to the Jamsil landmark.
     seongsu: levelFit({ position: [sx, seongsu.deckY + 20, sz], target: [blade.x, 10, blade.z] }),
     jamsil: overWaterView(
       'jamsil-blade',
@@ -450,7 +371,6 @@ function seoulPoses(): Record<SeoulKey, Pose> {
       70,
       pose([blade.x - 450, 70, blade.z - 720], [blade.x, 50, blade.z]),
     ),
-    // From Bugak's ridge over the palace and old town to the Namsan mast, orbiting the palace.
     bugak: pivotNear(
       pose(
         [bugak.x, surfaceHeight(bugak.x, bugak.z + 10) + 40, bugak.z + 10],
@@ -467,10 +387,6 @@ let seoulCache: ReturnType<typeof seoulPoses> | undefined;
 const seoul = (): ReturnType<typeof seoulPoses> => (seoulCache ??= seoulPoses());
 
 let fallbackCache: CameraPose | undefined;
-/**
- * Used when no street of any anchor gives a clear view: eye level at the first anchor point
- * (홍대's grid origin), looking 70 m north-east.
- */
 export function streetFallback(): CameraPose {
   if (!fallbackCache) {
     const w = streetAnchors(LAYOUT.districts)[0]?.want ?? { x: 0, z: 0 };
@@ -479,7 +395,6 @@ export function streetFallback(): CameraPose {
   return fallbackCache;
 }
 
-/** One lazy getter per SEOUL_KEYS entry: a viewpoint added there is reachable by `?cam=` too. */
 const seoulGetters = Object.defineProperties(
   {},
   Object.fromEntries(SEOUL_KEYS.map((k) => [k, { enumerable: true, get: (): Pose => seoul()[k] }])),
@@ -490,11 +405,10 @@ export const CAMERA_PRESETS = Object.defineProperties(
   {
     ...Object.getOwnPropertyDescriptors(seoulGetters),
     ...Object.getOwnPropertyDescriptors({
-      /** 홍대 alley: the nearest clear nightlife street (see `streetPreset`). */
       get hongdae(): Pose {
         return streetPreset()?.pose ?? streetFallback();
       },
-      /** Aliases kept for e2e, screenshots and old links. */
+      // e2e, 스크린샷, 옛 링크가 쓰는 별칭
       get skyline(): Pose {
         return seoul().banpo;
       },
@@ -510,7 +424,6 @@ export const CAMERA_PRESETS = Object.defineProperties(
 
 export type CameraPreset = keyof typeof CAMERA_PRESETS;
 
-/** Pose of a named preset (preferred accessor). */
 export function cameraPreset(name: CameraPreset): CameraPose {
   return CAMERA_PRESETS[name];
 }

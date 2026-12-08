@@ -1,10 +1,3 @@
-// URL query hooks for deterministic screenshots and debugging.
-//   ?time=0..1   fixed time of day (pauses the cycle)
-//   ?cam=<name>  preset camera pose
-//   ?rain=0..1   initial rain intensity
-//   ?nogui       hide the lil-gui panel
-//   ?quality=high|medium|low|ci  render tier (ci: software GL test tier, see Quality)
-
 import { CAMERA_PRESETS, type CameraPreset } from './cameraPoses';
 import type { Quality } from './types';
 
