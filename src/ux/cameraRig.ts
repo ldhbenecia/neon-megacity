@@ -12,8 +12,8 @@ import {
 } from './collision';
 import type { Hud, RigMode } from './hud';
 import { reducedMotion } from './loader';
+import { clamp } from '../city/math';
 import {
-  clamp,
   dampFactor,
   fitPolar,
   flightPose,

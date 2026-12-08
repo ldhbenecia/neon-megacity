@@ -8,7 +8,8 @@ import {
 } from '../city/layout';
 import { CAMERA_LIMITS, cameraPreset, type CameraPreset } from '../core/query';
 import { cameraFloor, resolveCollision, targetFloor } from './collision';
-import { clamp, fitPolar, type Pose } from './motion';
+import { clamp } from '../city/math';
+import { fitPolar, type Pose } from './motion';
 
 export interface RigPreset extends Pose {
   key: number;

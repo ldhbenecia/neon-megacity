@@ -137,10 +137,10 @@ export class QualityController {
   get medianMs(): number {
     const n = this.samples.length;
     if (n === 0) return 0;
-    this.sorted.fill(Infinity);
-    for (let i = 0; i < n; i++) this.sorted[i] = this.samples[i] ?? Infinity;
-    this.sorted.sort();
-    return (this.sorted[n >> 1] ?? 0) * 1000;
+    const window = this.sorted.subarray(0, n);
+    for (let i = 0; i < n; i++) window[i] = this.samples[i] ?? Infinity;
+    window.sort();
+    return (window[n >> 1] ?? 0) * 1000;
   }
 
   /** Feed one frame (seconds). Hitches over 0.25 s (tab switch, GC, compile) are ignored. */
@@ -231,11 +231,7 @@ export class QualityController {
     if (!tierChanged && dpr === this.state.dpr) return null;
     this.state = { tier: next.tier, dpr };
     if (!keepLastUp) this.lastUp = null;
-    this.samples = [];
-    this.sum = 0;
-    this.slowFor = 0;
-    this.fastFor = 0;
-    this.sinceStep = 0;
+    this.clearWindow();
     return { tier: next.tier, dpr, tierChanged };
   }
 }

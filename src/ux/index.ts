@@ -1,3 +1,4 @@
+import { smoothstep } from '../city/math';
 import type { CameraPreset } from '../core/query';
 import type { Ctx, Quality } from '../core/types';
 import { createCameraRig, type CameraRig, type RigDebug } from './cameraRig';
@@ -23,7 +24,7 @@ import {
 import { parseUxQuery, poseInLimits } from './query';
 import type { Ui } from './ui';
 
-export { createLoader, nextFrame, type Loader } from './loader';
+export { createLoader, nextFrame } from './loader';
 export { parseUxQuery } from './query';
 
 export interface Ux {
@@ -177,9 +178,9 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     beforeUpdate(dt, t) {
       if (power) {
         power.t += dt;
-        const x = Math.min(1, power.t / (reduceMotion ? 0.4 : POWER_S));
-        ctx.env.powerOn = x * x * (3 - 2 * x);
-        if (x >= 1) {
+        const dur = reduceMotion ? 0.4 : POWER_S;
+        ctx.env.powerOn = smoothstep(0, dur, power.t);
+        if (power.t >= dur) {
           power = null;
           powered = true;
           // The hint's 7 s start once the city is lit: on a slow device the ramp itself can take

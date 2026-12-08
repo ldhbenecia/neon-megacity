@@ -34,7 +34,6 @@ export interface Perf {
   dispose(): void;
 }
 
-export const DPR_CAP = 1.5;
 export const LOW_DPR = 0.5;
 
 export interface PerfOptions {
