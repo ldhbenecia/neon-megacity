@@ -1,6 +1,6 @@
 import type { BuildingSpec, Vec3 } from '../city/layout';
 
-import { clamp } from '../city/math';
+import { DEG, clamp } from '../city/math';
 
 export function easeInOutCubic(t: number): number {
   const x = clamp(t, 0, 1);
@@ -79,8 +79,6 @@ export function flightPose(f: Flight, time: number, out: Pose): Pose {
   out.target.z = lerp(f.from.target.z, f.to.target.z, e);
   return out;
 }
-
-const DEG = Math.PI / 180;
 
 export function frameBuilding(
   b: Pick<BuildingSpec, 'x' | 'z' | 'w' | 'd' | 'h' | 'baseY'>,

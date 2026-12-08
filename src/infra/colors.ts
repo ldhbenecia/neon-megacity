@@ -1,13 +1,9 @@
 // 정점 색은 linear RGB. HDR 배수는 ART_DIRECTION 2.3 / 3.2, 런타임 밝기(neonGain × powerOn)는 재질이 곱한다.
-import { Color } from 'three';
+import { linearRgb } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import type { RGB } from './mesh';
 
-// setHex가 ColorManagement로 sRGB를 linear로 바꾼다.
-export function lin(hex: number, mul = 1): RGB {
-  const c = new Color().setHex(hex);
-  return [c.r * mul, c.g * mul, c.b * mul];
-}
+export const lin = linearRgb;
 
 export interface InfraColors {
   asphalt: RGB;

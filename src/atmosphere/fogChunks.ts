@@ -1,8 +1,7 @@
 // 머티리얼 컴파일 전에 설치해야 한다: three는 #include를 컴파일 시점에 푼다
+import { glslFloat } from '../core/shaders/glsl';
 import { ShaderChunk, ShaderLib, type IUniform } from 'three';
 import { FAR_HAZE, FOG_UNIFORMS, HEIGHT_FOG, SUN_SCATTER_POWER } from '../core/shaders/emissiveFog';
-
-const f = (n: number): string => n.toFixed(4);
 
 const FOG_PARS_VERTEX = /* glsl */ `
 #ifdef USE_FOG
@@ -44,7 +43,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
   }
   float cityFogThin( float y, float h ) {
     float top = cityFogHeight.y;
-    float c = max( ${f(HEIGHT_FOG.clearTop)}, h + 1.0 );
+    float c = max( ${glslFloat(HEIGHT_FOG.clearTop)}, h + 1.0 );
     if ( y < h ) return cityFogFloor( y, h );
     float atH = ( 1.0 - top ) * h * 0.5;
     if ( y < c ) {
@@ -74,11 +73,11 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
         float fClear = 1.0 - ( cityFogThin( fHi, fH ) - cityFogThin( fLo, fH ) ) / fD;
         // 가파른 광선만 맑은 상층을 쓴다
         float fSteep = abs( vFogWorld.y ) / max( length( vFogWorld ), 1e-3 );
-        float fW = smoothstep( ${f(HEIGHT_FOG.clearSteep[0])}, ${f(HEIGHT_FOG.clearSteep[1])}, fSteep );
+        float fW = smoothstep( ${glslFloat(HEIGHT_FOG.clearSteep[0])}, ${glslFloat(HEIGHT_FOG.clearSteep[1])}, fSteep );
         fh = min( fh, mix( fFloor, fClear, fW ) );
       }
       // 멀리 위에서 보면 fy가 y = 0 근처에서 반올림 오차가 나서 그 아래에서 물 보정을 램프한다(공원 y -2, 물 -4)
-      fh *= mix( 1.0, cityFogHeight.z, 1.0 - smoothstep( ${f(HEIGHT_FOG.waterRamp[1])}, ${f(HEIGHT_FOG.waterRamp[0])}, fy ) );
+      fh *= mix( 1.0, cityFogHeight.z, 1.0 - smoothstep( ${glslFloat(HEIGHT_FOG.waterRamp[1])}, ${glslFloat(HEIGHT_FOG.waterRamp[0])}, fy ) );
       fogF = min( fogF * fh, 1.0 );
     }
     return fogF;
@@ -107,7 +106,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
     float dl = length( vFogWorld.xz );
     float steep = abs( vFogWorld.y ) / max( length( vFogWorld ), 1e-3 );
     float t = smoothstep( cityFogFar.x, cityFogFar.y, dl ) * cityFogFar.z
-      * ( 1.0 - smoothstep( ${f(FAR_HAZE.steep[0])}, ${f(FAR_HAZE.steep[1])}, steep ) );
+      * ( 1.0 - smoothstep( ${glslFloat(FAR_HAZE.steep[0])}, ${glslFloat(FAR_HAZE.steep[1])}, steep ) );
     return t > 0.0 ? mix( color, cityFogFarColor(), t ) : color;
   }
 #endif

@@ -1,3 +1,4 @@
+import { wrap01 } from '../city/math';
 import { clockMinutes } from '../core/clock';
 import type { Env } from '../core/types';
 import type { On } from './dom';
@@ -11,7 +12,7 @@ export function wireTimeline(env: Env, on: On): { update(): void } {
   let scrubbing = false;
   const setTime = (t: number): void => {
     env.timeLocked = true;
-    env.timeOfDay = ((t % 1) + 1) % 1;
+    env.timeOfDay = wrap01(t);
   };
   on(input, 'input', () => {
     if (!input) return;

@@ -11,7 +11,7 @@ import {
   targetFloor,
 } from './collision';
 import type { Hud, RigMode } from './hud';
-import { reducedMotion } from './loader';
+import { reducedMotion } from '../core/reducedMotion';
 import { clamp } from '../city/math';
 import {
   dampFactor,

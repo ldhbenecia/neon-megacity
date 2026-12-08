@@ -1,4 +1,4 @@
-import { DEG } from './sun';
+import { DEG } from '../city/math';
 
 export interface ShadowFrame {
   cx: number;

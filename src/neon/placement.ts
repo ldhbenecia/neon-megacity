@@ -1,5 +1,5 @@
 import { createRng } from '../core/random';
-import { baseKind, isUnbuilt, type Layout } from '../city/layout';
+import { baseKind, isUnbuilt, topTier, type Layout } from '../city/layout';
 import type { Catalog } from './catalog';
 import { CARGO_CROWN } from './content';
 import { placeBanners } from './banners';
@@ -17,7 +17,6 @@ import {
   placeRings,
   placeScreens,
   roofUsable,
-  topTier,
 } from './towerSigns';
 import {
   ALLEY_BLADE_MAX,

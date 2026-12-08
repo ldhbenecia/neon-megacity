@@ -1,5 +1,6 @@
+import { wrap01 } from '../city/math';
 export function clockMinutes(timeOfDay: number): number {
-  const t = ((timeOfDay % 1) + 1) % 1;
+  const t = wrap01(timeOfDay);
   return Math.floor(t * 24 * 60 + 1e-6) % 1440; // m / 1440 × 1440이 m 바로 아래로 떨어질 수 있다
 }
 

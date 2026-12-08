@@ -7,7 +7,7 @@ import {
   type Vec3,
 } from '../city/layout';
 import { MATERIAL, NEON, type NeonName } from '../core/palette';
-import { hdrColor } from './geom';
+import { linearRgb } from '../core/color';
 import type { LightCandidate } from './lights';
 import type { nearestRoadIndex } from './roadIndex';
 import type { FlatSign, Placement } from './signBase';
@@ -20,7 +20,7 @@ const MAX_DECALS = 1500;
 export const DECAL_ROAD_GAP = 0.5; // 차도 가장자리에서 이 거리(m)까지는 도로면 높이
 const SHOP_POOL_MAX = 400;
 const SHOP_POOL_R = 3.5;
-const shopPool = hdrColor(NEON.windowWarm.hex, 0.8);
+const shopPool = linearRgb(NEON.windowWarm.hex, 0.8);
 
 const SCREEN_HUES: readonly NeonName[] = ['neonCyan', 'neonOrange', 'neonMagenta'];
 
@@ -178,7 +178,10 @@ export function lightCandidates(P: Placement, street: StreetPlan): LightCandidat
       x: l.hx,
       y: l.hy - 0.5,
       z: l.hz,
-      color: hdrColor(l.kind === 'core' ? MATERIAL.streetLightCore : MATERIAL.streetLightSodium, 1),
+      color: linearRgb(
+        l.kind === 'core' ? MATERIAL.streetLightCore : MATERIAL.streetLightSodium,
+        1,
+      ),
       intensity: 120,
       distance: 38,
     });
@@ -200,7 +203,7 @@ export function lightCandidates(P: Placement, street: StreetPlan): LightCandidat
       x: st.x,
       y: st.y + 1.6,
       z: st.z,
-      color: hdrColor(NEON.neonOrange.hex, 1),
+      color: linearRgb(NEON.neonOrange.hex, 1),
       intensity: 70,
       distance: 18,
     });
@@ -254,7 +257,7 @@ const SCREEN_LIGHT_INTENSITY = 3500;
 const SCREEN_LIGHT_WHITE = 0.5;
 
 function screenLightColor(hex: number): [number, number, number] {
-  const [r, g, b] = hdrColor(hex, 1);
+  const [r, g, b] = linearRgb(hex, 1);
   const w = SCREEN_LIGHT_WHITE;
   return [r + (1 - r) * w, g + (1 - g) * w, b + (1 - b) * w];
 }

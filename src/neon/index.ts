@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reducedMotion } from '../core/reducedMotion';
 import {
   buildingFaces,
   deckHeightAt,
@@ -12,7 +13,7 @@ import type { CityModuleInstance, Ctx, Quality } from '../core/types';
 import { buildAtlas } from './atlas';
 import { buildCatalog } from './catalog';
 import { createNeonUniforms } from './glsl';
-import { hdrColor } from './geom';
+import { linearRgb } from '../core/color';
 import {
   bridgePaths,
   groundPaths,
@@ -88,8 +89,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
 
   const shared = createNeonUniforms();
-  const reduce =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = reducedMotion();
   shared.uMotion.value = reduce ? 0 : 1;
   shared.uScroll.value = reduce ? 0.3 : 1;
 
@@ -176,7 +176,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   bannerCables.count = wires.length;
   bannerCables.computeBoundingSphere();
   bannerCables.name = 'neon-banner-cables';
-  const warmBulb = hdrColor(NEON.windowWarm.hex, BULB_HDR);
+  const warmBulb = linearRgb(NEON.windowWarm.hex, BULB_HDR);
   const bulbs: SolidInstance[] = strings.flatMap((st, si) =>
     bulbPositions(st).map((p, i) => ({
       x: p.x,
@@ -281,7 +281,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const publish = (): void => {
     if (typeof window === 'undefined') return;
     const drawn = traffic.drawn();
-    (window as unknown as { __neon?: unknown }).__neon = {
+    window.__neon = {
       quality: tier,
       signs: P.flats.length + street.flats.length,
       tubes: P.tubes.length,

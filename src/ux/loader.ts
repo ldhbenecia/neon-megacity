@@ -1,3 +1,4 @@
+import { reducedMotion } from '../core/reducedMotion';
 import {
   activeSegment,
   createProgress,
@@ -30,9 +31,6 @@ const STAGE_TEXT: Record<string, [running: string, done: string]> = {
   compile: ['셰이더 예열 중…', '셰이더 예열 완료'],
   'first-frame': ['첫 프레임 렌더 중…', '전력 투입'],
 };
-
-export const reducedMotion = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function createLoader(root: HTMLElement | null = document.getElementById('boot')): Loader {
   let state: ProgressState = createProgress();

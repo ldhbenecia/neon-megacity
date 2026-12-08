@@ -1,6 +1,6 @@
 // zoneAt 분류: 강변 띠가 먼저, 그다음 정의 순서에서 처음 포함하는 구역(다각형은 겹쳐도 된다). 강둑 띠는 강까지 거리로 판정해 polygon은 윤곽일 뿐이다
 import { CALLS } from './calls';
-import { clamp, pointInPolygon, pointSegmentDistance } from './math';
+import { DEG, clamp, pointInPolygon, pointSegmentDistance } from './math';
 import {
   HALF_X,
   HALF_Z,
@@ -16,8 +16,6 @@ import {
   riverZ,
 } from './river';
 import type { DistrictKind, DistrictZone, RoadKind, Vec2, ZoneHeights } from './types';
-
-const DEG = Math.PI / 180;
 
 export function riversideHalfAt(x: number): number {
   return riverWidthAt(x) / 2 + RIVER.bandWidth;

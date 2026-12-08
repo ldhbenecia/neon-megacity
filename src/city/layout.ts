@@ -82,6 +82,7 @@ export {
   raycastBuildings,
   buildingFaces,
   buildingTop,
+  topTier,
   roadSurfaceY,
   ROAD_Y,
   HILL_ROAD_Y,

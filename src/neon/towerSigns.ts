@@ -1,5 +1,5 @@
 import type { Rng } from '../core/random';
-import type { BuildingFace, BuildingSpec, Tier } from '../city/layout';
+import { topTier, type BuildingFace, type BuildingSpec } from '../city/layout';
 import { firstHit, type Solid } from './solids';
 import {
   Anim,
@@ -16,10 +16,6 @@ import {
   type Ctx,
   type Rect,
 } from './signBase';
-
-export function topTier(b: BuildingSpec): Tier | undefined {
-  return b.tiers[b.tiers.length - 1];
-}
 
 export function placeCrown(
   c: Ctx,

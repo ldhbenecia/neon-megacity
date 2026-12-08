@@ -1,3 +1,4 @@
+import { glslFloat } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
 import { smoothstep } from '../city/math';
@@ -55,7 +56,6 @@ export function rimWallColor(
 // 원판 가장자리가 보이지 않게 지면을 능선 바닥색으로 바랜다. 색은 FOG_UNIFORMS로 모든 안개 재질이 공유한다.
 export function createRim(ridge: Ridge): Rim {
   const base = new THREE.Color().setHex(RIDGE_COLORS[ridge.id]);
-  const f = (v: number): string => v.toFixed(3);
   const band = rimBand(ridge);
   const fog = rimWallFog(ridge);
   const sun = new THREE.Color();
@@ -65,7 +65,7 @@ export function createRim(ridge: Ridge): Rim {
   const farAnti = FOG_UNIFORMS.cityFogFarAnti.value;
   const tail = /* glsl */ `
 #ifdef CITY_FOG
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, cityFogFarColor(), smoothstep( ${f(band.start)}, ${f(band.end)}, length( vRimWorld.xz ) ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, cityFogFarColor(), smoothstep( ${glslFloat(band.start, 3)}, ${glslFloat(band.end, 3)}, length( vRimWorld.xz ) ) );
 #endif
 `;
   const patchShader = (shader: THREE.WebGLProgramParametersWithUniforms): void => {
@@ -82,7 +82,8 @@ export function createRim(ridge: Ridge): Rim {
   return {
     patch(material) {
       material.onBeforeCompile = patchShader;
-      material.customProgramCacheKey = () => `terrain-rim:${f(band.start)}:${f(band.end)}`;
+      material.customProgramCacheKey = () =>
+        `terrain-rim:${glslFloat(band.start, 3)}:${glslFloat(band.end, 3)}`;
     },
     patchShader,
     update(env) {
