@@ -22,6 +22,32 @@ function raised(x: number, z: number): boolean {
   return false;
 }
 
+/**
+ * Which base cells split into MOUNTAIN_CELL cells (row-major, 1 = split): decided for all first, so
+ * a shared edge knows both sides. Sampled at corners, centre and edge midpoints so a small rise
+ * between corners still splits.
+ */
+export function mountainSplit(xs: readonly number[], zs: readonly number[]): Uint8Array {
+  const cw = xs.length - 1;
+  const split = new Uint8Array(cw * (zs.length - 1));
+  for (let j = 0; j < zs.length - 1; j++) {
+    for (let i = 0; i < cw; i++) {
+      const x0 = xs[i] ?? 0;
+      const x1 = xs[i + 1] ?? 0;
+      const z0 = zs[j] ?? 0;
+      const z1 = zs[j + 1] ?? 0;
+      let hit = false;
+      for (const fx of [0, 0.5, 1]) {
+        for (const fz of [0, 0.5, 1]) {
+          if (!hit && raised(x0 + (x1 - x0) * fx, z0 + (z1 - z0) * fz)) hit = true;
+        }
+      }
+      split[j * cw + i] = hit ? 1 : 0;
+    }
+  }
+  return split;
+}
+
 export function buildGround(): THREE.BufferGeometry {
   const { xs, zs } = groundAxes();
   const nx = xs.length;
@@ -60,26 +86,8 @@ export function buildGround(): THREE.BufferGeometry {
     if ((rim[a] ?? 0) + (rim[b] ?? 0) + (rim[d] ?? 0) + (rim[e] ?? 0) === 4) return;
     idx.push(a, d, b, b, d, e);
   };
-  // Which base cells split into MOUNTAIN_CELL cells: decided for all first, so a shared edge
-  // knows both sides. Sampled at corners, centre and edge midpoints so a small rise between
-  // corners still splits.
   const cw = nx - 1;
-  const split = new Uint8Array(cw * (nz - 1));
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < cw; i++) {
-      const x0 = xs[i] ?? 0;
-      const x1 = xs[i + 1] ?? 0;
-      const z0 = zs[j] ?? 0;
-      const z1 = zs[j + 1] ?? 0;
-      let hit = false;
-      for (const fx of [0, 0.5, 1]) {
-        for (const fz of [0, 0.5, 1]) {
-          if (!hit && raised(x0 + (x1 - x0) * fx, z0 + (z1 - z0) * fz)) hit = true;
-        }
-      }
-      split[j * cw + i] = hit ? 1 : 0;
-    }
-  }
+  const split = mountainSplit(xs, zs);
   const isSplit = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < cw && j < nz - 1 && split[j * cw + i] === 1;
   // On an edge shared with an unsplit cell the extra vertex sits on the straight line between the
