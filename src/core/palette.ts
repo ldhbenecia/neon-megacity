@@ -204,25 +204,32 @@ export function hexToRgb(hex: number): RGB {
 
 const smooth = (x: number): number => x * x * (3 - 2 * x);
 
-/** Pure palette lookup for a time of day (wraps outside 0..1). */
-export function paletteAt(timeOfDay: number): PaletteSample {
+// 시각이 속한 팔레트 키 구간 a→b와 그 안의 선형 위치 w(0..1). 0..1 밖은 감싼다.
+export function paletteSegment(timeOfDay: number): { a: PaletteKey; b: PaletteKey; w: number } {
   const t = wrap01(timeOfDay);
   let i = 0;
   while (i < PALETTE_KEYS.length - 2 && t >= (PALETTE_KEYS[i + 1] as { t: number }).t) i++;
   const a = PALETTE_KEYS[i] as { t: number; key: PaletteKey };
   const b = PALETTE_KEYS[i + 1] as { t: number; key: PaletteKey };
-  const w = b.t > a.t ? smooth(Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t)))) : 0;
+  const w = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+  return { a: a.key, b: b.key, w };
+}
+
+/** Pure palette lookup for a time of day (wraps outside 0..1). */
+export function paletteAt(timeOfDay: number): PaletteSample {
+  const { a, b, w: lin } = paletteSegment(timeOfDay);
+  const w = smooth(lin);
   const out = {} as Record<string, RGB | number>;
   for (const f of COLOR_FIELDS) {
-    const ca = hexToRgb(a.key[f]);
-    const cb = hexToRgb(b.key[f]);
+    const ca = hexToRgb(a[f]);
+    const cb = hexToRgb(b[f]);
     out[f] = [
       ca[0] + (cb[0] - ca[0]) * w,
       ca[1] + (cb[1] - ca[1]) * w,
       ca[2] + (cb[2] - ca[2]) * w,
     ];
   }
-  for (const f of NUMBER_FIELDS) out[f] = a.key[f] + (b.key[f] - a.key[f]) * w;
+  for (const f of NUMBER_FIELDS) out[f] = a[f] + (b[f] - a[f]) * w;
   return out as PaletteSample;
 }
 

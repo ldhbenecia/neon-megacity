@@ -1,5 +1,5 @@
 import { DEG, smoothstep, wrap01 } from '../city/math';
-import { DAWN, DAY, NIGHT, PALETTE_KEYS, SUNSET, type PaletteKey } from '../core/palette';
+import { DAWN, DAY, NIGHT, SUNSET, paletteSegment, type PaletteKey } from '../core/palette';
 
 export interface Vec3Out {
   x: number;
@@ -141,11 +141,6 @@ const KEY_NAMES = new Map(
 
 // paletteAt의 smoothstep 가중치가 0.5를 넘는 지점에서 바뀐다
 export function envKeyAt(timeOfDay: number): EnvKey {
-  const t = wrap01(timeOfDay);
-  let i = 0;
-  while (i < PALETTE_KEYS.length - 2 && t >= (PALETTE_KEYS[i + 1] as { t: number }).t) i++;
-  const a = PALETTE_KEYS[i] as { t: number; key: PaletteKey };
-  const b = PALETTE_KEYS[i + 1] as { t: number; key: PaletteKey };
-  const w = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
-  return KEY_NAMES.get(w < 0.5 ? a.key : b.key) ?? 'night';
+  const { a, b, w } = paletteSegment(timeOfDay);
+  return KEY_NAMES.get(w < 0.5 ? a : b) ?? 'night';
 }
