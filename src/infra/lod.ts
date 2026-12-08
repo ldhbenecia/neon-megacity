@@ -1,4 +1,4 @@
-// Bridge detail LOD (hangang-perf, PERF.md): camera distance to the span center on the deck (3D,
+// Bridge detail LOD (hangang-perf, PERF.md): camera distance to the deck centerline, landA to landB (3D,
 // so a high orbit or topdown view over a bridge drops its sub-pixel rails and paint).
 // 10 % hysteresis like buildings LOD_HYSTERESIS, so a camera parked at the edge does not flicker.
 import type { Quality } from '../core/types';
@@ -36,7 +36,29 @@ export function bridgeLodRange(q: Quality): BridgeLodRange | null {
 
 const HIGH = bridgeLodRange('high') as BridgeLodRange;
 
-/** Next detail state of a bridge whose center is `d2` (squared metres) away. */
+/** Squared distance from (x, y, z) to the segment a-b. */
+export function segmentDist2(
+  x: number,
+  y: number,
+  z: number,
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  const ex = b[0] - a[0];
+  const ey = b[1] - a[1];
+  const ez = b[2] - a[2];
+  const len2 = ex * ex + ey * ey + ez * ez;
+  const t =
+    len2 > 0
+      ? Math.min(1, Math.max(0, ((x - a[0]) * ex + (y - a[1]) * ey + (z - a[2]) * ez) / len2))
+      : 0;
+  const dx = x - a[0] - ex * t;
+  const dy = y - a[1] - ey * t;
+  const dz = z - a[2] - ez * t;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/** Next detail state of a bridge whose deck is `d2` (squared metres) away. */
 export function bridgeDetailOn(on: boolean, d2: number, range: BridgeLodRange = HIGH): boolean {
   return d2 < (on ? range.far2 : range.near2);
 }

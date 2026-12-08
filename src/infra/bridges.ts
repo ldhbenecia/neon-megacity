@@ -475,8 +475,13 @@ export function buildBridge(
   const f = bridgeFrame(b);
   const sink = (): MeshData => (withDetail ? new MeshData() : new DiscardMeshData());
   const detail = { steel: sink(), glow: sink(), markings: sink() };
-  if (withDetail)
-    out.bridgeDetail.push({ id: b.id, center: [f.mid[0], b.deckY, f.mid[2]], ...detail });
+  if (withDetail) {
+    const deck = [
+      bridgePoint(f, f.landA, 0, b.deckY),
+      bridgePoint(f, f.landB, 0, b.deckY),
+    ] as const;
+    out.bridgeDetail.push({ id: b.id, deck, ...detail });
+  }
   const parts: BridgeParts = { ...out, detail };
   const shape = bridgeShape(b);
   const lowY = lowerDeckY(b);

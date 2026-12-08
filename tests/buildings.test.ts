@@ -37,7 +37,7 @@ import {
   puddleData,
 } from '../src/buildings/roads';
 import { alleyRetaining, stair } from '../src/buildings/street';
-import { rectOutline, shoelace, circleOutline } from '../src/buildings/shapes';
+import { circleOutline, plain, rectOutline, shoelace } from '../src/buildings/shapes';
 import { WINDOW_LIT } from '../src/core/palette';
 
 describe('window parameters (4.1)', () => {
@@ -305,7 +305,18 @@ describe('archetype geometry', () => {
         expect(b.h).toBeGreaterThanOrEqual(90);
         expect(b.spireH).toBe(0);
       }
+      if (k === 'wedge') expect(b.tiers[b.tiers.length - 1]?.shape).not.toBe('chamfer');
     }
+  });
+
+  it('a beam whose side vector runs along it still gets a full cross-section', () => {
+    const g = new GeoBuilder(0, 0);
+    g.beam([0, 0, 0], [5, 0, 0], 0.4, 0.4, [1, 0, 0], plain(0xffffff));
+    const geo = g.build()!;
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox!;
+    expect(bb.max.y - bb.min.y).toBeCloseTo(0.4, 5);
+    expect(bb.max.z - bb.min.z).toBeCloseTo(0.4, 5);
   });
 });
 

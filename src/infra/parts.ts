@@ -43,8 +43,8 @@ export interface DetailParts {
 /** One bridge's detail, toggled as a unit by distance LOD. */
 export interface BridgeDetail extends DetailParts {
   id: string;
-  /** Span center on the deck (world). */
-  center: V3;
+  /** Deck centerline ends at deckY, landA to landB (world); LOD measures to this segment. */
+  deck: readonly [V3, V3];
 }
 
 /** Everything infra draws, grouped by material (one draw call each). */
