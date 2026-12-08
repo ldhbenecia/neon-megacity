@@ -306,7 +306,7 @@ const FRAGMENT = /* glsl */ `
         vec2 p = vWorld * 0.35 + vec2(0.0, uTime * 0.3 * 0.35);
         float puddle = smoothstep(0.35, 0.75, vnoise(vWorld * 0.06));
         float ripple = 0.6 + 0.4 * vnoise(p + vnoise(p * 2.3) * 0.8);
-        float a = uWet * 0.6 * mix(0.35, 1.0, puddle) * ripple * across * along * vFade * uGain * uNight;
+        float a = uWet * 0.6 * mix(0.35, 1.0, puddle) * ripple * across * along * vFade * uGain * uNight * uPower;
         gl_FragColor = vec4(vCol * a, 1.0);
       }
     }
