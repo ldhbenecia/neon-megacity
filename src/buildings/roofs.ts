@@ -4,7 +4,7 @@ import type { GeoBuilder, V3 } from './builder';
 import { FACADE, seeded01, scaleHex } from './params';
 import { band, edgeNormal, glow, plain, rectOutline, style, toWorldP, type P2 } from './shapes';
 import type { Bld } from './bld';
-import { gable } from './lowRise';
+import { gable } from './industrial';
 
 export type RoofKind = 'flat' | 'wedge' | 'lattice';
 

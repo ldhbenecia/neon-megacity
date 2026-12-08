@@ -42,17 +42,12 @@ import { FACADE_TINT } from './colors';
 import { type Targets, type Bld, type StreetTest, ALL_SIDES, tierStacks, discards } from './bld';
 import { roleOf, faceStyle, shell, lowBox } from './facade';
 import { spire, bracing, cantilever, skybridge, fins, roofMechanical, helipad } from './towerProps';
-import {
-  sanggaProps,
-  storefront,
-  apartment,
-  warehouseRoof,
-  warehouseProps,
-  hillHouse,
-} from './lowRise';
+import { sanggaProps, storefront, apartment, hillHouse } from './lowRise';
+import { warehouseProps, warehouseRoof } from './industrial';
 import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
 
-export { MAX_HALF_INT, industrialStacks } from './lowRise';
+export { MAX_HALF_INT } from './lowRise';
+export { industrialStacks } from './industrial';
 export { roofTopKind, type RoofKind } from './roofs';
 export type { StreetTest, Targets } from './bld';
 
