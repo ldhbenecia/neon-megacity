@@ -4,8 +4,6 @@ import { DAWN, DAY, NIGHT, PALETTE_KEYS, SUNSET, type PaletteKey, type RGB } fro
 
 import { clamp, smoothstep } from '../city/math';
 
-const clamp01 = (x: number): number => clamp(x, 0, 1);
-
 export const CLOUD_LAYERS = { lowY: 650, highY: 1400 } as const;
 
 // Bounded shader time keeps float32 precise. Clouds wrap at 1e5 s because every
@@ -37,7 +35,7 @@ export function mapFogScale(extent: number): number {
 }
 
 export function fogBrightness(rain: number): number {
-  return 1 + FOG.rainBrighten * clamp01(rain);
+  return 1 + FOG.rainBrighten * clamp(rain, 0, 1);
 }
 
 export interface FogState {
@@ -53,7 +51,7 @@ export function computeFog(
   const k = fogBrightness(rain);
   const [cr, cg, cb] = base.fogColor;
   return {
-    density: base.fogDensity * (1 + FOG.rainDensityGain * clamp01(rain)) * Math.max(0, userScale),
+    density: base.fogDensity * (1 + FOG.rainDensityGain * clamp(rain, 0, 1)) * Math.max(0, userScale),
     color: [Math.min(1, cr * k), Math.min(1, cg * k), Math.min(1, cb * k)],
   };
 }
@@ -111,16 +109,16 @@ export const RAIN = {
 
 export function rainDropCount(rain: number, maxDrops: number = RAIN.maxDrops): number {
   if (!isRaining(rain)) return 0;
-  return Math.round(maxDrops * (0.25 + 0.75 * clamp01(rain)));
+  return Math.round(maxDrops * (0.25 + 0.75 * clamp(rain, 0, 1)));
 }
 
 export function rainAlpha(rain: number): number {
-  return RAIN.alphaMin + (RAIN.alphaMax - RAIN.alphaMin) * clamp01(rain);
+  return RAIN.alphaMin + (RAIN.alphaMax - RAIN.alphaMin) * clamp(rain, 0, 1);
 }
 
 export function rainSlantRadians(rain: number): number {
   return (
-    ((RAIN.slantMinDeg + (RAIN.slantMaxDeg - RAIN.slantMinDeg) * clamp01(rain)) * Math.PI) / 180
+    ((RAIN.slantMinDeg + (RAIN.slantMaxDeg - RAIN.slantMinDeg) * clamp(rain, 0, 1)) * Math.PI) / 180
   );
 }
 
