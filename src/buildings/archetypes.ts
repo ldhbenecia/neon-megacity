@@ -1,7 +1,7 @@
 import { createRng, type Rng } from '../core/random';
 import { MATERIAL, NEON } from '../core/palette';
-import { baseKindOf, terrainHeight } from '../city/layout';
-import type { BuildingSpec, Side, Tier } from '../city/types';
+import { baseKindOf, buildingFaces, terrainHeight } from '../city/layout';
+import type { BuildingFace, BuildingSpec, Side, Tier } from '../city/types';
 import {
   UNIT_CONE8,
   UNIT_CYL12,
@@ -161,6 +161,21 @@ function roleOf(spec: BaseSpec, side: Side | null, shops: ReadonlySet<Side>): Ro
  * Whether a wall side has no windows and no shop front, by the same rule the facade renderer
  * uses (faceStyle). Neon reads it from `BuildingsApi.faces[].blank` to place painted signs.
  */
+/**
+ * BuildingsApi.faces for one building. Landmarks are drawn by landmarks.ts, not the tier boxes
+ * buildingFaces sees, so their faces are never usable for signs.
+ */
+export function apiFaces(
+  spec: BuildingSpec,
+  onStreet?: StreetTest,
+): (BuildingFace & { blank: boolean; usable: boolean })[] {
+  return buildingFaces(spec).map((f) => ({
+    ...f,
+    blank: faceBlank(spec, f.side, onStreet),
+    usable: !spec.tags.landmark,
+  }));
+}
+
 export function faceBlank(raw: BuildingSpec, side: Side, onStreet?: StreetTest): boolean {
   const spec = withBaseArchetype(raw);
   const shops = shopSides(spec, raw.archetype, onStreet);
@@ -255,7 +270,8 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     wall,
     roof: scaleHex(wall, spec.archetype === 'apartmentSlab' ? 0.7 : 0.9),
     windowY: spec.baseY + spec.groundFloorH,
-    inL2: keepInLod2(spec),
+    // Landmarks keep their own form at every distance instead of popping to a fallback box.
+    inL2: keepInLod2(spec) || spec.tags.landmark !== undefined,
     tower: TOWERS.has(spec.archetype),
     mega: spec.h >= 200,
     shopSides: shopSides(spec, raw.archetype, onStreet),

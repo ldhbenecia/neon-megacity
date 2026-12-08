@@ -227,6 +227,8 @@ export function gateTower(
   spec: BuildingSpec,
   lv: 0 | 1 | 2,
   arches: readonly (readonly [number, number])[],
+  /** Keep the eaves inside spec.d (city gates on a tight footprint). */
+  fit = false,
 ): void {
   const y0 = spec.baseY;
   const W = spec.w;
@@ -237,9 +239,9 @@ export function gateTower(
   if (lv < 2) {
     // Dark arch openings on both long faces; the centre one (the king's) is wider.
     const dark = plain(0x0a0b0c, 0.9);
+    const widest = Math.max(...arches.map(([, hw]) => hw));
     for (const sgn of [-1, 1]) {
       const z = sgn * (D / 2 + 0.05);
-      const widest = Math.max(...arches.map(([, hw]) => hw));
       for (const [cx, hw] of arches) {
         const top = y0 + baseH * (hw >= widest ? 0.7 : 0.6);
         const spring = top - hw;
@@ -290,7 +292,7 @@ export function gateTower(
     g,
     P,
     towerW / 2 + 2.6,
-    towerD / 2 + 2.6,
+    towerD / 2 + (fit ? Math.min(2.6, D / 2 - towerD / 2) : 2.6),
     yT + bodyH,
     rise * 0.3,
     tile(),

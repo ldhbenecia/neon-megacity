@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
-import { buildingFaces, buildingTop, terrainHeight } from '../city/layout';
+import { buildingTop, terrainHeight } from '../city/layout';
 import { NIGHT_FILL_AMBIENT } from '../core/palette';
 import { pointSegmentDistance } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
@@ -17,7 +17,7 @@ import {
   type Level,
   type Lod0Job,
 } from './lod';
-import { emitBuilding, faceBlank, industrialStacks } from './archetypes';
+import { apiFaces, emitBuilding, industrialStacks } from './archetypes';
 import { namsanMast } from './landmarks';
 import { palaceGrounds, palacePlan } from './palace';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
@@ -308,15 +308,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const api: BuildingsApi = {
     group,
     specs,
-    // Landmark towers are drawn from their own geometry, not the tier boxes buildingFaces sees:
-    // their faces are not usable for signs.
-    faces: specs.map((s) =>
-      buildingFaces(s).map((f) => ({
-        ...f,
-        blank: faceBlank(s, f.side, onStreet),
-        usable: !s.tags.landmark,
-      })),
-    ),
+    faces: specs.map((s) => apiFaces(s, onStreet)),
     maxHeight: specs.reduce((m, s) => Math.max(m, buildingTop(s)), 0),
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
