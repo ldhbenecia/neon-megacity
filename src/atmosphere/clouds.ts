@@ -17,10 +17,10 @@ import {
 import { SKYLINE_PEAK } from '../city/layout';
 import { MATERIAL } from '../core/palette';
 import type { Ctx } from '../core/types';
-import { CLOUD_LAYERS, TIME_WRAP, wrapTime } from './logic';
+import { CLOUD_LAYERS, TIME_WRAP, wrapTime } from './time';
 import { tileableFbm } from './noise';
 
-export const CLOUDS = {
+const CLOUDS = {
   lowY: CLOUD_LAYERS.lowY,
   highY: CLOUD_LAYERS.highY,
   size: 16000,
@@ -133,7 +133,6 @@ export interface Clouds {
   dispose(): void;
 }
 
-/** True when the camera is above the high deck, so the low deck is the farther one. */
 export function cloudsSeenFromAbove(cameraY: number): boolean {
   return cameraY > CLOUDS.highY;
 }
@@ -153,8 +152,7 @@ export function createClouds(
   const { scene, camera } = ctx;
   const half = CLOUDS.size / 2;
 
-  // One mesh per layer (same program): the farther layer must blend first, and which one is
-  // farther flips when the camera climbs above the high deck (topdown).
+  // 먼 층이 먼저 블렌드돼야 하고 카메라가 상층 위로 가면 순서가 뒤집혀서 층마다 메시를 둔다
   const layerGeometry = (y: number, layer: number): BufferGeometry => {
     const q = layerQuad(y, layer, half);
     const g = new BufferGeometry();
@@ -183,8 +181,7 @@ export function createClouds(
     tNoise: { value: noise },
     uTime: { value: 0 },
     uCityCenter: { value: new Vector2(SKYLINE_PEAK.x, SKYLINE_PEAK.z) },
-    // City light under the low deck: half the map's longer side (v2: 1200 m).
-    uGlowRadius: { value: Math.max(ctx.LAYOUT.extentX, ctx.LAYOUT.extentZ) / 2 },
+    uGlowRadius: { value: Math.max(ctx.LAYOUT.extentX, ctx.LAYOUT.extentZ) / 2 }, // m
     uRain: { value: 0 },
     uNight: { value: 1 },
     uLow: { value: new Color(MATERIAL.cloudLow) },
@@ -213,8 +210,7 @@ export function createClouds(
     const m = new Mesh(g, material);
     m.name = i === 0 ? 'atmosphere.clouds.high' : 'atmosphere.clouds.low';
     m.frustumCulled = false;
-    // Seen from below until the first update says otherwise: high deck first.
-    m.renderOrder = i === 0 ? 20 : 21;
+    m.renderOrder = i === 0 ? 20 : 21; // 첫 update 전엔 아래에서 본다고 가정
     scene.add(m);
     return m;
   });

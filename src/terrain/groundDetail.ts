@@ -1,19 +1,12 @@
 import * as THREE from 'three';
 
-/** Albedo spread of the ground's world-space noise: the darkest and brightest factors. */
-export const GROUND_GRAIN = { min: 0.72, max: 1.3 } as const;
+export const GROUND_GRAIN = { min: 0.72, max: 1.3 } as const; // 지면 잡음이 반사율에 곱하는 범위
 
 export interface GroundDetail {
-  /** Runs after the material's own onBeforeCompile (the rim patch). */
-  patch(material: THREE.Material): void;
-  /** env.skyFill (linear, 0 at dusk and night); multiplied by albedo as on the facades. */
+  patch(material: THREE.Material): void; // 재질의 기존 onBeforeCompile(rim 패치) 다음에 돈다
   update(skyFill: THREE.Color | undefined): void;
 }
 
-/**
- * Ground and river channel read as lawn, soil and stone by day: a world-space value noise varies
- * the vertex-color albedo in patches and grain, and the day sky fill lights shade by albedo.
- */
 export function createGroundDetail(): GroundDetail {
   const uSkyFill = { value: new THREE.Color(0, 0, 0) };
   const lo = GROUND_GRAIN.min.toFixed(3);
@@ -35,7 +28,7 @@ float groundNoise( vec2 p ) {
   const grain = /* glsl */ `
 #include <color_fragment>
 {
-  // Hash precision drops far from the origin; the map stays within a few km.
+  // 해시는 원점에서 멀수록 정밀도가 떨어지나 지도는 수 km 안이다.
   float gn = 0.55 * groundNoise( vGroundXZ / 37.0 ) + 0.3 * groundNoise( vGroundXZ / 9.0 )
     + 0.15 * groundNoise( vGroundXZ / 2.3 );
   diffuseColor.rgb *= ${lo} + ${span} * smoothstep( 0.25, 0.75, gn );

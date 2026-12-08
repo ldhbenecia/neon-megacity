@@ -12,15 +12,9 @@ import {
 import { NEON } from '../core/palette';
 import { createRng } from '../core/random';
 import type { Ctx } from '../core/types';
-import {
-  RAIN,
-  rainAlpha,
-  rainDropCount,
-  rainPoolFor,
-  rainSlantRadians,
-  TIME_WRAP,
-  wrapTime,
-} from './logic';
+import { RAIN, rainAlpha, rainDropCount, rainSlantRadians } from './weather';
+import { rainPoolFor } from './tiers';
+import { TIME_WRAP, wrapTime } from './time';
 
 const RAIN_HUE_LIFT = 0.16;
 
@@ -137,8 +131,7 @@ export function createRain(ctx: Ctx): Rain {
     fragmentShader: FRAGMENT,
     transparent: true,
     depthWrite: false,
-    // Quad winding flips with the streak direction on screen: culling drops streaks.
-    side: DoubleSide,
+    side: DoubleSide, // 화면상 줄기 방향에 따라 와인딩이 뒤집힌다
     fog: false,
   });
   const mesh = new Mesh(geometry, material);
