@@ -9,10 +9,9 @@ import { CITY_SEED } from './city/seed';
 const app = import('./main');
 const city = loadCity(CITY_SEED);
 const layout = city.layout;
-// Terrain and road geometry follow the layout from the same worker; each init waits for its own
-// (main.ts, which also builds them when the worker could not).
-providePrebuilt('terrain', city.terrain, layout);
-providePrebuilt('buildings', city.buildings, layout);
+// Terrain geometry follows the layout from the same worker; terrain init waits for it (main.ts).
+providePrebuilt('terrain', city.terrain, city.layout);
+providePrebuilt('buildings', city.buildings, city.layout);
 // Handled here so an app failure while the worker still runs is not an unhandled rejection.
 app.catch(() => {});
 

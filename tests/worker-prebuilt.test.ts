@@ -132,7 +132,7 @@ describe('geometry from the city worker', () => {
     expect(bytes(cloned.puddle)).toStrictEqual(
       bytes(m.roads.puddleData(layout.seed, m.roads.PUDDLE_SIZE)),
     );
-    const tex = m.roads.puddleTexture(cloned.puddle);
+    const tex = m.roads.puddleTexture(layout.seed, cloned.puddle);
     expect(tex.image.width).toBe(m.roads.PUDDLE_SIZE);
   }, 120_000);
 });

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CITY, LAYOUT } from './city/layout';
 import { postEnabled } from './core/gl';
-import { awaitPrebuilt, type PrebuiltFallbacks } from './core/prebuilt';
+import { awaitPrebuilt } from './core/prebuilt';
 import { NIGHT } from './core/palette';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraFar, parseQuery } from './core/query';
 import type { CityModule, CityModuleInstance, CompileHook, Ctx, Quality } from './core/types';
@@ -53,15 +53,6 @@ function rendererName(renderer: THREE.WebGLRenderer): string | null {
   return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : null;
 }
 const loader = createLoader();
-
-// Without the city worker: the same builders on the main thread. Imported from here, not from
-// boot.ts, so the code they share with the app stays in the app chunk.
-const cityGeometry = (): Promise<typeof import('./city/cityGeometry')> =>
-  import('./city/cityGeometry');
-const FALLBACKS: PrebuiltFallbacks = {
-  terrain: async () => (await cityGeometry()).terrainGeometry(),
-  buildings: async (l) => (await cityGeometry()).buildingsGeometry(l),
-};
 
 /**
  * With post (see `postEnabled`) the scene renders into atmosphere's HDR target and only the final
@@ -200,8 +191,8 @@ async function boot(): Promise<void> {
   for (const [name, weight, mod] of MODULES) {
     loader.stage(name, weight);
     await nextFrame();
-    // Geometry the city worker builds for this module, if it is still on its way.
-    await awaitPrebuilt(name, FALLBACKS);
+    // Data the city worker builds for this module (terrain geometry), if it is still on its way.
+    await awaitPrebuilt(name);
     try {
       modules.push([name, mod.init(ctx)]);
     } catch (err) {

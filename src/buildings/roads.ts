@@ -439,8 +439,11 @@ export function puddleData(seed: number, N: number): Uint8Array {
 /** 512² keeps the build cost down and still gives 16 px/m. */
 export const PUDDLE_SIZE = 512;
 
-/** `data` is puddleData(seed, PUDDLE_SIZE), made by the city worker or src/city/cityGeometry.ts. */
-export function puddleTexture(data: Uint8Array): THREE.DataTexture {
+/** `data` is puddleData(seed, PUDDLE_SIZE) when the city worker already made it. */
+export function puddleTexture(
+  seed = 2077,
+  data = puddleData(seed, PUDDLE_SIZE),
+): THREE.DataTexture {
   const N = PUDDLE_SIZE;
   const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;

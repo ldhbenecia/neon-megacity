@@ -1,25 +1,17 @@
-// Data a module needs at init, made off the main thread at boot (src/boot.ts). main.ts awaits a
-// module's entry right before its init; when the worker failed, `awaitPrebuilt` builds it on the
-// main thread with main.ts's fallback, whose code loads on demand. An entry is used only with the
-// layout it was built from.
+// Data a module would otherwise build in its init, made off the main thread at boot (src/boot.ts).
+// main.ts awaits a module's entry right before its init; the module takes it or builds as usual.
+// An entry is used only with the layout it was built from; a failed or missing one is null and
+// the module then builds it itself.
 import type { BuildingsPrebuilt, TerrainPrebuilt } from '../city/loadLayout';
 import type { Layout } from '../city/types';
 
-/** What the city worker builds, by module name. */
+/** What the city worker can build, by module name. */
 export interface Prebuilt {
   terrain: TerrainPrebuilt;
   buildings: BuildingsPrebuilt;
 }
 
-interface Entry {
-  data: Promise<unknown>;
-  layout: Promise<Layout>;
-}
-
-/** Main-thread builders, run after setLayout (they read LAYOUT). */
-export type PrebuiltFallbacks = { [K in keyof Prebuilt]: (layout: Layout) => Promise<Prebuilt[K]> };
-
-const entries = new Map<string, Entry>();
+const pending = new Map<string, Promise<unknown>>();
 const ready = new Map<string, { value: unknown; layout: Layout }>();
 
 export function providePrebuilt<K extends keyof Prebuilt>(
@@ -27,31 +19,28 @@ export function providePrebuilt<K extends keyof Prebuilt>(
   data: Promise<Prebuilt[K] | null>,
   layout: Promise<Layout>,
 ): void {
-  entries.set(module, { data: data.catch(() => null), layout });
+  pending.set(
+    module,
+    Promise.all([data, layout]).then(
+      ([value, l]) => {
+        if (value != null) ready.set(module, { value, layout: l });
+      },
+      () => {},
+    ),
+  );
 }
 
-function isPrebuilt(module: string): module is keyof Prebuilt {
-  return module === 'terrain' || module === 'buildings';
+/** Resolves once the module's entry (if any) has arrived or failed. */
+export function awaitPrebuilt(module: string): Promise<unknown> {
+  return pending.get(module) ?? Promise.resolve();
 }
 
-/**
- * Resolves once the module's entry is ready, built with `fallbacks` if the worker gave none;
- * modules without one resolve at once.
- */
-export async function awaitPrebuilt(module: string, fallbacks: PrebuiltFallbacks): Promise<void> {
-  const e = entries.get(module);
-  if (!e || !isPrebuilt(module)) return;
-  entries.delete(module);
-  const [value, layout] = await Promise.all([e.data, e.layout]);
-  ready.set(module, { value: value ?? (await fallbacks[module](layout)), layout });
-}
-
-/** The module's entry, once and only for `layout`. */
-export function takePrebuilt<K extends keyof Prebuilt>(module: K, layout: Layout): Prebuilt[K] {
+/** The module's entry, once and only for `layout`: a second init builds by itself. */
+export function takePrebuilt<K extends keyof Prebuilt>(
+  module: K,
+  layout: Layout,
+): Prebuilt[K] | null {
   const e = ready.get(module);
   ready.delete(module);
-  if (!e || e.layout !== layout) {
-    throw new Error(`${module}: no prebuilt data for this layout (awaitPrebuilt before init)`);
-  }
-  return e.value as Prebuilt[K];
+  return e && e.layout === layout ? (e.value as Prebuilt[K]) : null;
 }
