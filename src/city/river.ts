@@ -558,7 +558,7 @@ const RANGES: readonly Range[] = [
     width: 330,
   },
   {
-    // South edge of the map; the summit stands just inside it, the far slope runs off the map.
+    // Summit just south of the map edge (z 1300): only the north slope is on the map.
     ids: ['gwanak'],
     nodes: [
       { x: -760, z: 1390, h: 100 },

@@ -789,6 +789,7 @@ function buildLots(
     const dead = new Uint8Array(sites.length);
     const failW = new Float64Array(sites.length).fill(Infinity);
     const failD = new Float64Array(sites.length).fill(Infinity);
+    let apex: Obb | undefined; // 놓인 랜드마크(tier 0). 못 놓이면 주변을 비우지 않는다
     plan.tiers.forEach((tier, t) => {
       const hs = Array.from({ length: tier.count }, () => rng.range(tier.h[0], tier.h[1])).sort(
         (a, b) => b - a,
@@ -811,7 +812,6 @@ function buildLots(
             rotY: zone.gridAngle,
           };
           if (placed.some((q) => obbOverlap(q, o, TOWER_GAP))) continue;
-          const apex = placed[0];
           if (t > 0 && apex && crowdsLandmark(plan, apex, o.x, o.z, h)) continue;
           if (h > TALL_H && obbCorners(o).some((c) => terrainHeight(c.x, c.z) > TALL_GROUND))
             continue;
@@ -821,6 +821,7 @@ function buildLots(
             continue;
           }
           placed.push(o);
+          if (t === 0) apex ??= o;
           sites.forEach((q, qi) => {
             const l = toLocal(q.x - o.x, q.z - o.z, o.rotY);
             if (Math.abs(l.x) < o.hw && Math.abs(l.z) < o.hd) dead[qi] = 1;
