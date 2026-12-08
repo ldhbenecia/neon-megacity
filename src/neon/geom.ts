@@ -27,9 +27,3 @@ export function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry 
   for (const p of parts) p.dispose();
   return g;
 }
-
-const tmp = new THREE.Color();
-export function hdrColor(hex: number, mult: number): [number, number, number] {
-  tmp.setHex(hex);
-  return [tmp.r * mult, tmp.g * mult, tmp.b * mult];
-}

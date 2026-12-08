@@ -249,19 +249,7 @@ export function seeded01(seed: number): number {
   return createRng(seed).next();
 }
 
-export function mixHex(a: number, b: number, t: number): number {
-  const ch = (s: number): number => {
-    const x = (a >> s) & 255;
-    const y = (b >> s) & 255;
-    return Math.round(x + (y - x) * t) & 255;
-  };
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
-export function scaleHex(a: number, k: number): number {
-  const ch = (s: number): number => Math.min(255, Math.round(((a >> s) & 255) * k));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
+export { mixHex, scaleHex } from '../core/color';
 
 export function stairSteps(
   length: number,

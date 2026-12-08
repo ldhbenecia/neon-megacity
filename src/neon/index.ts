@@ -12,7 +12,7 @@ import type { CityModuleInstance, Ctx, Quality } from '../core/types';
 import { buildAtlas } from './atlas';
 import { buildCatalog } from './catalog';
 import { createNeonUniforms } from './glsl';
-import { hdrColor } from './geom';
+import { linearRgb } from '../core/color';
 import {
   bridgePaths,
   groundPaths,
@@ -176,7 +176,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   bannerCables.count = wires.length;
   bannerCables.computeBoundingSphere();
   bannerCables.name = 'neon-banner-cables';
-  const warmBulb = hdrColor(NEON.windowWarm.hex, BULB_HDR);
+  const warmBulb = linearRgb(NEON.windowWarm.hex, BULB_HDR);
   const bulbs: SolidInstance[] = strings.flatMap((st, si) =>
     bulbPositions(st).map((p, i) => ({
       x: p.x,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
 import { glyphSlotY, verticalGlyphs, type Catalog, type Cell } from './catalog';
@@ -7,10 +8,8 @@ export const FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", san
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
 function mixCss(hex: number, toward: number, t: number): string {
-  const a = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
-  const b = [(toward >> 16) & 255, (toward >> 8) & 255, toward & 255];
-  const c = a.map((v, i) => Math.round(v + ((b[i] ?? 0) - v) * t));
-  return `rgb(${c[0] ?? 0},${c[1] ?? 0},${c[2] ?? 0})`;
+  const m = mixHex(hex, toward, t);
+  return `rgb(${(m >> 16) & 255},${(m >> 8) & 255},${m & 255})`;
 }
 const WHITE = 0xffffff;
 const BOARD = MATERIAL.facadeDark;

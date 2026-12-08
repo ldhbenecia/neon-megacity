@@ -3,7 +3,8 @@ import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
 import { FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
 import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
-import { hdrColor, mergeParts, setInstanceAttributes, toInstanced } from './geom';
+import { linearRgb } from '../core/color';
+import { mergeParts, setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
 import type { FlatSign } from './signBase';
 
@@ -341,5 +342,5 @@ export function buildReflections(shared: NeonUniforms, list: readonly DecalInsta
 }
 
 export function signColor(name: NeonName, mult: number): [number, number, number] {
-  return hdrColor(NEON[name].hex, mult);
+  return linearRgb(NEON[name].hex, mult);
 }
