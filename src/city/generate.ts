@@ -164,13 +164,7 @@ const MEGA: Record<string, MegaPlan> = {
 };
 
 /** True when a tower of height h at (x, z) would crowd the plan's landmark at `apex`. */
-function crowdsLandmark(
-  plan: MegaPlan,
-  apex: Vec2,
-  x: number,
-  z: number,
-  h: number,
-): boolean {
+function crowdsLandmark(plan: MegaPlan, apex: Vec2, x: number, z: number, h: number): boolean {
   const c = plan.clearing;
   if (!c) return false;
   const dx = x - apex.x;
