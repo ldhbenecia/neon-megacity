@@ -1,7 +1,4 @@
-// Bridges (SEOUL.md 3.3): one builder per structural kind, plus a plain girder for any kind this
-// module does not know yet, with their static lights. Each follows only the real bridge's
-// structural type and position; proportions and decoration are original. Pure: reads a Bridge
-// from the layout and writes InfraParts.
+// 실제 다리는 구조 형식과 위치만 따르고 비율과 장식은 창작이다(SEOUL.md 3.3).
 import { RIVER, type Bridge, type Road } from '../city/layout';
 import { buildArch, buildDeckArch, buildTiedArch } from './bridgeArches';
 import { buildCableStayed } from './bridgeCable';
@@ -49,15 +46,12 @@ import {
 
 export * from './bridgeFrame';
 
-/** Rail-only bridge (한강철교): tracks across the whole deck, no road. */
 export const railOnly = (b: Bridge): boolean => b.motif === 'railTruss';
 
-/** Track bed width of the subway in the middle of a road bridge (two tracks). */
-export const TRACK_BED = 8;
+export const TRACK_BED = 8; // 도로교 가운데 복선 노반 폭(m)
 
 function deckPath(f: BridgeFrame, from: number, to: number, y: (s: number) => number): V3[] {
-  // Break points (ends, abutments where the ramp slope starts) win over 6 m stations near them:
-  // a station a few centimetres from a slope break makes a sliver ring whose sides flip.
+  // 경사 꺾임점 몇 cm 옆에 6 m 지점이 있으면 면이 뒤집힌 얇은 링이 생겨 꺾임점을 우선한다.
   const r = (s: number): number => Math.round(s * 1000) / 1000;
   const breaks = [from, to, ...[-f.spanHalf, f.spanHalf].filter((k) => k > from && k < to)];
   const stations = new Set<number>(breaks.map(r));
@@ -67,17 +61,13 @@ function deckPath(f: BridgeFrame, from: number, to: number, y: (s: number) => nu
   return [...stations].sort((p, q) => p - q).map((s) => bridgePoint(f, s, 0, y(s)));
 }
 
-/** What runs on a deck: road lanes, a subway down the middle, or tracks only. */
-/** Shared center bed top above the deck surface (a subway down the middle of a road bridge). */
-const BED_TOP = 0.3;
+const BED_TOP = 0.3; // 노면 위 가운데 노반 높이(m)
 interface DeckUse {
   width: number;
   lanes: number;
-  /** Tracks, evenly spread over the deck ('all') or two in a center bed ('center'). */
   tracks: 'none' | 'center' | 'all';
 }
 
-/** Slab, curbs, rails, posts, lane paint and tracks of one deck level. */
 function buildDeck(
   f: BridgeFrame,
   parts: BridgeParts,
@@ -127,8 +117,7 @@ function buildDeck(
     buildTubes(f, parts, c, lanes, segments, (s0, s1) => framesAlong(deckPath(f, s0, s1, y)), y);
   }
   if (use.tracks === 'all') return;
-  // Lane paint (bridges: no median barrier, double yellow center line). A center subway bed
-  // splits the road into two one-way halves.
+  // 가운데 노반으로 나뉜 양쪽은 일방통행이라 'ramp'로 차선을 긋는다.
   const roads =
     use.tracks === 'center'
       ? [-1, 1].map((sgn) => {
@@ -169,19 +158,17 @@ export function trackCenters(use: DeckUse): number[] {
 
 function upperUse(b: Bridge): DeckUse {
   if (railOnly(b)) return { width: b.width, lanes: b.lanes, tracks: 'all' };
-  // A rail double-deck bridge carries its trains on the lower deck.
+  // 철도 복층교는 열차가 아래층으로 다닌다.
   const center = b.rail && bridgeShape(b) !== 'doubleDeck' && b.width >= TRACK_BED + 12;
   return { width: b.width, lanes: b.lanes, tracks: center ? 'center' : 'none' };
 }
 
-/** Lower deck use: a two-track subway deck for rail bridges, otherwise a road up to 18 m wide. */
 export function lowerUse(b: Bridge): DeckUse {
   if (b.rail) return { width: Math.min(b.width, 12), lanes: 2, tracks: 'all' };
   const width = Math.min(b.width, 18);
   return { width, lanes: Math.max(2, Math.min(b.lanes, 4)), tracks: 'none' };
 }
 
-/** Concrete abutment blocks at both banks (top just under the deck). */
 function buildAbutments(
   b: Bridge,
   f: BridgeFrame,
@@ -204,7 +191,6 @@ function buildAbutments(
       f.v,
     );
     if (portal !== undefined) {
-      // Dark portal where the lower deck runs into the abutment.
       const s = s0 - sgn * 0.05;
       const w = portal.width / 2 - 1;
       const p = (l: number, yy: number): V3 => bridgePoint(f, s, l, yy);
@@ -217,16 +203,10 @@ function buildAbutments(
   }
 }
 
-/** Lower decks this close above the water rise in the middle to let boats under (m). */
-const LOW_WATER_GAP = 6;
-const LOWER_HUMP = 4;
-/** Headroom kept under the upper deck over the lower deck's rails (m). */
-const LOWER_HEADROOM = 5;
+const LOW_WATER_GAP = 6; // 수면과 이보다 가까운 아래층(잠수교)은 배가 지나게 가운데를 높인다(m)
+const LOWER_HUMP = 4; // m
+const LOWER_HEADROOM = 5; // 아래층 난간 위로 위층 데크까지 여유(m)
 
-/**
- * Lower deck surface at s. A deck near the water (잠수교) rises by up to LOWER_HUMP over the
- * middle third of the span; everywhere else it is flat at `lowY`.
- */
 export function lowerDeckAt(b: Bridge, f: BridgeFrame, lowY: number, s: number): number {
   if (lowY - RIVER.waterY >= LOW_WATER_GAP) return lowY;
   const room = b.deckY - DECK_THICKNESS - LOWER_HEADROOM - 1.2 - lowY;
@@ -237,7 +217,6 @@ export function lowerDeckAt(b: Bridge, f: BridgeFrame, lowY: number, s: number):
   return lowY + hump * (0.5 + 0.5 * Math.cos((Math.PI * (k - 0.5)) / 0.5));
 }
 
-/** Lower deck between the abutments, posts up to the upper deck, fascia lights by motif. */
 function buildLowerDeck(
   b: Bridge,
   f: BridgeFrame,
@@ -271,7 +250,7 @@ function buildLowerDeck(
     return;
   }
   if (b.motif === 'subwayDeck') {
-    // White band along both upper fascias; the lower deck's train windows are neon's.
+    // 아래층 열차 창 불빛은 neon 모듈이 그린다.
     const upper = framesAlong([-h, 0, h].map((s) => bridgePoint(f, s, 0, b.deckY)));
     for (const sgn of [-1, 1] as const) {
       const l0 = sgn === 1 ? b.width / 2 : -b.width / 2 - 0.06;
@@ -286,16 +265,10 @@ function buildLowerDeck(
   }
 }
 
-/** Deepest box girder under the slab, over a support (m). */
-const HAUNCH = 3.8;
-const GIRDER_DEPTH = 1.6;
-/** Haunch length on each side of a support (m). */
-const HAUNCH_LEN = 28;
+const HAUNCH = 3.8; // 받침 위 거더 깊이(m)
+const GIRDER_DEPTH = 1.6; // 경간 가운데 거더 깊이(m)
+const HAUNCH_LEN = 28; // 받침 한쪽 헌치 길이(m)
 
-/**
- * Haunched box girder under the slab between the abutments: GIRDER_DEPTH at mid-span, deepening
- * to HAUNCH over piers and abutments, never closer than 1 m to the water.
- */
 function buildBoxGirder(
   b: Bridge,
   f: BridgeFrame,
@@ -324,14 +297,13 @@ function buildBoxGirder(
     const P = (s: number, l: number, yy: number): V3 => bridgePoint(f, s, l, yy);
     const b0 = top - depth(s0);
     const b1 = top - depth(s1);
-    // Two sides and the bottom (the top is hidden under the slab).
+    // 윗면은 슬래브에 가려 그리지 않는다.
     parts.concrete.quad(P(s0, w, top), P(s0, w, b0), P(s1, w, b1), P(s1, w, top), c.underside);
     parts.concrete.quad(P(s0, -w, top), P(s1, -w, top), P(s1, -w, b1), P(s0, -w, b0), c.underside);
     parts.concrete.quad(P(s0, -w, b0), P(s1, -w, b1), P(s1, w, b1), P(s0, w, b0), c.underside);
   }
 }
 
-/** Piers under the lowest deck with uplights; a box girder under a single deck. */
 const buildGirder: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const pierW = Math.max(4, Math.min(b.width - 4, lowerUse(b).width + 4));
   const pierD = 3.5;
@@ -340,7 +312,7 @@ const buildGirder: BridgeBuilder = (b, f, parts, c, obstacles) => {
     (low === undefined ? b.deckY : lowerDeckAt(b, f, low, s)) - DECK_THICKNESS;
   const stations = pushPiers(b, f, parts, top, pierW, pierD, obstacles);
   if (low === undefined) buildBoxGirder(b, f, parts, c, stations);
-  // The fountain (neon) is the hero of a 'fountain' bridge: no pier uplights competing with it.
+  // 분수(neon)가 주인공이라 교각 조명을 두지 않는다.
   if (b.motif === 'fountain') return;
   buildPierWashes(
     f,
@@ -354,10 +326,6 @@ const buildGirder: BridgeBuilder = (b, f, parts, c, obstacles) => {
   );
 };
 
-/**
- * Rail top polylines of every track on a bridge (InfraApi.railTracks): upper deck tracks over
- * the whole deck and its ramps, lower deck tracks abutment to abutment.
- */
 export function railTracks(b: Bridge): V3[][] {
   const f = bridgeFrame(b);
   const out: V3[][] = [];
@@ -382,10 +350,8 @@ export function railTracks(b: Bridge): V3[][] {
   return out;
 }
 
-/** Nozzle line depth under the deck surface on the outer fascia (m). */
-const NOZZLE_DROP = 0.3;
+const NOZZLE_DROP = 0.3; // 바깥 면에서 노면 아래(m)
 
-/** Fountain nozzle lines along both upper deck edges (InfraApi.fountainNozzles). */
 export function fountainNozzles(b: Bridge): { a: V3; b: V3; outward: V3 }[] {
   if (b.motif !== 'fountain') return [];
   const f = bridgeFrame(b);
@@ -410,11 +376,7 @@ const BUILDERS: Record<BridgeShape, BridgeBuilder> = {
   cableStayed: buildCableStayed,
 };
 
-/**
- * One station per maglev line: 한강철교 under a roof over its trusses with side platforms and lift
- * cores outside the deck, 청담대교 on its lower deck with an island platform. 동호대교's two
- * tracks run too close together for a platform.
- */
+// 동호대교는 두 선로가 너무 붙어 있어 역이 없다.
 export function stationPlan(
   b: Bridge,
   f: BridgeFrame,
@@ -450,7 +412,6 @@ export function stationPlan(
   };
 }
 
-/** Where tubes stop on the upper deck: the stop island and an upper deck station (with its roof). */
 export function tubeKeepOut(b: Bridge, f: BridgeFrame): [number, number][] {
   const out: [number, number][] = [];
   const isl = islandRange(b, f);
@@ -460,10 +421,7 @@ export function tubeKeepOut(b: Bridge, f: BridgeFrame): [number, number][] {
   return out;
 }
 
-/**
- * `roads` (the layout's ground roads) and `highways`: what river and approach piers keep clear of.
- * `withDetail` false skips the fine parts entirely (quality 'ci').
- */
+// withDetail이 false면 세부 부품을 아예 만들지 않는다(품질 'ci').
 export function buildBridge(
   b: Bridge,
   out: InfraParts,
