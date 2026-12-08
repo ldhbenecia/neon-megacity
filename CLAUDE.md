@@ -13,7 +13,7 @@ The city is an ORIGINAL design inspired by cyberpunk anime aesthetics.
 - `npm run test:e2e` — Playwright smoke tests (builds and serves on a per-worktree port; `E2E_PORT` overrides, and `SHOTS_PORT` / `PERF_PORT` do the same for `shots` and `perf`). An already-running server is never reused
 - `npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<substring>] [--burst] [--black-limit=<percent>]` — deterministic screenshots into `screenshots/<label>/` (real GPU by default on macOS). Each shot prints its mean luminance and near-black pixel ratio and fails above the limit; `--burst` also shoots frame by frame while zooming, flying and orbiting
 - `npm run perf` — real-GPU measurements (frame time, draw calls, memory, boot time); results and budgets live in `docs/PERF.md`
-- `npm run size` — first-load JS gzip size of `dist/`; fails above 400 KB, warns above the 330 KB target
+- `npm run size` — first-load JS gzip size of `dist/`; fails above 400 KB, warns above the 350 KB target
 - `npm run preview` — serve `dist/`
 
 ## Architecture
@@ -45,6 +45,7 @@ Read `docs/ARCHITECTURE.md` before editing. Summary:
 - TypeScript only (`.ts`), `strict: true`. No `any` unless commented with a reason; no `@ts-ignore` (use `@ts-expect-error` with a reason). Shared types (`Ctx`, `Env`, `CityModule`) live in `src/core/types.ts`.
 - Pure logic (layout, time-of-day math, placement) lives in side-effect-free functions with unit tests in `tests/`.
 - Use only current three r0.187 APIs. No deprecated APIs (`Clock` → `Timer`, `outputEncoding` → `outputColorSpace`, `mergeBufferGeometries` → `mergeGeometries`, set `colorSpace` on color textures).
+- The setting is Seoul in 2088 (`docs/ART_DIRECTION.md` 4.6). Rendering is not limited to stock three.js materials: custom GLSL and extra npm libraries are fine when they stay inside the size and frame budgets (lazy-load what the first frame does not need).
 - No external asset files or CDNs: all textures are procedural (canvas / shaders). One exception: the visitor statistics tag (GA4, `src/ux/analytics.ts`) is loaded from Google after boot, only on the deployed site, never in tests or local runs, and visitors can turn it off.
 - 실제 서울 지리(지명, 대교, 지역구, 산)는 사용한다. 궁궐 같은 역사 유적(경복궁의 광화문, 근정전, 경회루 등)은 실제 이름과 배치를 따른다. 실존 브랜드·기업 로고·상호 금지. 현대의 실존 건물은 복제하지 않고 실루엣만 연상. 기존 게임·애니메이션의 이름·캐릭터·장소 금지. 한자 금지. (`docs/SEOUL.md`)
 - 코드 주석은 코드만으로 알 수 없는 필수 정보만 쓴다.
