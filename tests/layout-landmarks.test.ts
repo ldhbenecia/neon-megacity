@@ -97,6 +97,24 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     }
   });
 
+  it('keeps open ground around the 잠실 and 여의도 towers so they stand alone', () => {
+    const around = (id: string, r: number) => {
+      const l = mark(id);
+      return LAYOUT.buildings.filter(
+        (b) => b.tags.landmark !== id && Math.hypot(b.x - l.x, b.z - l.z) < r,
+      );
+    };
+    const jamsil = mark('jamsil-blade');
+    for (const b of around('jamsil-blade', 280)) {
+      expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(250);
+      // 석촌호수 side (south of the tower) stays low.
+      if (b.z > jamsil.z) expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(110);
+    }
+    for (const b of around('yeouido-gold', 160)) {
+      expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(260);
+    }
+  });
+
   it('uses Hangul or neutral names: no hanja, no brands', () => {
     for (const l of LAYOUT.landmarks) {
       expect(l.name, l.id).not.toMatch(/\p{Script=Han}/u);
