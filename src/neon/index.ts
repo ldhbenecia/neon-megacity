@@ -309,6 +309,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     catalog,
     P.flats.filter((f) => f.wash),
   );
+  const viewSize = new THREE.Vector2();
   const solidMat = emissiveSolidMaterial(shared);
   const tubes: SolidInstance[] = P.tubes.map((t) => ({
     x: t.x,
@@ -544,6 +545,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
+      shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);

@@ -1,8 +1,8 @@
 // Infra module (ART_DIRECTION 2.3, 2.5, 13.1): elevated highways, ramps, pillars, sound walls
 // and the three bridges, plus their static lights. Publishes ctx.infra (InfraApi).
 //
-// Draw calls (11, budget 12): concrete, steel, lane paint, glow lines, uplight wash (merged
-// meshes) + pillar columns, pillar beams, light points (InstancedMesh) + bridge detail steel,
+// Draw calls (12, budget 12): concrete, steel, lane paint, glow lines, uplight wash, maglev
+// glass tubes (merged meshes) + pillar columns, pillar beams, light points (InstancedMesh) + bridge detail steel,
 // glow and paint (BatchedMesh, one instance per bridge, hidden by distance LOD; not built for
 // quality 'ci'). No real lights.
 import * as THREE from 'three';
@@ -98,6 +98,43 @@ function farEmissiveBasic(params: THREE.MeshBasicMaterialParameters): THREE.Mesh
       .replace('void main() {', `${FAR_EMISSIVE_GLSL}\nvoid main() {`)
       .replace('#include <fog_fragment>', FAR_EMISSIVE_CALL);
     applyEmissiveFog(shader);
+  };
+  return m;
+}
+
+/** Glass tubes: additive fresnel rim, bright at grazing angles, almost clear face on. */
+const TUBE_VERTEX = /* glsl */ `
+#include <project_vertex>
+vTubeN = normalMatrix * normal;
+vTubeV = -mvPosition.xyz;`;
+const TUBE_FRAGMENT = /* glsl */ `
+float tubeRim = 1.0 - abs( dot( vTubeN / max( length( vTubeN ), 1e-4 ), vTubeV / max( length( vTubeV ), 1e-4 ) ) );
+gl_FragColor.rgb *= 0.12 + 2.2 * tubeRim * tubeRim * tubeRim;
+#ifdef USE_FOG
+  gl_FragColor.rgb = farEmissive( gl_FragColor.rgb, vFogDepth );
+#endif
+${WASH_FOG_FRAGMENT}`;
+
+function tubeMaterial(): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    // Additive: order does not matter, so one pass instead of three's back-then-front pair.
+    forceSinglePass: true,
+  });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying vec3 vTubeN;\nvarying vec3 vTubeV;\nvoid main() {')
+      .replace('#include <project_vertex>', TUBE_VERTEX);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        'void main() {',
+        `varying vec3 vTubeN;\nvarying vec3 vTubeV;\n${FAR_EMISSIVE_GLSL}\nvoid main() {`,
+      )
+      .replace('#include <fog_fragment>', TUBE_FRAGMENT);
   };
   return m;
 }
@@ -214,6 +251,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
   const wash = mesh(parts.wash, washMat, 'infra-wash');
   wash.renderOrder = 2;
+  const tubeMat = tubeMaterial();
+  const tube = mesh(parts.tube, tubeMat, 'infra-tube');
+  tube.renderOrder = 2;
 
   // Pillars and bridge piers: one InstancedMesh of columns, one of beams (T caps, Y arms).
   const pillarMat = new THREE.MeshStandardMaterial({
@@ -277,7 +317,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     markings: paintMat,
   });
 
-  group.add(concrete, steel, paint, columns, beams, glow, wash, points);
+  group.add(concrete, steel, paint, columns, beams, glow, wash, tube, points);
   if (detail) group.add(...detail.meshes);
 
   // Quality knob (PERF.md): detail distance by tier. 'low' (and a 'low' boot) still builds the
@@ -359,7 +399,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.add(settings, 'visible').onChange((v: boolean) => (group.visible = v));
   folder.close();
 
-  const emissive = [glowMat, washMat, pointMat];
+  const emissive = [glowMat, washMat, tubeMat, pointMat];
   // Undersides, piers and the deck surface (asphalt is in the concrete mesh) with its paint.
   const filled = [
     concrete.material,

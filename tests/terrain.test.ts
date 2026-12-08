@@ -42,7 +42,7 @@ import {
   shadeValleys,
   valleyShade,
 } from '../src/terrain/ground';
-import { RIM_BAND, rimBand, rimWallFog, rimWeight } from '../src/terrain/rim';
+import { RIM_BAND, rimBand, rimWallColor, rimWallFog, rimWeight } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
 
 function profileY(d: number, park: number): number {
@@ -604,5 +604,20 @@ describe('map edge (rim)', () => {
   it('ends in the fog the near ridge starts with (its fog plus the base mist)', () => {
     expect(rimWallFog({ fog: 0.35 })).toBeCloseTo(0.35 + 0.65 * 0.22, 6);
     expect(rimWallFog({ fog: 1 })).toBe(1);
+  });
+
+  it('colors the ridge foot as the ridge shader does: dark base at night, horizon haze by day', () => {
+    const hz = new THREE.Color(0.6, 0.5, 0.4);
+    const base = new THREE.Color(0.02, 0.03, 0.04);
+    const fogColor = new THREE.Color(0.3, 0.3, 0.3);
+    const out = new THREE.Color();
+    const wf = 0.5;
+    rimWallColor(hz, { dayFactor: 0, rain: 0, fogColor }, base, wf, out);
+    expect(out.r).toBeCloseTo(0.02 * 0.5 + 0.6 * 0.5, 6);
+    rimWallColor(hz, { dayFactor: 1, rain: 0, fogColor }, base, wf, out);
+    expect(out.g).toBeCloseTo(0.5 * 0.28 * 0.5 + 0.5 * 0.5, 6);
+    rimWallColor(hz, { dayFactor: 1, rain: 1, fogColor }, base, wf, out);
+    const fog = 1 - 0.5 * 0.25;
+    expect(out.b).toBeCloseTo(0.4 * 0.28 * (1 - fog) + 0.3 * fog, 6);
   });
 });

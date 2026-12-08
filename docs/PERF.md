@@ -224,6 +224,17 @@ Budget (ceiling 50 stays the CI gate; team total 45 leaves a reserve):
 | reserve               |                          | 2                   |
 | **total**             | **29**                   | **45**              |
 
+**Update (manager, 2088 detail pass): target 42, ceiling 50.** main has 38 programs (every tier
+compiles the same set at boot) and #198 adds the maglev tube for 39. A program costs its compile
+and link at boot, tens of ms or less on the M4, so the target follows the detail pass the way the
+JS target did. For a new look, in this order:
+
+1. reuse an existing material (same shader, same defines, same mesh kind);
+2. add a uniform or a vertex attribute to an existing shader (phase, colour, type id);
+3. only then a new program, and the PR says why 1 and 2 do not work and reports the count.
+
+The rule that a quality tier never changes program variants at runtime stays.
+
 ## Baseline: layout v3 (main 0d4c9de, Seoul map)
 
 Apple M4, full quality, `npm run perf -- v3-base` (15 scenarios; machine under load, so frame times
@@ -540,6 +551,31 @@ UI overlays are to load after the first frame (ux). Buildings, neon and infra gr
 each such PR reports its initial JS, triangles, draw calls and frame time, and what the first
 frame does not need (holograms, drone shows, far detail) goes into lazy chunks. `npm run size`
 warns above 350 KB and fails above 400 KB.
+
+## Asset budget (external files)
+
+External models, textures and fonts are allowed (CLAUDE.md): files under `public/assets/`, each
+listed in `public/assets/LICENSES.md`, compressed, loaded after the first frame. `npm run size`
+(`scripts/assets.ts`) checks them on every PR:
+
+| rule                                                                   | on breach |
+| ---------------------------------------------------------------------- | --------- |
+| nothing before the first frame: index.html and its CSS name no asset   | fails     |
+| every file is listed in `LICENSES.md`                                  | fails     |
+| total ≤ 3 MB (a phone on a mobile network: ~1 s at 25 Mbit/s)          | warns     |
+| total ≤ 6 MB                                                           | fails     |
+| one file ≤ 1 MB (split by LOD or area so a view loads what it shows)   | warns     |
+| format `.glb` (meshopt or Draco), `.ktx2`, `.webp` / `.avif`, `.woff2` | warns     |
+
+Sizes are raw bytes: these formats are already compressed, so gzip on the wire changes little.
+On the GPU, asset textures stay inside the existing texture budget (≤ 24 / 40 textures, GPU
+memory ≤ 200 / 320 MB, `npm run perf`). KTX2 is preferred over WebP for large textures: it stays
+compressed in GPU memory (about 1 byte per texel instead of 4 with mipmaps × 4/3), and
+`__hangang.memory()` counts compressed textures by their uploaded mip data. Each asset PR reports
+the asset bytes, the texture count and memory, and the frame time with and without the asset
+loaded (perf measures it in review). The city must still boot and look complete without any asset.
+The first-load rule only sees index.html and its CSS: an asset fetched by app JS at module top
+level (before the first frame) is caught in review, not by the script.
 
 ## Findings and candidates
 

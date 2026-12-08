@@ -15,11 +15,13 @@ import {
   railTracks,
   spanList,
   type BridgeFrame,
+  stationPlan,
 } from '../src/infra/bridges';
 import { trussPlanes } from '../src/infra/bridgeTrusses';
 import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
 import { deckRings, hwPath, sparseRings, visiblePoints } from '../src/infra/highways';
+import { GUIDE_TOP, STATION_LEN } from '../src/infra/maglev';
 import type { MeshData } from '../src/infra/mesh';
 import { createParts, type InfraParts } from '../src/infra/parts';
 import { DECK_THICKNESS } from '../src/infra/profile';
@@ -35,6 +37,16 @@ function build(b: Bridge): InfraParts {
 }
 
 /** Vertices of `m` as (s along the bridge, y). */
+function sly(m: MeshData, f: BridgeFrame): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const x = m.positions[i]! - f.mid[0];
+    const z = m.positions[i + 2]! - f.mid[2];
+    out.push([x * f.u[0] + z * f.u[2], x * f.v[0] + z * f.v[2], m.positions[i + 1]!]);
+  }
+  return out;
+}
+
 function sy(m: MeshData, f: BridgeFrame): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i < m.positions.length; i += 3) {
@@ -68,8 +80,18 @@ describe('infra kinds: layout v3 bridges', () => {
         });
         expect(ids, `${id} at ${s}`).toContain('nodeul');
       }
-      const over = sy(build(b).steel, f).filter(
-        ([s, y]) => s > isl!.s0 + 1 && s < isl!.s1 - 1 && y > b.deckY + 2,
+      // Only 한강철교's maglev station stands there: roof, its columns on the platforms, lift
+      // cores outside the deck. Anything else over the island (a truss) fails.
+      const st = stationPlan(b, f)?.plan;
+      const stationPart = (s: number, l: number, y: number): boolean => {
+        if (st === undefined || Math.abs(s - st.s) > STATION_LEN / 2 + 3 + 1e-6) return false;
+        if (st.canopy && y >= b.deckY + st.canopy.y - 0.5) return true;
+        if (st.platforms.some((p) => Math.abs(l - p.l) <= 0.2)) return true;
+        return st.cores.some((c) => Math.abs(l - c) <= 1.8) || Math.abs(l) > b.width / 2;
+      };
+      const over = sly(build(b).steel, f).filter(
+        ([s, l, y]) =>
+          s > isl!.s0 + 1 && s < isl!.s1 - 1 && y > b.deckY + 2 && !stationPart(s, l, y),
       );
       expect(over, id).toHaveLength(0);
     }
@@ -161,7 +183,7 @@ describe('infra: geometry neon matches (InfraApi)', () => {
     for (const b of LAYOUT.bridges) if (!b.rail) expect(count[b.id], b.id).toBe(0);
     const cd = bridge('br-cheongdam');
     for (const t of railTracks(cd)) {
-      for (const p of t) expect(p[1]).toBeCloseTo(cd.lowerDeckY! + 0.41, 9);
+      for (const p of t) expect(p[1]).toBeCloseTo(cd.lowerDeckY! + GUIDE_TOP, 9);
     }
     // 동호대교's tracks sit inside its center bed, on the deck and its ramps.
     const dh = bridge('br-dongho');
@@ -169,8 +191,8 @@ describe('infra: geometry neon matches (InfraApi)', () => {
     for (const t of railTracks(dh)) {
       const l = (t[0]![0] - f.mid[0]) * f.v[0] + (t[0]![2] - f.mid[2]) * f.v[2];
       expect(Math.abs(l)).toBeLessThan(4);
-      expect(Math.max(...t.map((p) => p[1]))).toBeCloseTo(dh.deckY + 0.46, 9);
-      expect(Math.min(...t.map((p) => p[1]))).toBeLessThan(1);
+      expect(Math.max(...t.map((p) => p[1]))).toBeCloseTo(dh.deckY + GUIDE_TOP, 9);
+      expect(Math.min(...t.map((p) => p[1]))).toBeLessThan(1 + GUIDE_TOP);
     }
   });
 

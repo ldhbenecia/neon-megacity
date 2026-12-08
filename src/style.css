@@ -1074,3 +1074,15 @@ body {
 .zone-labels.is-passing .zone-label {
   pointer-events: none;
 }
+
+/* Lazily attached controls (src/ux/ui.ts): inert until wired, gone if the chunk never loads. */
+#hud[data-ui='loading'] #panel-toggle,
+#hud[data-ui='loading'] .timeline {
+  opacity: 0.55;
+  pointer-events: none;
+}
+#hud[data-ui='failed'] #panel-toggle,
+#hud[data-ui='failed'] #panel,
+#hud[data-ui='failed'] .timeline {
+  display: none;
+}

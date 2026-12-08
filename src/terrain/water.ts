@@ -71,6 +71,9 @@ const WATER_NORMAL = /* glsl */ `
 // At night the moon's highlight broke into white glints on the ripples; the brightest thing on the
 // water must be the colored city light in the environment map. Both changes fade in with uNight,
 // and the cap scales the highlight by its brightest channel so its hue stays.
+/** Share of the horizon color the river's body gives back by day (linear). */
+export const WATER_DAY_BODY = 0.05;
+
 const WATER_LIGHT = /* glsl */ `
 #include <lights_fragment_end>
 {
@@ -78,6 +81,17 @@ const WATER_LIGHT = /* glsl */ `
   float peak = max(max(ds.r, ds.g), max(ds.b, 1e-4));
   reflectedLight.directSpecular = ds * mix(1.0, min(1.0, 0.03 / peak), uNight);
   reflectedLight.indirectSpecular *= mix(1.0, 2.0, uNight);
+  {
+    // By day the water mirrors the sky, not the environment map's neon panels, and its silty body
+    // takes a little of the horizon haze.
+    float day = 1.0 - uNight;
+    vec3 rd = transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+    vec3 skyR = mix(uWaterHorizon, uWaterZenith, 1.0 - exp(-max(rd.y, 0.0) * 3.2));
+    float nv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+    float fr = 0.02 + 0.98 * pow(max(1.0 - nv, 0.0), 5.0);
+    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, skyR * fr, day);
+    reflectedLight.indirectDiffuse += uWaterHorizon * ${WATER_DAY_BODY.toFixed(3)} * day;
+  }
   #ifdef ENVMAP_TYPE_PMREM
   {
     // Night city light seen from above: the mirror ray, laid down to the panels' elevation.
@@ -104,8 +118,8 @@ const WATER_LIGHT = /* glsl */ `
 
 export interface Water {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  /** `night`: env.nightFactor. */
-  update(elapsed: number, night: number): void;
+  /** `night`: env.nightFactor; `zenith`, `horizon`: env.skyColor, env.horizonColor (linear). */
+  update(elapsed: number, night: number, zenith?: THREE.Color, horizon?: THREE.Color): void;
   dispose(): void;
 }
 
@@ -185,6 +199,8 @@ export function createWater(ripples = true, rim?: Rim): Water {
 
   const uTime: THREE.IUniform<number> = { value: 0 };
   const uNight: THREE.IUniform<number> = { value: 1 };
+  const uZenith = { value: new THREE.Color() };
+  const uHorizon = { value: new THREE.Color() };
   const material = new THREE.MeshStandardMaterial({
     name: 'RiverWater',
     color: new THREE.Color().setHex(TERRAIN_COLORS.water),
@@ -193,9 +209,11 @@ export function createWater(ripples = true, rim?: Rim): Water {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = uNight;
+    shader.uniforms.uWaterZenith = uZenith;
+    shader.uniforms.uWaterHorizon = uHorizon;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
-      '#include <common>\nuniform float uNight;',
+      '#include <common>\nuniform float uNight;\nuniform vec3 uWaterZenith;\nuniform vec3 uWaterHorizon;',
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
@@ -220,8 +238,10 @@ export function createWater(ripples = true, rim?: Rim): Water {
   mesh.receiveShadow = true;
   return {
     mesh,
-    update(elapsed, night) {
+    update(elapsed, night, zenith, horizon) {
       uNight.value = night;
+      if (zenith) uZenith.value.copy(zenith);
+      if (horizon) uHorizon.value.copy(horizon);
       if (ripples) uTime.value = elapsed;
     },
     dispose() {

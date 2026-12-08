@@ -797,7 +797,7 @@ main의 부팅을 async 단계로 바꾼다. 각 단계 사이에 `await nextFra
 | ---------------------------------------------------------------- | -------------------------------------- | ---------------------------- |
 | draw calls (`renderer.info.render.calls`, 포스트 포함 한 프레임) | ≤ 220                                  | 300                          |
 | 삼각형 (`render.triangles`)                                      | ≤ 1.2 M                                | 2.0 M                        |
-| 셰이더 프로그램 (`info.programs.length`)                         | ≤ 35                                   | 50                           |
+| 셰이더 프로그램 (`info.programs.length`)                         | ≤ 42 (35에서 변경, 2088 디테일 작업)   | 50                           |
 | 텍스처 (`info.memory.textures`)                                  | ≤ 24                                   | 40                           |
 | GPU 메모리 추정                                                  | ≤ 200 MB                               | 320 MB                       |
 | 실제 PointLight                                                  | ≤ 6                                    | 8                            |
@@ -806,6 +806,7 @@ main의 부팅을 async 단계로 바꾼다. 각 단계 사이에 `await nextFra
 | 모듈 update CPU 합계                                             | ≤ 1.5 ms                               | 3 ms                         |
 | 초기 로딩 → 상호작용 가능                                        | M1급 ≤ 3 s, 인텔 iGPU ≤ 6 s            | 10 s                         |
 | JS 번들 (gzip, 첫 로드분: index.html이 참조하는 스크립트)        | ≤ 350 KB (#193, 260 → 330 → 350 KB)    | 400 KB                       |
+| 외부 에셋 (`public/assets/`, 첫 프레임 전 0 B)                   | ≤ 3 MB                                 | 6 MB                         |
 
 **규칙**
 

@@ -11,6 +11,7 @@ import {
   bridgePoint,
   bridgeShape,
   buildPierWashes,
+  islandRange,
   islandWashColor,
   deckYAt,
   lowerDeckY,
@@ -25,6 +26,17 @@ import { buildTruss } from './bridgeTrusses';
 import type { InfraColors } from './colors';
 import type { HwPath } from './highways';
 import { DiscardMeshData, MeshData, framesAlong, type Frame, type RGB, type V3 } from './mesh';
+import {
+  GUIDE_TOP,
+  buildGuideway,
+  buildStation,
+  buildTubes,
+  stationS,
+  STATION_LEN,
+  tubeLanes,
+  tubeSegments,
+  type StationPlan,
+} from './maglev';
 import type { InfraParts } from './parts';
 import {
   DECK_THICKNESS,
@@ -42,8 +54,6 @@ export const railOnly = (b: Bridge): boolean => b.motif === 'railTruss';
 
 /** Track bed width of the subway in the middle of a road bridge (two tracks). */
 export const TRACK_BED = 8;
-/** Rail gauge center to center (m). */
-const GAUGE = 1.5;
 
 function deckPath(f: BridgeFrame, from: number, to: number, y: (s: number) => number): V3[] {
   // Break points (ends, abutments where the ramp slope starts) win over 6 m stations near them:
@@ -58,11 +68,8 @@ function deckPath(f: BridgeFrame, from: number, to: number, y: (s: number) => nu
 }
 
 /** What runs on a deck: road lanes, a subway down the middle, or tracks only. */
-/** Track bed top above the deck surface ('all': one bed per track, 'center': a shared bed). */
-const BED_TOP = { all: 0.25, center: 0.3 } as const;
-/** Rail height above its bed. neon runs trains on the rail tops (InfraApi.railTracks). */
-const RAIL_H = 0.16;
-
+/** Shared center bed top above the deck surface (a subway down the middle of a road bridge). */
+const BED_TOP = 0.3;
 interface DeckUse {
   width: number;
   lanes: number;
@@ -80,6 +87,7 @@ function buildDeck(
   y: (s: number) => number,
   railColor: RGB,
   use: DeckUse,
+  tubeKeepOut: readonly (readonly [number, number])[] | false = false,
 ): void {
   const pts = deckPath(f, from, to, y);
   const frames = framesAlong(pts);
@@ -110,19 +118,13 @@ function buildDeck(
   const tracks = trackCenters(use);
   if (use.tracks === 'center') {
     const b = TRACK_BED / 2;
-    parts.concrete.sweep(frames, openBoxEdges(-b, b, -0.02, BED_TOP.center, c.underside));
+    parts.concrete.sweep(frames, openBoxEdges(-b, b, -0.02, BED_TOP, c.underside));
   }
-  const top = use.tracks === 'all' ? BED_TOP.all : BED_TOP.center;
-  for (const t of tracks) {
-    if (use.tracks === 'all') {
-      parts.concrete.sweep(frames, openBoxEdges(t - 1.6, t + 1.6, -0.02, top, c.underside));
-    }
-    for (const g of [-GAUGE / 2, GAUGE / 2]) {
-      parts.detail.steel.sweep(
-        frames,
-        openBoxEdges(t + g - 0.06, t + g + 0.06, top, top + RAIL_H, c.steel),
-      );
-    }
+  for (const t of tracks) buildGuideway(f, parts, c, frames, t, from, to, y);
+  if (tubeKeepOut) {
+    const lanes = tubeLanes(tracks, use.tracks === 'center');
+    const segments = tubeSegments(f, tubeKeepOut);
+    buildTubes(f, parts, c, lanes, segments, (s0, s1) => framesAlong(deckPath(f, s0, s1, y)), y);
   }
   if (use.tracks === 'all') return;
   // Lane paint (bridges: no median barrier, double yellow center line). A center subway bed
@@ -362,7 +364,7 @@ export function railTracks(b: Bridge): V3[][] {
   const add = (use: DeckUse, from: number, to: number, y: (s: number) => number): void => {
     if (use.tracks === 'none') return;
     const path = deckPath(f, from, to, y);
-    const top = BED_TOP[use.tracks] + RAIL_H;
+    const top = GUIDE_TOP;
     for (const t of trackCenters(use)) {
       out.push(
         path.map((p): V3 => {
@@ -409,6 +411,56 @@ const BUILDERS: Record<BridgeShape, BridgeBuilder> = {
 };
 
 /**
+ * One station per maglev line: 한강철교 under a roof over its trusses with side platforms and lift
+ * cores outside the deck, 청담대교 on its lower deck with an island platform. 동호대교's two
+ * tracks run too close together for a platform.
+ */
+export function stationPlan(
+  b: Bridge,
+  f: BridgeFrame,
+): { plan: StationPlan; y: number } | undefined {
+  const s = stationS(b, f);
+  if (railOnly(b)) {
+    const H = b.structureH > 0 ? b.structureH : 10;
+    const half = b.width / 2;
+    return {
+      y: b.deckY,
+      plan: {
+        s,
+        platforms: trackCenters(upperUse(b)).map((t) => ({ l: t + Math.sign(t) * 3.6, half: 1.6 })),
+        canopy: { y: H + 1.2, half: half + 1.5 },
+        cores: [-(half + 3), half + 3],
+      },
+    };
+  }
+  const low = lowerDeckY(b);
+  if (!b.rail || low === undefined) return undefined;
+  const tracks = trackCenters(lowerUse(b));
+  const mid = (Math.min(...tracks) + Math.max(...tracks)) / 2;
+  return {
+    y: lowerDeckAt(b, f, low, s),
+    plan: {
+      s,
+      platforms: [{ l: mid, half: 1.2 }],
+      cores: [mid],
+      coreSize: 2.4,
+      coreS: s,
+      coreTop: deckYAt(b, f, s) - DECK_THICKNESS - 0.3 - lowerDeckAt(b, f, low, s),
+    },
+  };
+}
+
+/** Where tubes stop on the upper deck: the stop island and an upper deck station (with its roof). */
+export function tubeKeepOut(b: Bridge, f: BridgeFrame): [number, number][] {
+  const out: [number, number][] = [];
+  const isl = islandRange(b, f);
+  if (isl) out.push([isl.s0, isl.s1]);
+  const st = railOnly(b) ? stationPlan(b, f) : undefined;
+  if (st) out.push([st.plan.s - STATION_LEN / 2 - 3, st.plan.s + STATION_LEN / 2 + 3]);
+  return out;
+}
+
+/**
  * `roads` (the layout's ground roads) and `highways`: what river and approach piers keep clear of.
  * `withDetail` false skips the fine parts entirely (quality 'ci').
  */
@@ -430,7 +482,7 @@ export function buildBridge(
   const lowY = lowerDeckY(b);
   const deckY = (s: number): number => deckYAt(b, f, s);
   const rail = shape === 'arch' || shape === 'tiedArch' ? c.archSteel : c.steel;
-  buildDeck(f, parts, c, f.landA, f.landB, deckY, rail, upperUse(b));
+  buildDeck(f, parts, c, f.landA, f.landB, deckY, rail, upperUse(b), tubeKeepOut(b, f));
   buildAbutments(
     b,
     f,
@@ -440,5 +492,7 @@ export function buildBridge(
   );
   if (lowY !== undefined) buildLowerDeck(b, f, parts, c, lowY);
   BUILDERS[shape](b, f, parts, c, { roads, highways });
+  const station = stationPlan(b, f);
+  if (station) buildStation(f, parts, c, station.plan, station.y);
   return f;
 }

@@ -210,6 +210,26 @@ export function palaceBody(
 
 /** Gwanghwamun: high stone base with three arched openings, a two-roof gate tower on top. */
 function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
+  const W = spec.w;
+  gateTower(g, spec, lv, [
+    [0, W * 0.08],
+    [-W * 0.22, W * 0.055],
+    [W * 0.22, W * 0.055],
+  ]);
+}
+
+/**
+ * Stone gate base with arched openings (centre x, half width; the widest is the tallest) and a
+ * two-storey gate tower under hipped roofs. Shared by Gwanghwamun and the city gates.
+ */
+export function gateTower(
+  g: GeoBuilder,
+  spec: BuildingSpec,
+  lv: 0 | 1 | 2,
+  arches: readonly (readonly [number, number])[],
+  /** Keep the eaves inside spec.d (city gates on a tight footprint). */
+  fit = false,
+): void {
   const y0 = spec.baseY;
   const W = spec.w;
   const D = spec.d;
@@ -219,14 +239,11 @@ function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   if (lv < 2) {
     // Dark arch openings on both long faces; the centre one (the king's) is wider.
     const dark = plain(0x0a0b0c, 0.9);
+    const widest = Math.max(...arches.map(([, hw]) => hw));
     for (const sgn of [-1, 1]) {
       const z = sgn * (D / 2 + 0.05);
-      for (const [cx, hw] of [
-        [0, W * 0.08],
-        [-W * 0.22, W * 0.055],
-        [W * 0.22, W * 0.055],
-      ] as const) {
-        const top = y0 + baseH * (hw > W * 0.06 ? 0.7 : 0.6);
+      for (const [cx, hw] of arches) {
+        const top = y0 + baseH * (hw >= widest ? 0.7 : 0.6);
         const spring = top - hw;
         const pts: V3[] = [
           P(cx - hw, y0, z),
@@ -275,7 +292,7 @@ function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
     g,
     P,
     towerW / 2 + 2.6,
-    towerD / 2 + 2.6,
+    towerD / 2 + (fit ? Math.min(2.6, D / 2 - towerD / 2) : 2.6),
     yT + bodyH,
     rise * 0.3,
     tile(),

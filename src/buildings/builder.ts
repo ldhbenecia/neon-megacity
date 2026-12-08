@@ -338,3 +338,6 @@ export const UNIT_SPIRE = new THREE.CylinderGeometry(0.08, 1, 1, 4, 1)
   .rotateY(Math.PI / 4)
   .translate(0, 0.5, 0);
 export const UNIT_CONE8 = new THREE.ConeGeometry(1, 1, 8, 1).translate(0, 0.5, 0);
+/** Upper hemisphere, base at y 0; the fine one is for LOD0. */
+export const UNIT_DOME = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+export const UNIT_DOME_FINE = new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);

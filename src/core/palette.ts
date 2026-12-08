@@ -314,7 +314,7 @@ export const TERRAIN_COLORS = {
   /** Bare rock on steep mountain crests and cliffs. */
   groundRock: 0x1e2121,
   /** 둔치 park lawns. */
-  park: 0x111e17,
+  park: 0x18301f,
   /** Concrete embankment revetment. */
   embankment: 0x2a2c2c,
   /** Stone toe of the park where it meets the water. */

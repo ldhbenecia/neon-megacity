@@ -3,10 +3,13 @@ import { ShaderLib } from 'three';
 import { FAR_EMISSIVE, PALETTE_KEYS } from '../src/core/palette';
 import {
   EMISSIVE_FOG_FRAGMENT,
+  FAR_HAZE,
+  FOG_UNIFORMS,
   FAR_EMISSIVE_GLSL,
   applyEmissiveFog,
   farEmissiveScale,
   emissiveFogFactor,
+  farHazeAmount,
 } from '../src/core/shaders/emissiveFog';
 
 describe('emissive fog chunk', () => {
@@ -60,5 +63,25 @@ describe('far point emitters (farEmissive)', () => {
       `smoothstep( ${FAR_EMISSIVE.near.toFixed(3)}, ${FAR_EMISSIVE.far.toFixed(3)}, dist )`,
     );
     expect(FAR_EMISSIVE_GLSL).toContain(`${FAR_EMISSIVE.peak.toFixed(3)} / max( lum, 1e-4 )`);
+  });
+});
+
+describe('far haze (cityFogFarHaze)', () => {
+  it('is off until terrain sets a strength, and ramps from start to end', () => {
+    expect(FOG_UNIFORMS.cityFogFar.value[2]).toBe(0);
+    expect(farHazeAmount(FAR_HAZE.start, 1)).toBe(0);
+    expect(farHazeAmount(FAR_HAZE.end, 1)).toBe(1);
+    expect(farHazeAmount(FAR_HAZE.end, 0)).toBe(0);
+    const mid = farHazeAmount((FAR_HAZE.start + FAR_HAZE.end) / 2, 0.8);
+    expect(mid).toBeCloseTo(0.4, 6);
+  });
+
+  it('leaves steep rays (topdown) clear', () => {
+    expect(farHazeAmount(FAR_HAZE.end, 1, FAR_HAZE.steep[0])).toBe(1);
+    expect(farHazeAmount(FAR_HAZE.end, 1, FAR_HAZE.steep[1])).toBe(0);
+  });
+
+  it('runs in the emissive chunk after its own fog', () => {
+    expect(EMISSIVE_FOG_FRAGMENT).toContain('cityFogFarHaze( mix(');
   });
 });

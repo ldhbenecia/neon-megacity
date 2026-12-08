@@ -1,67 +1,66 @@
-# Neon Megacity
+# 한강 (HANGANG)
 
-Browser-based, mouse-explorable cyberpunk city built with three.js (r0.187) + Vite + **TypeScript (strict)**.
-The city is an ORIGINAL design inspired by cyberpunk anime aesthetics.
+브라우저에서 마우스로 돌아다니는 2088년 서울의 밤 도시. three.js (r0.187) + Vite + **TypeScript (strict)**.
+실제 서울의 한강, 대교, 지역구, 산, 랜드마크를 본떠 만든다. 기준 문서는 `docs/SEOUL.md`(지리)와 `docs/ART_DIRECTION.md`(화면 목표)다.
 
-## Commands
+## 명령
 
-- `npm run dev` — dev server (Vite)
-- `npm run typecheck` — `tsc --noEmit` for `tsconfig.json` (src/: DOM + `vite/client`, no Node types) and `tsconfig.node.json` (tests, scripts, configs: Node types); must pass
-- `npm run lint` / `npm test` — ESLint, Vitest unit tests; must pass
-- `npm run build` — typecheck + production build; must pass before any commit
-- `npm run format:check` / `npm run format` — Prettier check / write; must pass
-- `npm run test:e2e` — Playwright smoke tests (builds and serves on a per-worktree port; `E2E_PORT` overrides, and `SHOTS_PORT` / `PERF_PORT` do the same for `shots` and `perf`). An already-running server is never reused
-- `npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<substring>] [--burst] [--black-limit=<percent>]` — deterministic screenshots into `screenshots/<label>/` (real GPU by default on macOS). Each shot prints its mean luminance and near-black pixel ratio and fails above the limit; `--burst` also shoots frame by frame while zooming, flying and orbiting
-- `npm run perf` — real-GPU measurements (frame time, draw calls, memory, boot time); results and budgets live in `docs/PERF.md`
-- `npm run size` — first-load JS gzip size of `dist/`; fails above 400 KB, warns above the 350 KB target
-- `npm run preview` — serve `dist/`
+`package.json`의 스크립트 그대로다. 알아 둘 점만 적는다.
 
-## Architecture
+- `npm run build`는 typecheck를 포함한다. 커밋 전에 `format:check`, `lint`, `typecheck`, `test`, `build`가 모두 통과해야 한다.
+- `npm run typecheck`는 `tsconfig.json`(src: DOM, Node 타입 없음)과 `tsconfig.node.json`(tests, scripts, 설정: Node 타입)을 둘 다 검사한다.
+- `npm run test:e2e`는 워크트리마다 다른 포트로 빌드를 띄운다(`E2E_PORT`로 지정 가능, `shots`와 `perf`는 `SHOTS_PORT`, `PERF_PORT`). 이미 떠 있는 서버는 재사용하지 않는다.
+- `npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<부분 문자열>] [--burst] [--black-limit=<퍼센트>]`는 정해진 화면을 `screenshots/<label>/`에 찍는다(macOS는 기본이 실제 GPU). 화면마다 평균 휘도와 검은 픽셀 비율을 출력하고 한도를 넘으면 실패한다. `--burst`는 줌, 비행, 궤도 이동 중 프레임도 찍는다.
+- `npm run perf`는 실제 GPU에서 프레임 시간, 드로콜, 메모리, 부팅 시간을 잰다. 결과와 예산은 `docs/PERF.md`에 있다.
+- `npm run size`는 처음 받는 JS(gzip)가 400 KB를 넘으면 실패하고 350 KB를 넘으면 경고한다. `public/assets/` 에셋 예산도 검사한다(`docs/PERF.md`).
 
-Read `docs/ARCHITECTURE.md` before editing. Summary:
+## 구조
 
-- `src/main.ts` owns renderer, camera, OrbitControls, loop, GUI root, URL query hooks and `window.__city`.
-- Each feature folder exports `init(ctx) -> { update(dt, elapsed), dispose() }` from `index.ts`. Order: lighting → terrain → buildings → infra → neon → atmosphere. `src/ux/` (loader, camera rig, HUD) is driven by main directly.
-- `src/city/layout.ts` (layout v2, types in `src/city/types.ts`) is the single source of truth for zones, river, bridges, highways, roads and building specs/tiers. Never place objects using hard-coded coordinates that bypass it.
-- `ctx.env` fields have a single owner (see ARCHITECTURE.md and `src/core/types.ts`). Only the owner writes a field; everyone else reads it.
-- `env.timeLocked` is set at boot when `?time=` is given; lighting must then not advance `env.timeOfDay`.
-- URL query hooks (`src/core/query.ts`): `?time=0..1`, `?cam=overview|street|core|topdown|skyline` (poses via `cameraPreset(name)`), `?rain=0..1`, `?nogui`, `?quality=high|medium|low` (user tier chosen by hand, `env.quality`), `?quality=ci` (software-GL test tier for CI).
-- UX query hooks (`src/ux/query.ts`): `?pose=px,py,pz,tx,ty,tz` (initial camera; wins over `?cam` and `?preset`), `?preset=1..8`, `?hud=0`, `?stats`, `?debug` (lil-gui panel and shader error checks).
-- `window.__city = { ready, frames }` is updated every frame; e2e tests and the screenshot script wait on it. Don't remove it.
-- Colors and exposure constants come from `src/core/palette.ts`; visual targets are in `docs/ART_DIRECTION.md`.
+고치기 전에 `docs/ARCHITECTURE.md`를 읽는다. 지켜야 할 약속만 적는다.
 
-| folder            | owns                                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| `src/lighting/`   | time of day, sun/moon, sky, shadows, exposure, `env.horizonColor/skyColor/neonGain/windowLitRatio`, palette    |
-| `src/terrain/`    | ground heightfield, river water and banks, parks, far ridges                                                   |
-| `src/buildings/`  | roads, sidewalks, building geometry, windows, rooftop props, trees                                             |
-| `src/infra/`      | elevated highways, pillars, ramps, bridges                                                                     |
-| `src/neon/`       | signs, holograms, street lights, ground + highway + flying traffic                                             |
-| `src/atmosphere/` | fog, rain, stars, clouds, searchlights, post-processing (`ctx.render`), `env.rain/wetness/fogColor/fogDensity` |
-| `src/ux/`         | loader, camera rig, HUD, `env.powerOn/timeLocked/selectedBuilding`, boot in `src/main.ts`                      |
+- 기능 폴더는 `index.ts`에서 `init(ctx) -> { update(dt, elapsed), dispose() }`를 내보낸다. 순서는 lighting → terrain → buildings → infra → neon → atmosphere다. `src/ux/`는 `src/main.ts`가 직접 구동한다.
+- `src/city/layout.ts`가 구역, 강, 대교, 고가, 도로, 건물 스펙, 랜드마크의 유일한 출처다. 이를 거치지 않는 하드코딩 좌표로 물체를 놓지 않는다.
+- `ctx.env`의 필드는 소유자가 하나다(`src/core/types.ts`). 소유자만 쓰고 나머지는 읽는다.
+- `?time=`이 주어지면 `env.timeLocked`가 켜지고, lighting은 `env.timeOfDay`를 진행시키지 않는다.
+- `window.__city`(`src/global.d.ts`)는 e2e와 스크린샷 스크립트가 기다리는 값이다. 없애거나 켜지는 시점을 바꾸지 않는다.
+- URL 쿼리는 `src/core/query.ts`와 `src/ux/query.ts`에 모여 있다. 색과 노출 상수는 `src/core/palette.ts`에서 가져온다.
 
-## Rules
+| 폴더              | 소유                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `src/lighting/`   | 시간대, 해와 달, 하늘, 그림자, 노출, `env.horizonColor/skyColor/neonGain/windowLitRatio/skyFill` |
+| `src/terrain/`    | 지면 높이, 한강 물과 둔치, 공원, 원경 능선                                                       |
+| `src/buildings/`  | 도로, 인도, 건물 형태, 창, 옥상 소품, 가로수, 랜드마크 형태                                      |
+| `src/infra/`      | 고가도로, 교각, 진입로, 대교, 자기부상 가이드웨이                                                |
+| `src/neon/`       | 간판, 홀로그램, 가로등, 지상·고가·공중 교통                                                      |
+| `src/atmosphere/` | 안개, 비, 별, 구름, 서치라이트, 후처리(`ctx.render`), `env.rain/wetness/fogColor/fogDensity`     |
+| `src/ux/`         | 로더, 카메라 리그, HUD, `env.powerOn/timeLocked/selectedBuilding/quality`, `src/main.ts`의 부팅  |
 
-- TypeScript only (`.ts`), `strict: true`. No `any` unless commented with a reason; no `@ts-ignore` (use `@ts-expect-error` with a reason). Shared types (`Ctx`, `Env`, `CityModule`) live in `src/core/types.ts`.
-- Pure logic (layout, time-of-day math, placement) lives in side-effect-free functions with unit tests in `tests/`.
-- Use only current three r0.187 APIs. No deprecated APIs (`Clock` → `Timer`, `outputEncoding` → `outputColorSpace`, `mergeBufferGeometries` → `mergeGeometries`, set `colorSpace` on color textures).
-- The setting is Seoul in 2088 (`docs/ART_DIRECTION.md` 4.6). Rendering is not limited to stock three.js materials: custom GLSL and extra npm libraries are fine when they stay inside the size and frame budgets (lazy-load what the first frame does not need).
-- External asset files (models, textures, fonts) are allowed when their license permits redistribution (CC0, CC BY, MIT, OFL or similar). Keep them in the repo under `public/assets/`, record source, author and license for each in `public/assets/LICENSES.md`, compress them (glTF with meshopt or Draco, KTX2 or WebP), and load them after the first frame so the city still boots without them. No CDNs or hotlinked files. One exception: the visitor statistics tag (GA4, `src/ux/analytics.ts`) is loaded from Google after boot, only on the deployed site, never in tests or local runs, and visitors can turn it off.
-- 실제 서울 지리(지명, 대교, 지역구, 산)는 사용한다. 궁궐 같은 역사 유적(경복궁의 광화문, 근정전, 경회루 등)은 실제 이름과 배치를 따른다. 실존 브랜드·기업 로고·상호 금지. 현대의 실존 건물은 복제하지 않고 실루엣만 연상. 기존 게임·애니메이션의 이름·캐릭터·장소 금지. 한자 금지. (`docs/SEOUL.md`)
+`env.quality`를 읽는 품질 분기 코드는 어느 폴더에 있든 성능 작업을 맡은 쪽이 소유한다.
+
+## 규칙
+
+- TypeScript만 쓴다. 이유를 적지 않은 `any`와 `@ts-ignore`는 금지다(`@ts-expect-error`에 이유를 적는다). 공용 타입은 `src/core/types.ts`에 둔다.
+- 순수 로직(레이아웃, 시간대 계산, 배치)은 부작용 없는 함수로 만들고 `tests/`에 단위 테스트를 둔다.
+- three r0.187의 현재 API만 쓴다. 폐기된 API는 쓰지 않는다(`Clock` → `Timer`, `outputEncoding` → `outputColorSpace`, `mergeBufferGeometries` → `mergeGeometries`, 색 텍스처에는 `colorSpace` 지정).
+- 무작위는 `src/core/random.ts`의 `createRng`로만 만든다. 같은 시드는 같은 도시를 낸다.
+- 만든 GPU 리소스는 `dispose()`에서 해제한다.
+- 성능 예산은 노트북에서 60fps다. `InstancedMesh`, 병합 지오메트리, 텍스처 아틀라스, 셰이더 유니폼 애니메이션을 쓰고, 물체마다 CPU에서 갱신하지 않는다. 실제 PointLight는 모두 합쳐 8개 이하다.
+- 배경은 2088년의 서울이다(`docs/ART_DIRECTION.md` 4.6). 기본 three.js 재질에 묶이지 않는다. 커스텀 GLSL과 추가 npm 라이브러리는 크기와 프레임 예산 안에서 쓰고, 첫 프레임에 필요 없는 것은 나중에 불러온다.
+- 외부 에셋(모델, 텍스처, 폰트)은 재배포가 허용된 라이선스(CC0, CC BY, MIT, OFL 등)만 쓴다. `public/assets/`에 두고 `public/assets/LICENSES.md`에 출처, 저작자, 라이선스를 적는다. 압축하고(glTF + meshopt/Draco, KTX2/WebP) 첫 프레임 뒤에 불러와 에셋 없이도 도시가 뜨게 한다. CDN과 핫링크는 금지다. 예외는 방문 통계 태그 하나다(GA4, `src/ux/analytics.ts`: 배포 사이트에서만 부팅 뒤에 불러오고 방문자가 끌 수 있다).
+- 실제 서울의 지명, 대교, 지역구, 산을 쓴다. 역사 유적(경복궁의 광화문, 근정전, 경회루 등)은 실제 이름과 배치를 따른다. 실존 건물과 상호도 실제 이름을 쓴다(롯데월드타워, 63빌딩, DDP, 코엑스 등). 현대 랜드마크는 알아볼 수 있는 실루엣으로 만든다. 기업 로고 그림은 베끼지 않고 글자와 기하 도형으로 표기한다.
+- 기존 게임과 애니메이션의 이름, 캐릭터, 장소는 쓰지 않는다. 한자는 쓰지 않는다.
+- 고층 미디어(거대 스크린, 링 광고판, 옥상 크라운)는 영어, 저층 간판은 한글로 쓴다. 아파트 단지명은 고층이어도 한글이다.
 - 코드 주석은 코드만으로 알 수 없는 필수 정보만 쓴다.
-- 고층 미디어(거대 스크린, 링 광고판, 옥상 크라운, 가상 기업 로고)는 영어, 저층 간판은 한글로 쓴다. 아파트 단지명은 고층이어도 한글로 쓴다.
-- `env.quality`를 읽는 품질 분기 코드는 어느 모듈 폴더에 있든 성능 작업을 맡은 쪽이 소유한다. 필드 값 자체는 ux가 부팅 때 쓴다.
-- Performance budget: 60fps on a laptop. Prefer `InstancedMesh`, merged geometry, texture atlases, and shader-uniform animation over per-object CPU work. ≤ 8 real PointLights total.
-- Deterministic randomness only via `createRng` from `src/core/random.ts`.
-- Dispose GPU resources you create in `dispose()`.
 
-## Workflow
+## 작업 방식
 
-- Conventional commits (`feat:`, `fix:`, `refactor:`, `chore:`, `docs:`); one logical change per commit. Type/scope in English, subject and body in Korean (e.g. `ci: CI 워크플로 추가`). PR titles follow the same format.
-- Visual changes are verified with screenshots (`npm run shots -- <label>`, script `scripts/screenshot.ts`, output in `screenshots/<label>/`, gitignored), not by reading code alone.
-- CI (`.github/workflows/ci.yml`): every PR runs `check` (format:check, lint, typecheck, unit tests, build, `npm run size`; about 3 minutes). A push to `main` runs `check` plus `smoke` (`tests/e2e/smoke.spec.ts` on SwiftShader with `?quality=ci`), and a newer push cancels the run in progress. The full Playwright suites (`ux`, `overlays`, `perf`) run only by hand (`e2e-full.yml`, or `npm run test:e2e` locally); run them when a change touches camera, HUD or budgets. In e2e, wait on frames or conditions (`waitFrames`, `holdUntil`, `waitMode`), never on wall-clock time.
-- Code PRs are merged in batches: when a PR is reviewed and its `check` is green, the batch is merged into a scratch branch on top of `main`, the fast checks and the smoke spec run there, and then the PRs are merged in a row. Two PRs that are each green can still break `main` together. PRs that change only docs are merged on their own.
-- Shader, post-processing, lighting and material changes are checked at full quality on a real GPU, at noon, sunset and night, both idle and while the camera moves. CI runs on SwiftShader in the `ci` tier and does not reproduce NaN artifacts; `npm run perf` on a real GPU fails when a frame is mostly black.
-- Autofix (`autofix.yml`) pushes `style: 린트 및 포맷 자동 수정` commits as github-actions[bot] to same-repo PR branches, then dispatches CI for them. Pull before pushing again.
-- Pages (`pages.yml`) deploys `main` after CI passes on it (`workflow_run`) to https://ldhbenecia.github.io/neon-megacity/ with `BASE_PATH=/neon-megacity/`; locally `base` stays `./`.
-- Never force-push, never rewrite history, never read `.env` or credentials.
+- 커밋은 Conventional Commits를 따르고 논리적 변경 하나에 커밋 하나다. 타입과 스코프는 영어, 제목과 본문은 한국어로 쓴다(예: `ci: CI 워크플로 추가`). PR 제목도 같다.
+- PR은 머지 커밋으로만 합친다. 스쿼시와 리베이스 머지는 하지 않는다.
+- 강제 푸시와 히스토리 재작성은 하지 않는다. `.env`와 자격 증명 파일은 읽지 않는다.
+- 화면이 바뀌는 변경은 코드만 읽지 말고 스크린샷으로 확인한다. 셰이더, 후처리, 조명, 재질 변경은 실제 GPU의 최고 품질에서 정오, 노을, 밤을 멈춘 화면과 움직이는 화면으로 본다. CI는 SwiftShader의 `ci` 단계라 NaN 같은 결함이 재현되지 않는다.
+- 확인이 끝난 스크린샷과 머지된 워크트리는 바로 지운다.
+- CI(`.github/workflows/ci.yml`): PR은 `check`(format:check, lint, typecheck, 단위 테스트, build, size)만 돈다. `main` 푸시는 `check`와 `smoke`(`tests/e2e/smoke.spec.ts`, `?quality=ci`)가 돌고, 새 푸시가 오면 진행 중인 실행을 취소한다. 전체 Playwright(`ux`, `overlays`, `perf`)는 손으로만 돌린다(`e2e-full.yml` 또는 로컬 `npm run test:e2e`). 카메라, HUD, 예산을 건드리면 돌린다.
+- e2e에서는 프레임이나 조건을 기다린다(`waitFrames`, `holdUntil`, `waitMode`). 시계 시간으로 기다리지 않는다.
+- 코드 PR은 묶음으로 머지한다. 리뷰와 `check`를 통과한 PR들을 `main` 위 임시 브랜치에 합쳐 빠른 검사와 smoke를 돌린 뒤 차례로 머지한다. 각자 통과한 PR 둘이 합쳐지면 `main`이 깨질 수 있어서다. 새 DOM이나 캔버스를 넣는 PR은 `smoke.spec.ts`의 선택자와 부딪히지 않는지 본다. 문서만 바꾸는 PR은 따로 머지한다.
+- Autofix(`autofix.yml`)는 같은 저장소의 PR 브랜치에 `style: 린트 및 포맷 자동 수정` 커밋을 봇 이름으로 올리고 CI를 다시 돌린다. 다시 푸시하기 전에 pull한다.
+- Pages(`pages.yml`)는 `main`의 CI가 통과하면 https://ldhbenecia.github.io/neon-megacity/ 에 배포한다. 배포 빌드만 `BASE_PATH=/neon-megacity/`를 쓰고 로컬은 `./`다.

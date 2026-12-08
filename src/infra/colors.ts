@@ -42,7 +42,22 @@ export interface InfraColors {
   islandWash: RGB;
   islandStrip: RGB;
   tunnelLamp: RGB;
+  guideway: RGB;
+  guideLine: RGB;
+  tubeGlass: RGB;
+  tubeRing: RGB;
+  tubeRingFine: RGB;
+  platformEdge: RGB;
+  canopy: RGB;
+  canopyLine: RGB;
+  skylight: RGB;
+  coreGlass: RGB;
+  coreLine: RGB;
 }
+
+/** Maglev structure: pale composite guideway and canopies, dark glazed lift cores. */
+const GUIDEWAY = 0x9fabb2;
+const CORE_GLASS = 0x0d171c;
 
 function mix(a: RGB, b: RGB): RGB {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -80,5 +95,16 @@ export function infraColors(): InfraColors {
     islandWash: lin(NEON.neonTeal.hex, 0.7),
     islandStrip: lin(NEON.neonTeal.hex, 4),
     tunnelLamp: lin(NEON.neonOrange.hex, 3),
+    guideway: lin(GUIDEWAY),
+    guideLine: lin(NEON.neonCyan.hex, 1.9),
+    tubeGlass: lin(NEON.neonCyan.hex, 0.35),
+    tubeRing: lin(NEON.neonCyan.hex, 2.5),
+    tubeRingFine: lin(NEON.neonCyan.hex, 1.2),
+    platformEdge: lin(NEON.neonAmber.hex, 2),
+    canopy: lin(GUIDEWAY),
+    canopyLine: lin(NEON.neonCyan.hex, 1.6),
+    skylight: lin(NEON.neonCyan.hex, 1.4),
+    coreGlass: lin(CORE_GLASS),
+    coreLine: lin(NEON.neonCyan.hex, 2.2),
   };
 }

@@ -1,6 +1,6 @@
 // Must run before any material compiles: three resolves #include chunks at compile time.
 import { ShaderChunk, ShaderLib, type IUniform } from 'three';
-import { FOG_UNIFORMS, HEIGHT_FOG, SUN_SCATTER_POWER } from '../core/shaders/emissiveFog';
+import { FAR_HAZE, FOG_UNIFORMS, HEIGHT_FOG, SUN_SCATTER_POWER } from '../core/shaders/emissiveFog';
 
 const f = (n: number): string => n.toFixed(4);
 
@@ -34,6 +34,9 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
   uniform vec4 cityFogHeight;
   uniform vec4 cityFogSun;
   uniform vec3 cityFogSunColor;
+  uniform vec4 cityFogFar;
+  uniform vec3 cityFogFarSun;
+  uniform vec3 cityFogFarAnti;
 
   // heightFogFloorIntegral / heightFogThinIntegral (emissiveFog.ts), h = heightTop.
   float cityFogFloor( float y, float h ) {
@@ -88,12 +91,34 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
     float fs = pow( max( dot( fv, cityFogSun.xyz ), 0.0 ), ${SUN_SCATTER_POWER.toFixed(1)} ) * cityFogSun.w;
     return mix( fogColor, cityFogSunColor, fs );
   }
+
+  // The near ridge's foot color in this direction, tone mapped and encoded like the canvas
+  // output: fog_fragment runs after both, and without post the ridge's own color goes through them.
+  vec3 cityFogFarColor() {
+    float dl = length( vFogWorld.xz );
+    float sl = length( cityFogSun.xz );
+    float side = sl < 1e-4 || dl < 1e-4 ? 0.5
+      : clamp( dot( vFogWorld.xz / dl, cityFogSun.xz / sl ) * 0.5 + 0.5, 0.0, 1.0 );
+    vec3 haze = mix( cityFogFarAnti, cityFogFarSun, pow( max( side, 0.0 ), 2.2 ) );
+    #ifdef TONE_MAPPING
+      haze = toneMapping( haze );
+    #endif
+    return linearToOutputTexel( vec4( haze, 1.0 ) ).rgb;
+  }
+
+  vec3 cityFogFarHaze( vec3 color ) {
+    float dl = length( vFogWorld.xz );
+    float steep = abs( vFogWorld.y ) / max( length( vFogWorld ), 1e-3 );
+    float t = smoothstep( cityFogFar.x, cityFogFar.y, dl ) * cityFogFar.z
+      * ( 1.0 - smoothstep( ${f(FAR_HAZE.steep[0])}, ${f(FAR_HAZE.steep[1])}, steep ) );
+    return t > 0.0 ? mix( color, cityFogFarColor(), t ) : color;
+  }
 #endif
 `;
 
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, cityFogTint(), cityFogAmount( 1.0 ) );
+  gl_FragColor.rgb = cityFogFarHaze( mix( gl_FragColor.rgb, cityFogTint(), cityFogAmount( 1.0 ) ) );
 #endif
 `;
 

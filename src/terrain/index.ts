@@ -4,6 +4,7 @@ import { takePrebuilt } from '../core/prebuilt';
 import { NIGHT_FILL_AMBIENT } from '../core/palette';
 import type { Ctx, CityModuleInstance } from '../core/types';
 import { buildChannel, buildGround } from './ground';
+import { createGroundDetail } from './groundDetail';
 import { createRidges, type RidgeEnv } from './ridges';
 import { createRim } from './rim';
 import { nearRidge } from './shape';
@@ -17,6 +18,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   // Roads, sidewalks and plazas laid at the same height must win over the ground. Units only:
   // a slope factor grows to tens of metres at grazing angles and lets buried geometry show through.
   const rim = createRim(nearRidge());
+  const detail = createGroundDetail();
   const pre = takePrebuilt('terrain', LAYOUT);
   const groundGeo = pre ? unpackGeometry(pre.ground) : buildGround();
   const groundMat = new THREE.MeshStandardMaterial({
@@ -29,6 +31,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     polygonOffsetUnits: 4,
   });
   rim.patch(groundMat);
+  detail.patch(groundMat);
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.name = 'ground';
   ground.receiveShadow = true;
@@ -47,6 +50,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     polygonOffsetUnits: 2,
   });
   rim.patch(channelMat);
+  detail.patch(channelMat);
   const channel = new THREE.Mesh(channelGeo, channelMat);
   channel.name = 'river-channel';
   channel.receiveShadow = true;
@@ -82,13 +86,15 @@ export function init(ctx: Ctx): CityModuleInstance {
         groundMat.emissive.setRGB(r * k, g * k, b * k);
       }
       channelMat.emissive.copy(groundMat.emissive);
+      detail.update(env.skyFill);
       ridgeEnv.dayFactor = env.dayFactor;
       ridgeEnv.rain = env.rain;
-      water.update(elapsed, env.nightFactor);
+      water.update(elapsed, env.nightFactor, env.skyColor, env.horizonColor);
       ridges.update(elapsed, ridgeEnv, renderer.getPixelRatio());
       rim.update(ridgeEnv);
     },
     dispose() {
+      rim.dispose();
       scene.remove(group);
       groundGeo.dispose();
       groundMat.dispose();

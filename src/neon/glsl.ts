@@ -12,6 +12,8 @@ export interface NeonUniforms {
   uNight: THREE.IUniform<number>;
   /** env.skyFill (linear day sky fill for shade, 0 at dusk and night); screens read it. */
   uSkyFill: THREE.IUniform<THREE.Color>;
+  /** Drawing-buffer height in pixels; thin tubes measure their on-screen width with it. */
+  uViewH: THREE.IUniform<number>;
 }
 
 /** Albedo of dark sign boards and LED panels under the day sky fill (env.skyFill). */
@@ -29,6 +31,7 @@ export function createNeonUniforms(): NeonUniforms {
     uWet: { value: 0.55 },
     uNight: { value: 1 },
     uSkyFill: { value: new THREE.Color(0, 0, 0) },
+    uViewH: { value: 1080 },
   };
 }
 
