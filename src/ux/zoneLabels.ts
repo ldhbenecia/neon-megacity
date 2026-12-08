@@ -1,6 +1,7 @@
 import type { PerspectiveCamera } from 'three';
 import { Matrix4, Vector3 } from 'three';
 import { surfaceHeight } from '../city/layout';
+import { listen } from './dom';
 import { MAJOR_KINDS, districtViews, type DistrictView } from './presets';
 
 /** Height above the ground where labels start to show, and where they are fully shown (m). */
@@ -69,15 +70,7 @@ export function createZoneLabels(
   const hud = root.parentElement ?? root;
   const zones = labelZones();
   const off: (() => void)[] = [];
-  const on = <K extends keyof HTMLElementEventMap>(
-    el: EventTarget,
-    type: K,
-    fn: (e: HTMLElementEventMap[K]) => void,
-    opts?: AddEventListenerOptions,
-  ): void => {
-    el.addEventListener(type, fn as EventListener, opts);
-    off.push(() => el.removeEventListener(type, fn as EventListener, opts));
-  };
+  const on = listen(off);
 
   let press: { x: number; y: number; id: number; handed: boolean } | null = null;
   const buttons = zones.map((z) => {
