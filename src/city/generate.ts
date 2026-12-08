@@ -1727,6 +1727,7 @@ function buildSpecs(
   applyBlockHeightRules(drafts, rng);
 
   const aptState = new Map<string, { run: number; seq: number; n: number; dongs: number }>();
+  const campusNo = new Map<string, number>();
   return drafts.map((d, id): BuildingSpec => {
     const { lot } = d;
     const obb = draftObb(d);
@@ -1757,6 +1758,12 @@ function buildSpecs(
       name: lot.palace?.name ?? landmarkName(lot, fictionalName(rng, d.archetype, lot.zone)),
       ...(lot.palace ? { palacePart: lot.palace.part, palaceId: lot.palace.id } : {}),
     };
+    if (lot.zone.kind === 'campus' && !lot.landmark) {
+      // fictionalName의 무작위 번호는 겹치므로 순번으로 바꾼다(난수 소비는 그대로 둬 시드 결과 유지)
+      const n = (campusNo.get(lot.zone.id) ?? 0) + 1;
+      campusNo.set(lot.zone.id, n);
+      tags.name = `${lot.zone.name} ${n}동`;
+    }
     if (d.archetype === 'hillHouse' || d.archetype === 'sangga') {
       if (rng.chance(0.07)) tags.cross = true;
     }
