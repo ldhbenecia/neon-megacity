@@ -512,7 +512,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     halos.visible = view.halos && !lowFx;
     decals.visible = view.reflections && !lowFx;
     fountains.visible = view.fountains && !lowFx;
-    bulbMesh.visible = !lowFx;
+    bulbMesh.visible = view.signs && !lowFx;
     bannerCables.count = lowFx ? bannerWireList.length : wires.length;
     traffic.setShare(TRAFFIC_SHARE[tier]);
     publish();
@@ -532,6 +532,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       rings,
     ])
       m.visible = v;
+    bulbMesh.visible = v && !lowFx;
   });
   folder.add(view, 'traffic').onChange((v: boolean) => (traffic.group.visible = v));
   folder.add(view, 'halos').onChange((v: boolean) => (halos.visible = v && !lowFx));
@@ -640,8 +641,8 @@ function screenLightColor(hex: number): [number, number, number] {
 
 function countDrawables(root: THREE.Object3D): number {
   let n = 0;
-  root.traverse((o) => {
-    if ((o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) && o.visible) n++;
+  root.traverseVisible((o) => {
+    if (o instanceof THREE.InstancedMesh ? o.count > 0 : o instanceof THREE.Mesh) n++;
   });
   return n;
 }
