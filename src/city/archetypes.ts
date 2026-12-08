@@ -1,5 +1,3 @@
-// Building archetypes: footprint sizing, tier (setback) computation and fictional names.
-// ART_DIRECTION 4.1, 4.2. Tiers live in the layout so buildings and neon share one truth.
 import type { Rng } from '../core/random';
 import { toWorld } from './math';
 import type {
@@ -12,8 +10,8 @@ import type {
   TierShape,
 } from './types';
 
-/** Floor heights per archetype: [typical floor, ground floor]. */
 export const FLOOR_H: Record<Archetype, [number, number]> = {
+  // [보통 층고, 1층 층고] m
   setbackTower: [3.6, 6],
   cylinderTower: [3.6, 6],
   bracedTower: [3.6, 6],
@@ -38,7 +36,6 @@ export function floorsFor(h: number, floorH: number, groundH: number): number {
   return Math.max(1, Math.round((h - groundH) / floorH) + 1);
 }
 
-/** Weighted pick from [value, weight] pairs. */
 export function weighted<T>(rng: Rng, table: readonly (readonly [T, number])[]): T {
   const total = table.reduce((s, [, w]) => s + w, 0);
   let r = rng.next() * total;
@@ -51,7 +48,6 @@ export function weighted<T>(rng: Rng, table: readonly (readonly [T, number])[]):
   return last[0];
 }
 
-/** Body of a building before tiers are computed. */
 export interface Massing {
   x: number;
   z: number;
@@ -87,7 +83,6 @@ function tier(
   return { x: m.x + o.x, z: m.z + o.z, w, d, y0, y1, shape, chamfer };
 }
 
-/** Stack of tiers with relative heights `ratios` and per-step insets. */
 function setbackStack(
   m: Massing,
   rng: Rng,
@@ -106,7 +101,6 @@ function setbackStack(
   ratios.forEach((r, i) => {
     if (i > 0) {
       const inset = rng.range(3, 8);
-      // Keep at least 8 m of floor plate; otherwise stop insetting.
       if (w - 2 * inset >= 8 && d - 2 * inset >= 8) {
         w -= 2 * inset;
         d -= 2 * inset;
@@ -171,7 +165,6 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
       const y0 = m.baseY + m.h * rng.range(0.45, 0.7);
       const out = Math.min(rng.range(8, 20), inset - 1);
       const y1 = Math.min(y0 + rng.range(12, 30), top - 4);
-      // The mass must stay inside the podium footprint; skip it on narrow podiums.
       if (out < 2 || y1 <= y0) return { tiers, spireH: 0 };
       const cant: Cantilever = { side, out, width: faceW * 0.6, y0, y1 };
       return { tiers, cantilever: cant, spireH: 0 };
@@ -194,7 +187,6 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
       };
     }
     case 'taperTower': {
-      // Six tiers whose plan shrinks by 1 - 0.55 t^1.6 (SEOUL.md 4.3).
       const tiers: Tier[] = [];
       const n = 6;
       for (let i = 0; i < n; i++) {
@@ -206,7 +198,6 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
       return { tiers, spireH: m.h * rng.range(0.06, 0.1) };
     }
     case 'palaceHall': {
-      // Raised stone platform, then the hall (its curved roof is drawn by buildings).
       const plinth = Math.min(rng.range(1.5, 2.5), m.h * 0.3);
       return {
         tiers: [
@@ -224,8 +215,6 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
       return { tiers: box(), spireH: 0 };
   }
 }
-
-// --- Fictional names (no brands or existing works; real Seoul place names are fine) ---
 
 const SYL_A = [
   '청',
@@ -247,7 +236,6 @@ const SYL_B = ['하', '산', '림', '광', '경', '안', '원', '성', '진', '�
 const OFFICE_SUFFIX = ['빌딩', '타워', '센터', '프라자', '회관', '트레이드센터'];
 const SANGGA_SUFFIX = ['상가', '전자상가', '시장', '아케이드', '빌딩'];
 
-/** Fictional megacorps (ART_DIRECTION 5.3). */
 export const CORPS = [
   '연무중공업',
   '휘광바이오',
@@ -262,18 +250,12 @@ const NIGHTLIFE_SUFFIX = ['라운지', '클럽', '포차', '라이브홀', '빌�
 const BRICK_SUFFIX = [' 공방', ' 로스터리', ' 스튜디오', '제화', ' 창고'];
 const SHOWROOM_SUFFIX = [' 쇼룸', ' 갤러리', ' 플래그십', ' 아틀리에'];
 
-/**
- * Fictional building name for the building card. `zone` gives the display name (real Seoul
- * place names are allowed) and kind, so names follow the quarter's character (SEOUL.md 4.2):
- * 종로's printers and jewellers, 홍대's clubs, 성수's workshops, 청담's showrooms.
- */
 export function fictionalName(
   rng: Rng,
   archetype: Archetype,
   zone: { name: string; kind: DistrictKind },
 ): string {
   const stem = `${rng.pick(SYL_A)}${rng.pick(SYL_B)}`;
-  // "이태원·해방촌" → "해방촌": a street address names one neighbourhood.
   const place = zone.name.split('·').at(-1) ?? zone.name;
   if (zone.kind === 'campus') return `${zone.name} ${rng.int(1, 140)}동`;
   switch (archetype) {

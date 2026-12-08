@@ -1,28 +1,20 @@
-// Seoul landmarks beyond the tower fields (SEOUL.md 4.5): each is placed at its real relative
-// spot on this map (anchored to map features, since the plan is compressed 1:6) so a viewer can
-// tell where they are. Historic sites carry their real names; modern buildings are silhouettes
-// only, under neutral place-based names (no brands, operators or logos). buildings draws each by
-// its `kind`; `fallback` is the archetype used until a renderer knows the kind.
+// 실제 상대 위치를 지도 특징에 맞춰 옮겨 놓는다(평면이 1:6으로 압축됨). buildings가 kind로 그리고, 모르는 kind는 fallback 원형으로 그린다
 import type { Archetype, LandmarkId, LandmarkKind, Vec2 } from './types';
 
 export interface LandmarkDef {
   id: LandmarkId;
   name: string;
   kind: LandmarkKind;
-  /** Target centre; building landmarks search outward from it for a free spot. */
   at: Vec2;
   w: number;
   d: number;
   h: number;
   rotY: number;
-  /** Archetype of the BuildingSpec (null: not a building, e.g. water features). */
-  fallback: Archetype | null;
-  /** Zone the landmark must stand in (where the real one is), when the search could leave it. */
+  fallback: Archetype | null; // null: 건물이 아님(수상 시설 등)
   zone?: string;
 }
 
 export const LANDMARK_DEFS: readonly LandmarkDef[] = [
-  // 여의도: the assembly hall with its dome at the island's west end.
   {
     id: 'yeouido-assembly',
     name: '국회의사당',
@@ -35,7 +27,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     fallback: 'officeSlab',
     zone: 'yeouido',
   },
-  // 동대문: the long curved silver hall by the old gate.
   {
     id: 'dongdaemun-plaza',
     name: '동대문 곡면 광장',
@@ -69,7 +60,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     rotY: 0.6,
     fallback: 'palaceHall',
   },
-  // The old station hall (brick, central dome) beside the modern station.
   {
     id: 'seoul-station',
     name: '옛 서울역',
@@ -81,7 +71,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     rotY: 0,
     fallback: 'lowOffice',
   },
-  // 종로: the tall office tower whose crown is an open ring.
   {
     id: 'jongno-tower',
     name: '종로 링타워',
@@ -93,7 +82,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     rotY: 0,
     fallback: 'cylinderTower',
   },
-  // 삼성: the low, long convention centre at 테헤란로's east end.
   {
     id: 'yeongdong-hall',
     name: '영동 전시장',
@@ -105,7 +93,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     rotY: 0,
     fallback: 'officeSlab',
   },
-  // Stadiums: 상암 (west, north bank) and 잠실 (south bank, west of the tower).
   {
     id: 'sangam-stadium',
     name: '상암 경기장',
@@ -128,7 +115,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     rotY: 0,
     fallback: 'lowOffice',
   },
-  // Water features: the floating pavilions by 반포대교, and 석촌호수 south of the 잠실 tower.
   {
     id: 'banpo-floating',
     name: '반포 수상섬',
@@ -153,8 +139,4 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
 ];
 
-/**
- * Footprints reserved before streets are laid out (buildings and the lake; the floating pavilions
- * are on the water): grid streets go around them and only the landmark itself is built inside.
- */
 export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter((d) => d.kind !== 'floatingIslands');
