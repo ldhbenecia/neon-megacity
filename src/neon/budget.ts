@@ -1,11 +1,9 @@
 import type { Layout } from '../city/layout';
 import type { Ctx, FlatSign, Placement } from './signBase';
 
-/** Hard ceiling on all sign instances (ART_DIRECTION 5.1); smaller maps get a share by area. */
-export const SIGN_CAP = 16000;
+export const SIGN_CAP = 16000; // ART_DIRECTION 5.1, 작은 지도는 면적 비례
 const SIGNS_PER_KM2 = 1540;
-// Hot streets keep every sign when the budget forces thinning (SEOUL.md 4.4).
-const HOT_KINDS: ReadonlySet<string> = new Set(['nightlife', 'corridor', 'megacore']);
+const HOT_KINDS: ReadonlySet<string> = new Set(['nightlife', 'corridor', 'megacore']); // 예산이 모자라도 줄이지 않는 구역(SEOUL.md 4.4)
 const MAIN_ROAD_GAP = 20;
 
 export function signBudget(L: Pick<Layout, 'extentX' | 'extentZ'>): number {
@@ -23,8 +21,7 @@ export function signCount(P: Placement): number {
   );
 }
 
-// Over budget, drop signs in tiers: side-street shop signs outside hot districts first, then
-// hot-district shop signs, then any other wall sign. A no-op when the map fits (v2).
+// 예산 초과 시 이면도로 상점 간판, 핫 구역 상점 간판, 기타 벽 간판 순으로 뺀다
 export function thinToBudget(
   c: Ctx,
   budget: number,

@@ -46,15 +46,13 @@ export { SIGN_CAP, signBudget, signCount } from './budget';
 
 export interface PlacementOptions {
   seed?: number;
-  /** Sign instances placed elsewhere (street panels and ads) that share the budget. */
-  reserved?: number;
+  reserved?: number; // 거리 패널과 광고 몫
   maxScreens?: number;
   maxRings?: number;
   maxHolos?: number;
 }
 
-// `faces[id]` must equal `buildingFaces(L.buildings[id])`. Wall signs stay inside one tier face
-// (y0 + 2 ≤ y ≤ y1 − 2, 1 m in from the edges) and never cut into any building solid.
+// `faces[id]`는 buildingFaces(L.buildings[id])와 같아야 한다
 export function placeSigns(
   L: Layout,
   faces: readonly (readonly SignFace[])[],
@@ -75,8 +73,7 @@ export function placeSigns(
   let ringBudget = opts.maxRings ?? 14;
   let mediaCount = 0;
   let giantCount = 0;
-  // Exact up to MEDIA_MAIN_GAP, which also covers thinToBudget's MAIN_ROAD_GAP test.
-  let mainGapIndex: ((x: number, z: number) => number) | undefined;
+  let mainGapIndex: ((x: number, z: number) => number) | undefined; // MAIN_ROAD_GAP 검사도 덮음
   const mainGap = (): ((x: number, z: number) => number) =>
     (mainGapIndex ??= roadGapIndex(
       { roads: L.roads.filter((r) => r.kind === 'arterial') },
@@ -84,9 +81,7 @@ export function placeSigns(
     ));
   const maxHolos = opts.maxHolos ?? 36;
 
-  // Unbuilt districts (palace grounds, parks) stay dark: no sign of any kind.
-  // Landmarks whose real shape departs from their tier boxes only get signs once buildings marks
-  // which faces are usable; until then no face-mounted sign may float in the air beside them.
+  // 미건설 구역은 간판 없음. 랜드마크는 buildings가 usable을 표시한 뒤에만
   const flagged = (id: number): boolean => (faces[id] ?? []).some((f) => f.usable !== undefined);
   const crowns = new Map<string, number>();
   cat.cells.forEach((k, i) => {
@@ -100,8 +95,8 @@ export function placeSigns(
   for (const b of byHeight) {
     const rng = createRng((seed ^ Math.imul(b.seed | 0, 0x9e3779b1)) >>> 0);
     const zone = zoneDelay(b.district, rng);
-    // Media screens share c.out.screens, so giant screens keep their own count (5.1: 15–24).
     if (b.h >= 160 && giantCount < maxScreens) {
+      // 대형 스크린 개수는 따로 셈(ART_DIRECTION 5.1)
       giantCount += placeScreens(
         c,
         b,
@@ -113,7 +108,6 @@ export function placeSigns(
     if (signForm(b) === 'cylinderTower' && b.h >= 60) {
       ringBudget -= placeRings(c, b, rng, zone, ringBudget);
     }
-    // A tagged media face always gets its screen; free screens on other towers share the cap.
     const tagged = !!b.tags.mediaFace;
     if ((tagged || mediaCount < MEDIA_MAX) && b.h >= 50 && districtSigns(b.district).media) {
       const a = signForm(b);
@@ -135,8 +129,7 @@ export function placeSigns(
       shopFaces(c, b).forEach((fi, k) => {
         placeBands(c, b, rng, zone, fi, (k === 0 ? 1.6 : 0.7) * sc);
         const bp = (a === 'sangga' ? 0.5 : 0.3) * (k === 0 ? 1.3 : 0.6) * sc;
-        // Alley blades replace the two tall end blades, which would share their height bands.
-        // Past the city-wide cap the usual end blades take over, so no nightlife face stays bare.
+        // 골목 블레이드가 양끝 블레이드를 대신하고, 상한을 넘으면 양끝 블레이드로 돌아감
         if (d.alleyBlades && c.bladeCursor < ALLEY_BLADE_MAX) placeAlleyBlades(c, b, rng, zone, fi);
         else placeBlades(c, b, rng, zone, d.bladeScale === undefined ? bp : bp * d.bladeScale, fi);
       });

@@ -9,31 +9,21 @@ import {
 import { baseArchetype, type BaseArchetype } from '../buildings/params';
 
 export interface DistrictSigns {
-  /** Power-on delay range (boot fade-in sweeps the city by district). */
-  zone: [number, number];
-  /** Street-level shop signs (bands, blades) on shop buildings at all. */
+  zone: [number, number]; // 부팅 때 구역별 점등 지연 범위
   street: boolean;
-  /** Office slabs get street-level shop signs like sangga blocks. */
-  shops: boolean;
+  shops: boolean; // 오피스 슬래브에도 상가처럼 저층 간판
   tubes: boolean;
   vtext: boolean;
   holos: boolean;
-  /** Multiplier on shop band and blade chances (1 = the v2 density). */
-  shopScale: number;
-  /** Extra multiplier on blades only (brick keeps signs flat and small). */
+  shopScale: number; // 1 = v2 밀도
   bladeScale?: number;
-  /** Vertical signs: minimum sign height, buildings from this height, signs per building. */
-  vtextMinH?: number;
+  vtextMinH?: number; // 세로 간판: 최소 높이, 대상 건물 높이 하한, 건물당 개수
   vtextFromH?: number;
   vtextCount?: number;
-  /** Street-facing media screens on mid-rise towers (Teheran-ro canyon). */
-  media?: boolean;
-  /** Banners strung across alleys. */
+  media?: boolean; // 테헤란로 미디어 스크린
   banners?: boolean;
-  /** Blade signs every few meters along shop faces, staggered over floors 2–9 (Hongdae alleys). */
-  alleyBlades?: boolean;
-  /** Big warm lettering on warehouse walls, lit by gooseneck lamps (Seongsu). */
-  paint?: boolean;
+  alleyBlades?: boolean; // 홍대 골목 블레이드
+  paint?: boolean; // 성수 창고 벽 페인트 글씨
 }
 
 const MIDTOWN: DistrictSigns = {
@@ -66,7 +56,7 @@ const DARK: DistrictSigns = {
   shopScale: 0,
 };
 
-// Keyed by the v2 base kind (src/city/kinds.ts); unbuilt kinds (palace, park) get DARK.
+// 키는 v2 base kind, 미건설 구역(궁궐, 공원)은 DARK
 const DISTRICT_SIGNS: Readonly<Record<Exclude<BaseKind, 'palace' | 'park'>, DistrictSigns>> = {
   riverside: {
     zone: [0, 0.12],
@@ -101,8 +91,7 @@ const DISTRICT_SIGNS: Readonly<Record<Exclude<BaseKind, 'palace' | 'park'>, Dist
   },
 };
 
-// v3 kinds that share a base kind but not its mood (SEOUL.md 4.4): old Jongno stays quiet,
-// Hongdae carries the densest street signage.
+// base kind가 같아도 분위기가 다른 구역(SEOUL.md 4.4)
 const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['oldtown', { shopScale: 0.3, vtext: false }],
   [
@@ -133,7 +122,7 @@ export function districtSigns(district: DistrictKind): DistrictSigns {
 function resolveDistrictSigns(district: DistrictKind): DistrictSigns {
   if (isUnbuilt(district)) return DARK;
   const base = baseKindOf(district);
-  // Kinds newer than the shared table fall back to midtown so they never go dark.
+  // 표에 없는 구역은 midtown(꺼지지 않게)
   const rules =
     base !== undefined && Object.hasOwn(DISTRICT_SIGNS, base)
       ? DISTRICT_SIGNS[base as keyof typeof DISTRICT_SIGNS]
@@ -147,8 +136,7 @@ export function zoneDelay(district: DistrictKind, rng: Rng): number {
   return rng.range(a, b);
 }
 
-// Sign rules only know the v2 forms; newer buildings archetypes sign like their closest one.
-// (Window and blank-wall checks keep buildings' own baseArchetype.)
+// 간판 규칙은 v2 형태만 알아서 새 형태는 가장 가까운 형태로 본다
 const SIGN_FORM: ReadonlyMap<string, BaseArchetype> = new Map<string, BaseArchetype>([
   ['taperTower', 'setbackTower'],
   ['mediaSlab', 'officeSlab'],

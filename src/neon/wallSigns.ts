@@ -31,8 +31,7 @@ import {
   type SignFace,
 } from './signBase';
 
-/** City-wide cap on alley blades, so they cannot crowd every other district out of the budget. */
-export const ALLEY_BLADE_MAX = 600;
+export const ALLEY_BLADE_MAX = 600; // 도시 전체 상한
 
 export const ALLEY_BLADE_STEP: readonly [number, number] = [3, 4];
 const ALLEY_BLADE_COLORS: readonly NeonName[] = [
@@ -42,9 +41,7 @@ const ALLEY_BLADE_COLORS: readonly NeonName[] = [
   'neonWhite',
 ];
 
-// Hongdae: blades every 3–4 m along the shop face, in two-floor slots from floor 2 up to floor 9.
-// Neighbouring columns take alternate slots (even columns floors 2–3 and 6–7, odd ones 4–5 and 8–9), so two
-// blades side by side never share a height band and their lettering does not overlap down the alley.
+// 홍대: 3~4 m 간격, 이웃 열은 층 슬롯을 번갈아 써 글자가 겹치지 않음
 const ALLEY_SLOTS = 4;
 export function placeAlleyBlades(
   c: Ctx,
@@ -70,7 +67,6 @@ export function placeAlleyBlades(
   }
 }
 
-/** A blade sticking out of the wall at `uc`; null when it leaves the face, hits a solid or overlaps a sign. */
 function claimBlade(
   c: Ctx,
   b: BuildingSpec,
@@ -85,8 +81,8 @@ function claimBlade(
   if (!insideFace(f, r.u0, r.u1, r.y0, r.y1)) return null;
   const g0 = WALL_GAP.blade;
   const vol = wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w);
-  // The blade tip must clear a neighbouring wall, not merely touch it.
   if (firstHit(c.L, wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w + BLADE_CLEARANCE)))
+    // 끝이 옆 벽에 닿기만 해도 실패
     return null;
   if (!reserve(c, b.id, fi, r)) return null;
   return { r, vol };
@@ -153,7 +149,7 @@ function placeAlleyBlade(
   });
 }
 
-/** A stride that visits every index of a list of length n before repeating, skipping neighbours. */
+// 이웃을 건너뛰며 모든 인덱스를 한 번씩 도는 보폭
 export function coprimeStride(n: number): number {
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
   return [7, 5, 3, 2].find((k) => k < n && gcd(k, n) === 1) ?? 1;
@@ -337,21 +333,18 @@ export function placeVText(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, minH
 }
 
 const PAINT_CHANCE = 0.85;
-// Must match PAINT_PAD_X / PAINT_RISE / PAINT_BELOW in glow.ts.
 export const PAINT_PAD_X = 1.15;
 export const PAINT_RISE = 2.0;
 export const PAINT_BELOW = 0.2;
 const PAINT_ROAD_GAP = 14;
 
-// Seongsu: one big painted Korean name on the street wall of a warehouse, washed by warm lamps.
-// buildings publishes `blank` (same rule as its facade); without it, fall back to that rule here.
+// 성수: 창고 벽 큰 페인트 글씨. buildings의 blank가 없으면 같은 규칙으로 계산
 function isBlank(f: SignFace, b: BuildingSpec, base: BaseArchetype): boolean {
   return f.blank ?? windowStyle(base, faceRole(b, f.side), b.seed).type === FACADE.plain;
 }
 
 export function placePaint(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): void {
   if (!rng.chance(PAINT_CHANCE)) return;
-  // Only blank walls (no window grid under the wash) that a road can see; else no lettering.
   const base = baseArchetype(b);
   const blank = (c.faces[b.id] ?? [])
     .map((f, fi) => ({ f, fi }))
@@ -368,20 +361,17 @@ export function placePaint(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): voi
   const pick = blank[0];
   if (!pick) return;
   const { f, fi } = pick;
-  // Big painted name across more than half the wall (SEOUL.md 4.3 brick).
-  const span = f.width - 2 * EDGE_IN;
+  const span = f.width - 2 * EDGE_IN; // SEOUL.md 4.3 brick
   const w = Math.min(18, span * 0.8);
   if (w < 5) return;
   const y0 = b.baseY + b.groundFloorH + rng.range(0.6, 1.4);
-  // Lettering shrinks to fit low warehouses: the lamps above must stay on the wall.
-  const room = (f.y1 - TIER_MARGIN - y0) / (PAINT_RISE - PAINT_BELOW);
+  const room = (f.y1 - TIER_MARGIN - y0) / (PAINT_RISE - PAINT_BELOW); // 낮은 창고에서도 위 조명이 벽에 남게
   const h = Math.min(3, Math.max(1.4, w / 5), room);
   if (h < 1.2) return;
   const uc = rng.range(-(span - w) / 2, (span - w) / 2);
   const cell = pickCell(c, 'paint', rng);
   if (cell < 0) return;
-  // The paint shader's quad (glow.ts PAINT_*) spans the lamps above and some padding: the whole
-  // quad must fit the wall and not cover other signs, so it is what gets checked and reserved.
+  // 조명과 여백까지 포함한 셰이더 쿼드 전체를 검사하고 예약한다
   const pw = (w * PAINT_PAD_X) / 2;
   const s = tryWallSign(
     c,
@@ -394,7 +384,7 @@ export function placePaint(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): voi
     { cell, color: 'neonAmber', anim: Anim.none, zone, seed: rng.int(0, 1e6) },
   );
   if (!s) return;
-  // Keep the sign's own fields on the lettering itself (what buildPaint draws from).
+  // 필드는 글씨 자체 기준으로 되돌린다(buildPaint가 읽음)
   Object.assign(s, {
     wash: true,
     w,

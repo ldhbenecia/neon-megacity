@@ -66,7 +66,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.name = 'neon';
   const disposables: { dispose(): void }[] = [];
 
-  // Real BuildingsApi / InfraApi when published, layout pure functions while they are stubs.
+  // API가 없으면(테스트) layout 순수 함수를 쓴다
   const api = ctx.buildings;
   const specs = api?.specs ?? L.buildings;
   const faces: readonly (readonly BuildingFace[])[] =
@@ -76,8 +76,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const infra = ctx.infra;
   const deckY = (x: number, z: number): number =>
     (infra ? infra.deckHeightAt(x, z) : deckHeightAt(L, x, z)) ?? 0;
-  // infra's curve wins: it is trimmed to the visible deck, so its `closed` (not the layout's)
-  // says whether traffic loops or fades out at the ends.
+  // infra 곡선은 보이는 상판까지 잘려 있어 closed가 정확함
   const curveFor = (id: string): THREE.CatmullRomCurve3 | undefined => {
     const hw = L.highways.find((h) => h.id === id);
     return infra?.curves.get(id) ?? (hw ? highwayCurve(hw) : undefined);
@@ -160,7 +159,6 @@ export function init(ctx: Ctx): CityModuleInstance {
     P.flats.filter((f) => f.building < 0),
     stringObstacles(P.flats, street),
   );
-  // Banners hang from cables tied to the facades a little higher on each side (a slight sag).
   const bannerWireList = bannerWires(P.flats, L);
   const wires = [...bannerWireList, ...stringWires(strings)];
   const wireGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 4).translate(0, 0.5, 0);
@@ -355,7 +353,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
 type UserTier = keyof typeof LIGHT_BUDGETS;
 
-/** 'ci' and anything unknown draw the full high set. */
+// 'ci'와 모르는 값은 high
 function userTier(q: Quality): UserTier {
   return q === 'medium' || q === 'low' ? q : 'high';
 }

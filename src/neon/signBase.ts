@@ -31,8 +31,7 @@ export interface FlatSign {
   y0: number;
   y1: number;
   vol: Solid | null;
-  /** Lit by a warm wall wash (gooseneck lamps) instead of glowing on its own. */
-  wash?: boolean;
+  wash?: boolean; // 조명이 비추는 페인트, 자체 발광 아님
 }
 
 export interface Tube {
@@ -117,7 +116,7 @@ export interface Placement {
   holos: Holo[];
 }
 
-/** buildings marks faces whose real shape departs from the tier box (`usable`) and window-free walls (`blank`). */
+// buildings가 주는 면 플래그: 실제 모양이 tier 상자와 다른 면, 창 없는 벽
 export type SignFace = BuildingFace & { usable?: boolean; blank?: boolean };
 
 export const WALL_GAP = { band: 0.12, vtext: 0.35, blade: 0.15, screen: 0.4 } as const;
@@ -163,7 +162,7 @@ export function wallVolume(
   return signSolid('box', x, z, alongX ? hg : hu, alongX ? hu : hg, b.rotY, y0, y1, b.id);
 }
 
-/** A sign's collision box or cylinder; tier -10 keeps it apart from building solids. */
+// tier -10으로 건물 solid와 구분
 export function signSolid(
   kind: Solid['kind'],
   x: number,
@@ -196,8 +195,7 @@ export interface Ctx {
   out: Placement;
   occupied: Map<string, Rect[]>;
   roadGap: (x: number, z: number) => number;
-  /** Alley blades walk this cursor through every blade cell, so neighbours rarely repeat a name. */
-  bladeCursor: number;
+  bladeCursor: number; // 블레이드 셀을 차례로 돌려 이웃 이름 중복을 피함
 }
 
 export function reserve(c: Ctx, b: number, fi: number, r: Rect): boolean {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Shares the source attributes; disposing the source only drops GPU buffers it never uploaded.
+// 원본 attribute를 공유하므로 원본 dispose는 안전
 export function toInstanced(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
   const ig = new THREE.InstancedBufferGeometry();
   ig.setIndex(g.getIndex());

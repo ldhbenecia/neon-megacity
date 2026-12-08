@@ -55,7 +55,6 @@ function instanceAttributes(
 
 const PAINT_TOTAL = CAR_PAINT.reduce((a, [, w]) => a + w, 0);
 
-/** Body paint of a ground car, picked by weight from its seed. */
 export function carPaint(seed: number): number {
   let r = (((Math.abs(Math.floor(seed)) * 2654435761) % 4294967296) / 4294967296) * PAINT_TOTAL;
   for (const [color, w] of CAR_PAINT) {
@@ -135,8 +134,7 @@ function lightGeometry(flying: boolean): THREE.BufferGeometry {
 const TRAIN_CARS = 6;
 const CAR_LEN = 20;
 
-// One car: window bands on both sides (aKind 4, aCorner = metres along the car, 0..1 up). Each
-// car is its own instance on its own path point, so a train bends over ramps and fades car by car.
+// aKind 4 = 창문 띠. 칸마다 경로 위 자기 위치라 열차가 휘어짐
 function carLightGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
   const corner: number[] = [];
@@ -166,7 +164,6 @@ function carLightGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/** aGlass 1 on the four vertical faces of a cabin box, 0 elsewhere. */
 function withGlass(g: THREE.BufferGeometry, cabin: boolean): THREE.BufferGeometry {
   const normal = g.getAttribute('normal');
   const glass = new Float32Array(normal.count);
@@ -180,7 +177,6 @@ function carBodyGeometry(): THREE.BufferGeometry {
   return withGlass(new THREE.BoxGeometry(CAR_LEN - 0.8, 3.2, 3.1).translate(0, 1.8, 0), false);
 }
 
-/** A train is TRAIN_CARS car instances, each CAR_LEN further back along its path. */
 export function trainCars(trains: readonly Vehicle[], paths: readonly Path[]): Vehicle[] {
   const out: Vehicle[] = [];
   for (const t of trains) {
@@ -255,8 +251,7 @@ export function bodyMaterial(
         `#include <common>\nuniform float uTime;\nattribute vec3 iPaint;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\n${PATH_PARS}`,
       )
       .replace(
-        // beginnormal_vertex runs before begin_vertex, so the vehicle frame is computed here.
-        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
         `vec3 vP; vec3 vF; vec3 vR; float vFade;
         vehicleFrame(vP, vF, vR, vFade);
         vPaint = iPaint;
@@ -280,9 +275,7 @@ export interface Traffic {
   vehicles: number;
   flying: number;
   trains: number;
-  /** Draw this share (0..1) of cars and drones; trains stay whole. Eases in over SHARE_FADE_S. */
   setShare(share: number): void;
-  /** Cars and drones drawn once the current share is reached. */
   drawn(): { vehicles: number; flying: number };
   update(dt: number): void;
   dispose(): void;
@@ -290,11 +283,7 @@ export interface Traffic {
 
 const SHARE_FADE_S = 1.5;
 
-/**
- * Draw order for cars or drones: paths take turns by rank / path count (seed breaks ties). The first
- * vehicle of every path comes before any second one, so a prefix at least as long as the path count
- * leaves no path empty, and longer paths keep close to their share.
- */
+// 경로마다 첫 차가 모든 둘째 차보다 앞: 앞부분만 그려도 빈 경로가 없음
 export function shareOrder(list: readonly Vehicle[]): Vehicle[] {
   const byPath = new Map<number, Vehicle[]>();
   for (const v of list) {
@@ -353,8 +342,7 @@ export function buildTraffic(
     lights.name = `${kind}-lights`;
     bodies.name = `${kind}-bodies`;
     for (const m of [lights, bodies]) {
-      // Positions come from the shader; geometry bounds are meaningless.
-      m.frustumCulled = false;
+      m.frustumCulled = false; // 위치는 셰이더가 정함
       m.castShadow = false;
       m.receiveShadow = false;
       group.add(m);

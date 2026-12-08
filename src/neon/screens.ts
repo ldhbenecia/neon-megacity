@@ -170,9 +170,7 @@ export function buildScreens(
         vec2 led = fract(ledUv);
         const float ramp = 0.18;
         float mask = smoothstep(0.0, ramp, led.x) * smoothstep(1.0, 1.0 - ramp, led.x) * smoothstep(0.0, ramp, led.y) * smoothstep(1.0, 1.0 - ramp, led.y);
-        // Once an LED cell shrinks toward a pixel, fade the dot grid and scanlines to their mean
-        // so distant walls do not shimmer with moire. Measured on the unglitched uv: the glitch
-        // shifts bands, and fwidth would spike along their seams.
+        // LED 셀이 픽셀만큼 작아지면 격자를 평균으로 흐려 모아레 방지(글리치 전 uv 기준)
         vec2 fw = fwidth(vUv * cells);
         float aa = smoothstep(0.25, 0.7, max(fw.x, fw.y));
         mask = mix(mask, (1.0 - ramp) * (1.0 - ramp), aa);
@@ -180,8 +178,6 @@ export function buildScreens(
         float scan = 0.85 + 0.15 * sin(uv.y * vSize.y * 1.3 - t * 2.0) * (1.0 - smoothstep(0.8, 2.5, scanW));
         float bright = mix(1.5, 2.2, fract(seed * 13.0));
         col *= mix(0.45, 1.0, mask) * scan * bright * uScreenGain * vPower;
-        // By day the dark panel takes the sky fill like the walls around it, so a dark frame reads as
-        // an unlit LED panel with its cell grid instead of a black slab.
         col += uSkyFill * PANEL_ALBEDO * mix(0.55, 1.0, mask);
         float edge = min(min(vUv.x, 1.0 - vUv.x) * vSize.x, min(vUv.y, 1.0 - vUv.y) * vSize.y);
         col *= smoothstep(0.2, 0.5, edge);

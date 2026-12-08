@@ -3,10 +3,7 @@ import { pointSegmentDistance } from '../city/math';
 
 type Road = Layout['roads'][number];
 
-/**
- * Nearest road to (x, z) and the distance past its edge (negative on the carriageway). Exact up
- * to `pad` m past a road edge; farther points may read `{ road: null, gap: Infinity }`.
- */
+// 가장 가까운 도로와 가장자리까지 거리(차도 위는 음수). pad m 밖은 Infinity일 수 있음
 export function nearestRoadIndex(
   L: Pick<Layout, 'roads'>,
   pad = 0,
@@ -43,7 +40,6 @@ export function nearestRoadIndex(
   };
 }
 
-// Distances are exact up to `pad` m past a road edge; farther points may read Infinity.
 export function roadGapIndex(L: Pick<Layout, 'roads'>, pad = 0): (x: number, z: number) => number {
   const nearest = nearestRoadIndex(L, pad);
   return (x, z) => nearest(x, z).gap;

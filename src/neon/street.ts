@@ -192,8 +192,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
     }
   }
   const headGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  // Lamp heads alone dim with distance: far away they would bloom into soft blobs (signs keep
-  // their glow). Same uniforms by reference plus uFarDim, so the clone shares the program.
+  // 가로등 머리만 멀리서 흐리게(블룸 덩어리 방지). clone은 프로그램 공유
   const headMat = solidMat.clone();
   headMat.uniforms = { ...solidMat.uniforms, uFarDim: { value: 1 } };
   disposables.push(headMat);

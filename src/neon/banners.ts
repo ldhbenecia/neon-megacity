@@ -5,18 +5,14 @@ import { firstHit } from './solids';
 import { animFor, cellColor, pickCell, signSolid, type Ctx } from './signBase';
 
 const BANNER_MAX = 400;
-/** Board width cap (m); the cables span the rest of the street to the walls. */
-export const BANNER_MAX_W = 7;
-/** No blade sign within this distance along the street, so the two never overlap down the alley. */
-export const BANNER_BLADE_CLEAR = 8;
-/** Blades this far across from the banner count, on this street or a crossing one. */
-export const BANNER_BLADE_REACH = 14;
+export const BANNER_MAX_W = 7; // m, 나머지 폭은 케이블
+export const BANNER_BLADE_CLEAR = 8; // 이 거리(m) 안에는 블레이드가 없어야 함
+export const BANNER_BLADE_REACH = 14; // 맞은편과 교차로 블레이드까지 보는 범위(m)
 
-// Hongdae: banners strung across alleys and narrow streets, 5.5–7.5 m above the road.
+// 홍대: 골목과 좁은 길 위 6~8 m에 거는 배너
 export function placeBanners(c: Ctx, rng: Rng): void {
   let placed = 0;
-  // Glowing text in a neon frame; flat lightboxes read as plain boards across a dark alley.
-  const neonBands = c.cat.byKind.band.filter((i) => c.cat.cells[i]?.style === 2);
+  const neonBands = c.cat.byKind.band.filter((i) => c.cat.cells[i]?.style === 2); // 평면 라이트박스는 어두운 골목에서 판자로 보임
   const allBlades = c.out.flats.filter((f) => f.kind === 'blade');
   for (const r of c.L.roads) {
     if (placed >= BANNER_MAX) return;

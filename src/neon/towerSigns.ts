@@ -207,8 +207,7 @@ export function placeRings(
     const radius = t.w / 2 + 3;
     const r = radius + 0.3;
     const vol = signSolid('cyl', t.x, t.z, r, r, 0, y - h / 2, y + h / 2, b.id);
-    // The ring wraps its own tier-0 cylinder; every other solid is a collision.
-    if (firstHit(c.L, vol, (s) => s.building === b.id && s.tier === 0 && s.stack === 0)) continue;
+    if (firstHit(c.L, vol, (s) => s.building === b.id && s.tier === 0 && s.stack === 0)) continue; // 자기 tier-0 원통은 감싸므로 충돌이 아님
     ys.push(y);
     placed++;
     const cell = pickCell(c, 'ring', rng);
@@ -258,8 +257,7 @@ export function placeHolo(
 export const MEDIA_MAX = 24;
 export const MEDIA_MAIN_GAP = 40;
 
-// Teheran-ro canyon: one street-facing screen per mid-rise tower; a tagged media face is covered
-// edge to edge (SEOUL.md 4.3 mediaSlab).
+// 테헤란로: 중층 타워마다 거리 쪽 스크린 하나, mediaFace는 면 전체(SEOUL.md 4.3)
 export function placeMediaScreen(
   c: Ctx,
   b: BuildingSpec,
@@ -268,7 +266,6 @@ export function placeMediaScreen(
   mainGap: (x: number, z: number) => number,
 ): boolean {
   const media = b.tags.mediaFace;
-  // Faces looking onto the arterial (Teheran-ro itself) first, then the biggest wall.
   const toMain = (f: BuildingFace): number =>
     Math.min(MEDIA_MAIN_GAP, mainGap(f.center.x + f.normal.x * 8, f.center.z + f.normal.z * 8));
   const cands = (c.faces[b.id] ?? [])
@@ -289,7 +286,6 @@ export function placeMediaScreen(
     const w = media
       ? Math.min(70, f.width - 2 * EDGE_IN)
       : Math.min(28, f.width - 2 * EDGE_IN, h / 1.6);
-    // A tagged media face is covered whatever its width; free screens need a real wall.
     if (h < 25 || w < (media ? 4 : 10)) continue;
     const y0 = f.y0 + TIER_MARGIN + (media ? 0 : (tierH - h) * rng.range(0.3, 0.9));
     const r: Rect = { u0: -w / 2, u1: w / 2, y0, y1: y0 + h };

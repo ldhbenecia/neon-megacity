@@ -6,8 +6,7 @@ import type { NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import type { FlatSign } from './signBase';
 
-// Painted lettering on warehouse walls (Seongsu): not emissive, so it is drawn additively only
-// where three gooseneck lamps light it. `signs` are the placement's wash signs.
+// 성수 창고 페인트: 발광 아님, 조명 세 개가 비추는 곳만 가산
 export function buildPaint(
   shared: NeonUniforms,
   atlas: THREE.Texture,
@@ -38,7 +37,6 @@ export function buildPaint(
   const mat = glowMaterial(shared, GlowMode.paint, {
     atlas,
     uniforms: {
-      // Faded cream paint, tungsten lamps.
       uHead: { value: new THREE.Color(NEON.windowWarm.hex).multiplyScalar(0.9) },
       uTail: { value: new THREE.Color(NEON.neonAmber.hex).multiplyScalar(0.8) },
     },

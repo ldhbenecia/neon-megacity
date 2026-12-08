@@ -17,8 +17,7 @@ import type { StreetPlan } from './streetPlan';
 import { stringPoint, wallHit, type BulbString } from './strings';
 
 const MAX_DECALS = 1500;
-/** Decals on the carriageway (up to this far past its edge, m) sit on that road's surface. */
-export const DECAL_ROAD_GAP = 0.5;
+export const DECAL_ROAD_GAP = 0.5; // 차도 가장자리에서 이 거리(m)까지는 도로면 높이
 const SHOP_POOL_MAX = 400;
 const SHOP_POOL_R = 3.5;
 const shopPool = hdrColor(NEON.windowWarm.hex, 0.8);
@@ -92,23 +91,20 @@ export function decalList(
   const out: (DecalInstance & { h: number })[] = [];
   const pools: DecalInstance[] = [];
   const roadGap = (x: number, z: number): number => nearestRoad(x, z).gap;
-  // On the carriageway the road surface (hillside roads sit higher); off it the bare ground. The
-  // switch is at the road edge, where the curb changes the height anyway: roads near the river
-  // channel have ground (surfaceHeight) a few meters off that differs from the terrain under the road.
+  // 차도 위는 도로면, 밖은 맨 지면(강변 도로는 둘이 수 m 다름)
   const ground = (x: number, z: number): number => {
     const { road, gap } = nearestRoad(x, z);
     return (
       (road && gap < DECAL_ROAD_GAP ? roadSurfaceY(x, z, road) : surfaceHeight(x, z) + roadY) + 0.04
     );
   };
-  // Start wall-sign reflections at the carriageway edge: on the sidewalk slab they are hidden.
+  // 보도 위 반사는 가려지므로 차도 가장자리부터
   const outFromWall = (x: number, z: number): number => {
     const gap = roadGap(x, z);
     return Number.isFinite(gap) ? Math.min(8, Math.max(3, gap + 0.3)) : 3;
   };
   for (const s of [...P.flats, ...street.flats]) {
-    // Painted walls are lit by their lamps, not glowing: no reflection on the road.
-    if (s.kind === 'crown' || s.wash) continue;
+    if (s.kind === 'crown' || s.wash) continue; // 페인트 벽은 반사 없음
     const f = s.face >= 0 ? faces[s.building]?.[s.face] : undefined;
     const nx = f ? f.normal.x : s.nx;
     const nz = f ? f.normal.z : s.nz;
@@ -116,7 +112,6 @@ export function decalList(
     const x = s.x + nx * out3;
     const z = s.z + nz * out3;
     const y = ground(x, z);
-    // Heights above the street, so signs on hillside buildings keep their reflections.
     const baseAbove = s.y0 - y;
     if (baseAbove > 30) continue;
     const hAbove = Math.max(0, s.y - y);
@@ -143,14 +138,12 @@ export function decalList(
       h: 0,
     });
   }
-  // Warm shopfront spill on the ground in front of every lit ground-floor band in nightlife.
   for (const s of P.flats) {
     if (s.kind !== 'band' || s.building < 0) continue;
     const b = buildings[s.building];
     if (!b || b.district !== 'nightlife' || s.y0 > b.baseY + b.groundFloorH + 1) continue;
     const f = faces[s.building]?.[s.face];
     if (!f) continue;
-    // Past the sidewalk edge like the sign reflections: on the sidewalk slab the pool is hidden.
     const off = outFromWall(s.x, s.z) + SHOP_POOL_R * 0.5;
     const x = s.x + f.normal.x * off;
     const z = s.z + f.normal.z * off;
@@ -173,8 +166,7 @@ export function decalList(
     });
   }
   out.sort((a, b) => a.h - b.h);
-  // Shopfront pools have their own cap, so they never push sign reflections out of the list.
-  return [...out.slice(0, MAX_DECALS), ...pools];
+  return [...out.slice(0, MAX_DECALS), ...pools]; // 상점 웅덩이는 별도 상한
 }
 
 export function lightCandidates(P: Placement, street: StreetPlan): LightCandidate[] {
@@ -220,7 +212,6 @@ const CABLE_MAX_REACH = 8;
 const CABLE_STEP = 0.25;
 const CABLE_RISE = 1;
 
-/** Each string as short straight pieces along its sag, for the shared cable mesh. */
 export function stringWires(strings: readonly BulbString[]): { a: Vec3; b: Vec3 }[] {
   const out: { a: Vec3; b: Vec3 }[] = [];
   for (const st of strings) {
@@ -236,8 +227,7 @@ export function stringWires(strings: readonly BulbString[]): { a: Vec3; b: Vec3 
 
 const STRING_PIECES = 4;
 
-// A banner cable runs from the banner end across the road until it meets a facade; without a
-// wall within reach there is no cable (nothing to tie it to).
+// 벽에 닿지 않으면 케이블 없음
 export function bannerWires(flats: readonly FlatSign[], L: Layout): { a: Vec3; b: Vec3 }[] {
   const out: { a: Vec3; b: Vec3 }[] = [];
   for (const s of flats) {
@@ -259,10 +249,7 @@ export function bannerWires(flats: readonly FlatSign[], L: Layout): { a: Vec3; b
   return out;
 }
 
-/**
- * Media-screen spill on the street: half white, so white and yellow road markings keep their own
- * color under a weak tint instead of turning the screen's hue.
- */
+// 흰색을 반 섞어 노면 표시가 스크린 색으로 물들지 않게
 const SCREEN_LIGHT_INTENSITY = 3500;
 const SCREEN_LIGHT_WHITE = 0.5;
 

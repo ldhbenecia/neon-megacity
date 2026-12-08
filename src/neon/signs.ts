@@ -12,8 +12,7 @@ export function neonHdr(name: NeonName, t: number): number {
   return a + (b - a) * t;
 }
 
-/** HDR multiplier cap for signs seen up close (bloom starts just above). */
-const NEAR_HDR = 1.1;
+const NEAR_HDR = 1.1; // 가까이서의 HDR 상한(블룸 직전)
 
 const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
 
@@ -38,8 +37,7 @@ export function buildFlatSigns(
         s.w,
         s.h,
         cell?.aspect ?? 1,
-        // Glyph count for the broken-glyph animation; negative marks vertical text (index by y).
-        Math.max(1, cell?.chars || Array.from(cell?.text ?? 'x').length) *
+        Math.max(1, cell?.chars || Array.from(cell?.text ?? 'x').length) * // 글자 수, 음수는 세로 글자
           (s.kind === 'vtext' || s.kind === 'blade' ? -1 : 1),
       ],
       i * 4,
@@ -79,8 +77,7 @@ export function buildFlatSigns(
         vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z;
         float dist = length(cameraPosition - iPos);
         vFar = iDir.w > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
-        // Close up, keep strokes under bloom saturation so Korean lettering stays legible.
-        vNear = 1.0 - smoothstep(25.0, 140.0, dist);
+        vNear = 1.0 - smoothstep(25.0, 140.0, dist); // 가까이서는 블룸 아래로 눌러 한글 가독성 유지
         vPower = powerOn(iAnim.z, iAnim.y * 50.0);
         #include <fog_vertex>
       }
@@ -132,7 +129,6 @@ export function buildFlatSigns(
         float hdr = mix(vAnim.w, min(vAnim.w, NEAR_HDR), vNear);
         float boost = mix(1.0, hdr, smoothstep(0.08, 0.55, lum));
         vec3 board = col * 0.6;
-        // By day the dark board takes the sky fill like the wall behind it (same as media screens).
         gl_FragColor = vec4(mix(board, col * boost * uGain, on) + uSkyFill * SIGN_BOARD_ALBEDO, 1.0);
         ${EMISSIVE_TAIL}
       }
@@ -159,11 +155,7 @@ export interface SolidInstance {
   minPx?: number;
 }
 
-/**
- * Thin-tube cap by on-screen width (px): up to `dot` a tube keeps a small glow (luminance
- * `dotPeak`); from `bar` it is held just under the bloom threshold, where its bloom would grow into
- * a blob wider than the bar; over `fall` the cap fades out for near tubes.
- */
+// 얇은 튜브의 화면 폭(px)별 밝기 상한: dot까지 작은 점, bar부터 블룸 직전, fall에서 사라짐
 export const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
 const f1 = (v: number): string => v.toFixed(1);
 
@@ -174,8 +166,7 @@ export function emissiveSolidMaterial(
   return neonMaterial(shared, {
     additive: opts.additive ?? false,
     side: opts.additive ? THREE.DoubleSide : THREE.FrontSide,
-    // uFarDim 1 dims a far emitter under the bloom threshold (core farEmissive); a clone of this
-    // material with only that uniform changed shares the program.
+    // uFarDim만 바꾼 clone은 같은 프로그램을 공유
     uniforms: { uAlpha: { value: opts.alpha ?? 1 }, uFarDim: { value: 0 } },
     vertexShader: /* glsl */ `
       ${COMMON_PARS}
@@ -315,8 +306,7 @@ export interface DecalInstance {
   y: number;
   z: number;
   width: number;
-  /** Negative marks a round light pool of radius `width` (no camera stretch). */
-  length: number;
+  length: number; // 음수면 반지름 width의 원형 웅덩이
   color: [number, number, number];
 }
 
