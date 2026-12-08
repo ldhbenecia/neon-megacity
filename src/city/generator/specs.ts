@@ -5,7 +5,7 @@ import { riverFrame, terrainHeight } from '../river';
 import { GridHash } from '../spatial';
 import type { Block, BuildingSpec, DistrictZone, Road, Side, Vec2 } from '../types';
 import { zoneRng } from './ground';
-import type { Lot } from './lots';
+import type { Lot } from './lotBook';
 import { type Draft, draftsFor } from './drafts';
 import { draftObb, applyBlockHeightRules } from './heightRules';
 import { landmarkName, TOWER_LANDMARKS } from './landmarks';

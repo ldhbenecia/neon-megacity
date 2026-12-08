@@ -11,7 +11,8 @@ import { GridHash, segmentBounds } from './spatial';
 import type { BuildingSpec, Layout, Ridge, Vec2 } from './types';
 import { zoneRng, Obstacles } from './generator/ground';
 import { buildRoads } from './generator/roads';
-import { SANGGA_ALLEY, buildLots } from './generator/lots';
+import { SANGGA_ALLEY } from './generator/lotGrid';
+import { buildLots } from './generator/lots';
 import { buildSpecs } from './generator/specs';
 import { buildSlots } from './generator/slots';
 import { makeSkyLanes, buildingHash } from './generator/skyLanes';
@@ -19,7 +20,7 @@ import { makeLandmarks, landmarkSites } from './generator/landmarks';
 
 export { MAX_SLENDER } from './generator/megaPlan';
 export { FLAT_GROUND, PALACE_FRONT_DEPTH } from './generator/ground';
-export { MEDIA_SLABS } from './generator/lots';
+export { MEDIA_SLABS } from './generator/singleLots';
 export { fitScale } from './generator/drafts';
 export { NEIGHBOUR_GAP, tooSimilar } from './generator/heightRules';
 export { SKY_LANE_CLEAR, SKY_LANE_MARGIN } from './generator/skyLanes';

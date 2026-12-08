@@ -6,7 +6,7 @@ import { clamp, pointSegmentDistance } from '../math';
 import { TALL_GROUND, TALL_H, terrainHeight } from '../river';
 import type { Archetype, DistrictZone, Landmark, LandmarkId } from '../types';
 import { MAX_SLENDER, MEGA } from './megaPlan';
-import type { Lot } from './lots';
+import type { Lot } from './lotBook';
 
 /** Hillside lot occupancy: low slope + ridge floor (see draftsFor). */
 const HILL_OCCUPANCY_LOW = 0.8;

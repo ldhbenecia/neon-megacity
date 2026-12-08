@@ -15,7 +15,7 @@ import type {
   Vec2,
 } from '../types';
 import { Obstacles, FLAT_GROUND, buildableGround, sidesFlat, PALACE_FRONT } from './ground';
-import type { Lot } from './lots';
+import type { Lot } from './lotBook';
 
 /** Kind and name of the tower-field landmarks (the rest come from landmarks.ts). */
 export const landmarkName = (lot: Lot, fiction: string): string => lot.landmark?.name ?? fiction;
