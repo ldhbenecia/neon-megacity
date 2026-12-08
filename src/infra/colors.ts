@@ -1,11 +1,9 @@
-// Infra colors, resolved once from palette constants into linear RGB (vertex colors are linear).
-// HDR multipliers follow ART_DIRECTION 2.3 / 3.2; the runtime gain (env.neonGain × powerOn)
-// is applied on the material, so these stay static.
+// 정점 색은 linear RGB. HDR 배수는 ART_DIRECTION 2.3 / 3.2, 런타임 밝기(neonGain × powerOn)는 재질이 곱한다.
 import { Color } from 'three';
 import { MATERIAL, NEON } from '../core/palette';
 import type { RGB } from './mesh';
 
-/** sRGB hex → linear RGB × `mul` (three's ColorManagement does the conversion). */
+// setHex가 ColorManagement로 sRGB를 linear로 바꾼다.
 export function lin(hex: number, mul = 1): RGB {
   const c = new Color().setHex(hex);
   return [c.r * mul, c.g * mul, c.b * mul];
@@ -19,7 +17,6 @@ export interface InfraColors {
   archSteel: RGB;
   paintWhite: RGB;
   paintYellow: RGB;
-  /** Emissive (HDR). */
   wallBand: RGB;
   archPoint: RGB;
   hanger: RGB;
@@ -55,7 +52,6 @@ export interface InfraColors {
   coreLine: RGB;
 }
 
-/** Maglev structure: pale composite guideway and canopies, dark glazed lift cores. */
 const GUIDEWAY = 0x9fabb2;
 const CORE_GLASS = 0x0d171c;
 
@@ -85,8 +81,7 @@ export function infraColors(): InfraColors {
     archRed: mix(lin(NEON.neonRed.hex, 5), lin(NEON.neonOrange.hex, 5)),
     islandPoint: lin(NEON.neonOrange.hex, 3),
     chordCyan: lin(NEON.neonCyan.hex, 1.8),
-    // Painted steel, not emissive.
-    trussRed: lin(NEON.neonRed.hex, 0.3),
+    trussRed: lin(NEON.neonRed.hex, 0.3), // 발광 아닌 도장 강재
     diamondPoint: lin(NEON.neonOrange.hex, 4),
     pylonRing: lin(NEON.neonCyan.hex, 4),
     pylonBand: lin(NEON.neonOrange.hex, 4),

@@ -1,4 +1,3 @@
-// Assembles every infra part from the layout (pure and deterministic: no randomness needed).
 import type { Layout } from '../city/layout';
 import { buildBridge } from './bridges';
 import type { InfraColors } from './colors';
@@ -6,10 +5,9 @@ import { buildHighways, hwPath } from './highways';
 import { createParts, type InfraParts } from './parts';
 import { pillarInstances, pillarSpecs } from './pillars';
 
-/** `bridgeDetail` false: no near-only bridge parts (quality 'ci'). */
+// bridgeDetail이 false면 근거리 전용 다리 부품을 만들지 않는다(품질 'ci').
 export function buildInfra(L: Layout, c: InfraColors, bridgeDetail = true): InfraParts {
   const parts = createParts();
-  // Curve sampling is shared by the deck builder and the pillar filters.
   const paths = L.highways.map((hw) => hwPath(hw));
   buildHighways(paths, parts, c);
   for (const spec of pillarSpecs(L, paths)) {

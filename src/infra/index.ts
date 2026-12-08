@@ -1,10 +1,4 @@
-// Infra module (ART_DIRECTION 2.3, 2.5, 13.1): elevated highways, ramps, pillars, sound walls
-// and the three bridges, plus their static lights. Publishes ctx.infra (InfraApi).
-//
-// Draw calls (12, budget 12): concrete, steel, lane paint, glow lines, uplight wash, maglev
-// glass tubes (merged meshes) + pillar columns, pillar beams, light points (InstancedMesh) + bridge detail steel,
-// glow and paint (BatchedMesh, one instance per bridge, hidden by distance LOD; not built for
-// quality 'ci'). No real lights.
+// draw call 12(예산 12): 병합 메시 6 + InstancedMesh 3 + 다리 세부 BatchedMesh 3('ci'는 없음). 실제 조명 없음.
 import * as THREE from 'three';
 import { deckHeightAt, type Vec2, type Vec3 } from '../city/layout';
 import { MATERIAL, NIGHT_FILL_AMBIENT } from '../core/palette';
@@ -23,12 +17,7 @@ import type { MeshData, V3 } from './mesh';
 import type { BridgeDetail, DetailParts } from './parts';
 import { DECK_THICKNESS } from './profile';
 
-/**
- * Shade fill multiplier over the shared floor. Undersides and piers get no street or window light
- * (1× left them at 3/255); elevated road surfaces get no street light either and went pure black at
- * dusk (skyline 40 %). At 3× they read dark, and the sunset overview still shows decks no brighter
- * than ground roads.
- */
+// 아래면, 교각, 고가 노면은 가로등과 창 빛을 못 받아 1배면 해질녘에 검게 떨어진다. 3배도 지상 도로보다 밝지 않다.
 const INFRA_FILL = 3;
 
 function toGeometry(m: MeshData): THREE.BufferGeometry {
@@ -36,7 +25,7 @@ function toGeometry(m: MeshData): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(m.normals, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(m.colors, 3));
-  // Same rule as three's arrayNeedsUint32: index 65535 is the Uint16 primitive-restart value.
+  // three의 arrayNeedsUint32와 같은 규칙: 65535는 Uint16 primitive restart 값이다.
   let maxIndex = 0;
   for (const i of m.indices) if (i > maxIndex) maxIndex = i;
   g.setIndex(
@@ -48,7 +37,7 @@ function toGeometry(m: MeshData): THREE.BufferGeometry {
   return g;
 }
 
-/** Chamfered rectangular prism, foot at y = 0, top at y = 1, 1 × 1 footprint. */
+// 1 × 1 바닥, y 0에서 1까지. 인스턴스 행렬로 늘린다.
 function columnGeometry(): THREE.BufferGeometry {
   const c = 0.3;
   const pts: [number, number][] = [
@@ -63,11 +52,10 @@ function columnGeometry(): THREE.BufferGeometry {
   ];
   const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
-  g.rotateX(-Math.PI / 2); // extrude along +Y
+  g.rotateX(-Math.PI / 2); // 돌출 방향을 +Y로
   return g;
 }
 
-/** Fog for additive materials: same thinned density as emissive fog, but fades to black. */
 const WASH_FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
   #ifdef FOG_EXP2
@@ -86,11 +74,7 @@ const FAR_EMISSIVE_CALL = /* glsl */ `
 #endif
 #include <fog_fragment>`;
 
-/**
- * Lamp heads and glow lines: far away they stay thin dots and lines instead of bloom blobs.
- * Without post (ci, no half float) fog_fragment runs after tone mapping, so far white lights only
- * end up slightly dimmer there; that path has no bloom.
- */
+// 먼 조명이 bloom 덩어리 대신 가는 점과 선으로 남게 한다. post가 없는 ci에서는 조금 어두워질 뿐이다.
 function farEmissiveBasic(params: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, ...params });
   m.onBeforeCompile = (shader) => {
@@ -102,7 +86,6 @@ function farEmissiveBasic(params: THREE.MeshBasicMaterialParameters): THREE.Mesh
   return m;
 }
 
-/** Glass tubes: additive fresnel rim, bright at grazing angles, almost clear face on. */
 const TUBE_VERTEX = /* glsl */ `
 #include <project_vertex>
 vTubeN = normalMatrix * normal;
@@ -122,7 +105,7 @@ function tubeMaterial(): THREE.MeshBasicMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
-    // Additive: order does not matter, so one pass instead of three's back-then-front pair.
+    // 가산 혼합은 순서와 무관하므로 뒷면·앞면 두 패스 대신 한 패스로 그린다.
     forceSinglePass: true,
   });
   m.onBeforeCompile = (shader) => {
@@ -139,16 +122,13 @@ function tubeMaterial(): THREE.MeshBasicMaterial {
   return m;
 }
 
-/** Static lights by day, relative to night (on top of env.neonGain): structure leads by day. */
-const DAY_LIGHTS = 0.35;
+const DAY_LIGHTS = 0.35; // 밤 대비 낮의 고정 조명 밝기, env.neonGain 위에 곱한다
 
 const DETAIL_KEYS = ['steel', 'glow', 'markings'] as const satisfies readonly (keyof DetailParts)[];
 
 interface DetailLod {
-  /** One BatchedMesh per DETAIL_KEYS entry; materials are shared with the base meshes. */
-  meshes: THREE.BatchedMesh[];
-  /** Per bridge: center, current state and its instance id in each mesh (-1 = no geometry). */
-  bridges: { deck: readonly [V3, V3]; on: boolean; ids: number[] }[];
+  meshes: THREE.BatchedMesh[]; // 재질은 기본 메시와 공유
+  bridges: { deck: readonly [V3, V3]; on: boolean; ids: number[] }[]; // ids의 -1은 기하 없음
 }
 
 function buildDetail(
@@ -222,7 +202,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   steel.castShadow = true;
   steel.receiveShadow = true;
 
-  // Lane paint is never emissive (palette laneWhite / laneYellow); it reads under lights only.
   const paintMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.7,
@@ -236,7 +215,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const glowMat = farEmissiveBasic({});
   const glow = mesh(parts.glow, glowMat, 'infra-glow');
 
-  // Additive: fogging toward fogColor would add a grey slab, so fade toward black instead.
+  // 가산 재질은 fogColor로 섞으면 회색 판이 더해지므로 검정으로 페이드한다.
   const washMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
@@ -255,7 +234,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   const tube = mesh(parts.tube, tubeMat, 'infra-tube');
   tube.renderOrder = 2;
 
-  // Pillars and bridge piers: one InstancedMesh of columns, one of beams (T caps, Y arms).
   const pillarMat = new THREE.MeshStandardMaterial({
     color: MATERIAL.concrete,
     roughness: 0.9,
@@ -310,7 +288,6 @@ export function init(ctx: Ctx): CityModuleInstance {
     im.receiveShadow = true;
   }
 
-  // Empty for quality 'ci' (buildInfra skipped the detail), so no BatchedMesh is created.
   const detail = buildDetail(parts.bridgeDetail, {
     steel: steel.material as THREE.Material,
     glow: glowMat,
@@ -320,10 +297,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(concrete, steel, paint, columns, beams, glow, wash, tube, points);
   if (detail) group.add(...detail.meshes);
 
-  // Quality knob (PERF.md): detail distance by tier. 'low' (and a 'low' boot) still builds the
-  // detail and only hides it, so moving back up a tier needs no rebuild.
+  // 'low'도 세부를 만들고 숨기기만 하므로 품질을 올릴 때 다시 만들 필요가 없다.
   let lod: BridgeLodRange | null = null;
-  // lighting renders shadows on demand; detail casts them, so every visibility change asks for one.
+  // lighting은 요청이 있을 때만 그림자를 그리고 세부도 그림자를 드리우므로, 보임이 바뀌면 요청한다.
   const refreshDetail = (fresh: boolean): void => {
     if (!detail) return;
     const cam = ctx.camera.position;
@@ -341,11 +317,10 @@ export function init(ctx: Ctx): CityModuleInstance {
     }
     if (changed) ctx.requestShadowUpdate();
   };
-  // 'low' hides every instance but keeps the meshes themselves visible: boot warm-up compiles
-  // visible objects only, so their programs stay compiled for a later move up a tier.
+  // 'low'는 인스턴스만 숨기고 메시는 보이게 둔다. 부팅 워밍업은 보이는 객체만 컴파일한다.
   const applyQuality = (q: Quality): void => {
     lod = bridgeLodRange(q);
-    // States frozen while hidden are stale: decide afresh from the camera now.
+    // 숨긴 동안 멈춘 상태는 낡았으므로 지금 카메라로 새로 정한다.
     refreshDetail(true);
   };
   applyQuality(ctx.env.quality);
@@ -355,8 +330,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const curves = new Map<string, THREE.CatmullRomCurve3>();
   for (const hw of L.highways) {
     const pts = visiblePoints(hwPath(hw));
-    // Same curve type as the layout's highwayCurve, through the drawn part only (visiblePoints
-    // trims only open roads, so a loop stays closed and a trimmed road is always open).
+    // 레이아웃 highwayCurve와 같은 곡선. visiblePoints는 열린 도로만 자르므로 고리는 닫힌 채 남는다.
     if (pts.length >= 2) {
       const v = pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
       curves.set(hw.id, new THREE.CatmullRomCurve3(v, hw.closed, 'centripetal'));
@@ -397,7 +371,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.close();
 
   const emissive = [glowMat, washMat, tubeMat, pointMat];
-  // Undersides, piers and the deck surface (asphalt is in the concrete mesh) with its paint.
   const filled = [
     concrete.material,
     steel.material,
@@ -410,7 +383,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       const day = DAY_LIGHTS + (1 - DAY_LIGHTS) * ctx.env.nightFactor;
       const gain = ctx.env.neonGain * ctx.env.powerOn * settings.gain * day;
       for (const m of emissive) m.color.setScalar(gain);
-      // lighting's shadow fill (fillFactor already applied); before lighting sets it, the night floor.
+      // lighting이 fillColor를 쓰기 전에는 밤 바닥값을 쓴다.
       const fill = ctx.env.fillColor;
       if (fill) {
         for (const m of filled) m.emissive.copy(fill).multiplyScalar(INFRA_FILL);

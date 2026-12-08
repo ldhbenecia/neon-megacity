@@ -23,7 +23,7 @@ import {
 } from '../src/infra/bridges';
 import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
-import { deckRings, hwPath, nearestOnPath, ringsCovering, runs } from '../src/infra/highways';
+import { deckRings, hwPath, nearestOnPath, ringsCovering, runs } from '../src/infra/highwayPath';
 import { MeshData, cross, dot, frameAt, framesAlong, norm, sub, type V3 } from '../src/infra/mesh';
 import { BRIDGE_LOD_FAR, segmentDist2 } from '../src/infra/lod';
 import type { BridgeDetail, ColumnInstance } from '../src/infra/parts';

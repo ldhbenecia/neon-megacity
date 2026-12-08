@@ -1,12 +1,10 @@
-// Geometry for the layout v3 archetypes (SEOUL.md 4.3). Walls come from the shared tier shell;
-// these add roofs, columns, seams and props.
 import type { BuildingSpec, Side, Tier } from '../city/types';
 import { UNIT_CYL12, type GeoBuilder, type Style, type V3 } from './builder';
 import { band, glow, offsetOutline, plain, tierOutline, toWorldP, type Outline } from './shapes';
 import type { Rng } from '../core/random';
 
-/** SEOUL.md 4.3 material colors. */
 export const SEOUL_COLORS = {
+  // SEOUL.md 4.3
   brick: [0x7a3324, 0x6a2c20, 0x84402c, 0x5e2a20],
   stone: [0x5e5a52, 0x6a655c, 0x524f4a],
   plaster: [0x6e665a, 0x5c564c],
@@ -37,7 +35,7 @@ export function frame(cx: number, cz: number, rotY: number): Frame {
   };
 }
 
-/** Planar convex polygon, flipped if needed so its normal points away from `inside`. */
+// 법선이 inside 반대쪽을 향하도록 필요하면 뒤집음
 export function face(g: GeoBuilder, pts: readonly V3[], s: Style, inside: V3): void {
   const [a, b, c] = pts;
   if (!a || !b || !c) return;
@@ -70,7 +68,6 @@ export function face(g: GeoBuilder, pts: readonly V3[], s: Style, inside: V3): v
   for (let i = 1; i < list.length - 1; i++) g.tri(base, base + i, base + i + 1);
 }
 
-/** Hip roof over a hw × hd rectangle at y, ridge along the longer axis, with a soffit below. */
 export function hipRoof(
   g: GeoBuilder,
   P: Frame,
@@ -84,7 +81,6 @@ export function hipRoof(
 ): void {
   const inside = P(0, y + rise * 0.3, 0);
   const top = y + rise;
-  // Eave corners lifted by `lift` give the upturned hanok silhouette.
   const C = (sx: number, sz: number): V3 => P(sx * hw, y + lift, sz * hd);
   if (hw >= hd) {
     const r = hw - hd;
@@ -101,7 +97,6 @@ export function hipRoof(
   }
   face(g, [C(-1, -1), C(1, -1), C(1, 1), C(-1, 1)], s, P(0, y + lift + 1, 0));
   if (!ridge) return;
-  // Ridge and hip lines so the roof reads as tile from above.
   const r = Math.abs(hw - hd);
   const e: [V3, V3] = hw >= hd ? [P(-r, top, 0), P(r, top, 0)] : [P(0, top, -r), P(0, top, r)];
   const t = Math.max(0.25, Math.min(hw, hd) * 0.04);
@@ -122,7 +117,6 @@ function topTier(spec: BuildingSpec): Tier | undefined {
   return spec.tiers[spec.tiers.length - 1];
 }
 
-/** Saw-tooth roof: glazed vertical faces toward local -z (or -x), sloped backs. */
 function sawtooth(g: GeoBuilder, t: Tier, rotY: number, roof: Style, glass: Style): void {
   const longX = t.w >= t.d;
   const len = longX ? t.w : t.d;
@@ -131,8 +125,7 @@ function sawtooth(g: GeoBuilder, t: Tier, rotY: number, roof: Style, glass: Styl
   const step = len / n;
   const rise = Math.min(3.2, step * 0.55);
   const P = frame(t.x, t.z, rotY);
-  // a = along the long axis, c = across.
-  const L = (a: number, y: number, c: number): V3 => (longX ? P(a, y, c) : P(c, y, a));
+  const L = (a: number, y: number, c: number): V3 => (longX ? P(a, y, c) : P(c, y, a)); // a: 긴 축
   const y = t.y1;
   const hs = span / 2;
   for (let i = 0; i < n; i++) {
@@ -160,13 +153,11 @@ export function brickWarehouseRoof(
   const t = topTier(spec);
   if (!t) return;
   if (pick < 0.55) {
-    // Only some workshops are lit at night; the rest keep dark glass.
     const glass = pick < 0.2 ? glow(SEOUL_COLORS.tungsten, 0.35) : plain(0x1a1c1e, 0.15);
     sawtooth(g, t, spec.rotY, plain(0x3a2a26, 0.7), glass);
     return;
   }
   if (lv === 2 || pick > 0.85) return;
-  // Steel-and-glass extension on the flat roof.
   const w = t.w * 0.55;
   const d = t.d * 0.55;
   const h = Math.min(5, spec.floorH);
@@ -199,7 +190,6 @@ export function brickProps(g: GeoBuilder, spec: BuildingSpec, rng: Rng): void {
   }
 }
 
-/** Hanok row: tiled hip roof with deep eaves and a warm strip under the street eave. */
 export function hanokRoof(g: GeoBuilder, spec: BuildingSpec, front: Side, lv: 0 | 1 | 2): void {
   const t = topTier(spec);
   if (!t) return;
@@ -222,7 +212,6 @@ export function hanokRoof(g: GeoBuilder, spec: BuildingSpec, front: Side, lv: 0 
   );
 }
 
-/** Taper tower: thin vertical glow seams on the chamfered corners. */
 export function taperSeams(
   g: GeoBuilder,
   spec: BuildingSpec,
@@ -248,14 +237,12 @@ export function taperSeams(
   });
 }
 
-/** Showroom: a dark slab that seems to float a little above the glass box. */
 export function showroomSlab(g: GeoBuilder, spec: BuildingSpec): void {
   const t = topTier(spec);
   if (!t) return;
   g.box(t.x, t.y1 + 0.4, t.z, t.w + 3, 1.2, t.d + 3, spec.rotY, plain(0x101214, 0.4), true);
 }
 
-/** Stone cornice under the roof line. */
 export function cornice(g: GeoBuilder, o: Outline, y: number, s: Style): void {
   band(g, o, y - 1.1, 0.6, 0.35, s);
 }

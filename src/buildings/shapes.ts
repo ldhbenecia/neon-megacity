@@ -14,7 +14,7 @@ export function toWorldP(cx: number, cz: number, rotY: number, lx: number, lz: n
   return { x: cx + c * lx + s * lz, z: cz - s * lx + c * lz };
 }
 
-// Wall outlines must be negative here (see GeoBuilder.wall).
+// GeoBuilder.wall에 넘길 외곽선은 음수여야 함
 export function shoelace(pts: readonly P2[]): number {
   let s = 0;
   for (let i = 0; i < pts.length; i++) {

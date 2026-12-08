@@ -1,13 +1,11 @@
-// Highway pillars (ART_DIRECTION 2.5): Y section under the 내부순환로 main legs, T section under
-// 강변북로 and every ramp. Positions come from the layout (`hw.pillars`); this file only adds the shape,
-// orientation and the filters that keep pillars out of other decks. Pure.
+// ART_DIRECTION 2.5. 위치는 레이아웃(hw.pillars)이 정하고, 여기서는 모양, 방향, 겹침 거르기만 한다.
 import { surfaceHeight, type Highway, type Layout } from '../city/layout';
 import { obbOverlap } from '../city/math';
 import { frameAt, norm, sub, type V3 } from './mesh';
 import type { BeamInstance, ColumnInstance } from './parts';
 import { rotYForLateral } from './parts';
 import { DECK_THICKNESS } from './profile';
-import { SAME_LEVEL, hwPath, nearestOnPath, type HwPath } from './highways';
+import { SAME_LEVEL, hwPath, nearestOnPath, type HwPath } from './highwayPath';
 
 export type PillarKind = 'T' | 'Y';
 
@@ -16,33 +14,26 @@ export interface PillarSpec {
   kind: PillarKind;
   x: number;
   z: number;
-  /** Ground under the pillar and the deck surface above it. */
-  footY: number;
-  deckY: number;
-  /** Unit lateral (horizontal, right of travel). */
-  lat: V3;
+  footY: number; // 지면
+  deckY: number; // 데크 노면
+  lat: V3; // 진행 방향 오른쪽 수평 단위 벡터
   rotY: number;
-  /** Column cross-section: lateral × along. */
-  colW: number;
-  colD: number;
-  /** Highway width (sizes the cap / arms). */
+  colW: number; // 가로 방향(m)
+  colD: number; // 진행 방향(m)
   deckW: number;
 }
 
-/** Highway names (SEOUL.md 5.3) that stand on Y pillars; their ramps keep T pillars. */
-const Y_PILLAR_ROADS: ReadonlySet<string> = new Set(['내부순환로']);
+const Y_PILLAR_ROADS: ReadonlySet<string> = new Set(['내부순환로']); // SEOUL.md 5.3, 램프는 T
 
 export function pillarKind(hw: Pick<Highway, 'name' | 'kind'>): PillarKind {
   return hw.kind !== 'ramp' && Y_PILLAR_ROADS.has(hw.name) ? 'Y' : 'T';
 }
 
-/** Column cross-section by highway (m): lateral × along. */
 export function columnSize(hw: Pick<Highway, 'kind' | 'width'>): { w: number; d: number } {
   if (hw.kind === 'ramp') return { w: 1.8, d: 1.8 };
   return hw.width >= 24 ? { w: 3.2, d: 2.4 } : { w: 2.6, d: 2.6 };
 }
 
-/** Tangent of a path near (x, z), from the nearest pair of samples. */
 function tangentNear(path: HwPath, x: number, z: number): V3 {
   let best = Infinity;
   let bi = 0;
@@ -66,15 +57,8 @@ const columnObb = (p: PillarSpec) => ({
   rotY: p.rotY,
 });
 
-/** Shortest column above the ground (m) under the cap or Y arms; below this the deck rests on the slope. */
-const MIN_COLUMN_H = 0.5;
+const MIN_COLUMN_H = 0.5; // m, 이보다 짧으면 데크가 경사면에 얹힌 것으로 본다
 
-/**
- * Pillar specs for every raised highway. Dropped: pillars whose column above the ground (to the
- * cap or Y arms) would be MIN_COLUMN_H or shorter, ramp pillars standing inside another deck at
- * the same level (the parent's own pillars carry the junction), any pillar whose column would
- * pierce a lower deck, and pillars whose column overlaps one already accepted.
- */
 export function pillarSpecs(
   L: Layout,
   paths: readonly HwPath[] = L.highways.map((hw) => hwPath(hw)),
@@ -105,7 +89,7 @@ export function pillarSpecs(
         const q = nearestOnPath(o, pl.x, pl.z);
         if (q.d > o.hw.width / 2 + Math.max(size.w, size.d)) continue;
         const sameLevel = Math.abs(q.y - pl.y) <= SAME_LEVEL;
-        // A ramp pillar inside its parent deck, or a column passing through a lower deck.
+        // 같은 높이의 램프 기둥은 부모 데크 기둥이 받치므로 빼고, 아래 데크를 뚫는 기둥도 뺀다.
         if ((sameLevel && hw.kind === 'ramp') || q.y < pl.y - SAME_LEVEL) ok = false;
       }
       if (ok && out.some((p) => obbOverlap(columnObb(p), columnObb(spec), 0.5))) ok = false;
@@ -115,16 +99,14 @@ export function pillarSpecs(
   return out;
 }
 
-/** Column top world y: under the cap (T) or where the Y arms start. */
 export function columnTop(p: PillarSpec): number {
   const under = p.deckY - DECK_THICKNESS;
   return p.kind === 'T' ? under - capHeight(p) : under - Y_ARM_RISE;
 }
 
 const capHeight = (p: PillarSpec): number => (p.deckW >= 24 ? 2.0 : 1.4);
-const Y_ARM_RISE = 4.5;
+const Y_ARM_RISE = 4.5; // m
 
-/** Instances for one pillar: its column plus the T cap beam or the two Y arms. */
 export function pillarInstances(p: PillarSpec): { column: ColumnInstance; beams: BeamInstance[] } {
   const under = p.deckY - DECK_THICKNESS;
   const top = columnTop(p);
@@ -148,7 +130,6 @@ export function pillarInstances(p: PillarSpec): { column: ColumnInstance; beams:
       roll: 0,
     });
   } else {
-    // Y: two arms from the column head to under the deck, plus a tie beam.
     const reach = p.deckW * 0.26;
     const len = Math.hypot(reach, Y_ARM_RISE);
     for (const sgn of [-1, 1] as const) {

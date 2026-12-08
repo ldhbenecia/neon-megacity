@@ -1,5 +1,3 @@
-// Maglev guideways on the rail bridges: a slim beam per track with lit rail lines, glass tube
-// stretches over the water and a station per line. Pure: writes BridgeParts.
 import { RIVER, type Bridge } from '../city/layout';
 import {
   bridgePoint,
@@ -12,26 +10,23 @@ import type { InfraColors } from './colors';
 import type { Frame, ProfileEdge, V3 } from './mesh';
 import { boxEdges } from './profile';
 
-/** Guideway top above the deck surface: the rail top neon runs trains on (InfraApi.railTracks). */
-export const GUIDE_TOP = 1.4;
+export const GUIDE_TOP = 1.4; // 노면 위(m), neon 열차가 이 높이로 달린다(InfraApi.railTracks)
 const FLANGE = { half: 0.7, depth: 0.25 } as const;
 const WEB = { half: 0.3, bottom: 0.55 } as const;
 const PEDESTAL_BAY = 9;
 
-/** Tube clear height above the guideway top (trains are 3.4 m tall) and segment rhythm (m). */
-const TUBE_RISE = 3.7;
-const TUBE_SEG = 42;
-const TUBE_GAP = 18;
+const TUBE_RISE = 3.7; // 가이드웨이 위 튜브 높이(m), 열차 높이 3.4 m
+const TUBE_SEG = 42; // m
+const TUBE_GAP = 18; // m
 const TUBE_FACETS = 10;
-const RING_BAY = 7;
+const RING_BAY = 7; // m
 
-export const STATION_LEN = 64;
+export const STATION_LEN = 64; // m
 const CANOPY_STRIP = 5;
 const CANOPY_GAP = 0.9;
 const CANOPY_RISE = 1.8;
 const PLATFORM_TOP = GUIDE_TOP - 0.2;
 
-/** Beam, pedestals and lit rail lines of one track along `frames` (deck surface frames). */
 export function buildGuideway(
   f: BridgeFrame,
   parts: BridgeParts,
@@ -68,7 +63,6 @@ export function buildGuideway(
   }
 }
 
-/** Half-round arch over [l - half, l + half], from the deck surface to `rise`. */
 function archPoints(l: number, half: number, rise: number): (readonly [number, number])[] {
   return Array.from({ length: TUBE_FACETS + 1 }, (_, k) => {
     const a = (Math.PI * k) / TUBE_FACETS;
@@ -76,7 +70,6 @@ function archPoints(l: number, half: number, rise: number): (readonly [number, n
   });
 }
 
-/** Lateral tube centers and half widths for the tracks of a deck. */
 export function tubeLanes(
   tracks: readonly number[],
   shared: boolean,
@@ -90,13 +83,9 @@ export function tubeLanes(
   return tracks.map((l) => ({ l, half: 2.4 }));
 }
 
-/** Shortest tube piece kept after cutting out an island or a station (m). */
-const MIN_TUBE = 12;
+const MIN_TUBE = 12; // 섬이나 역을 잘라낸 뒤 남길 최소 튜브 길이(m)
 
-/**
- * s ranges of tube segments over the water, clear of both abutments and of `keepOut` (the stop
- * island, a station): trains run open where they stop.
- */
+// 열차가 서는 곳(섬 정거장, 역)은 튜브 없이 연다.
 export function tubeSegments(
   f: BridgeFrame,
   keepOut: readonly (readonly [number, number])[] = [],
@@ -121,7 +110,6 @@ export function tubeSegments(
   return out;
 }
 
-/** Glass tube shells (own transparent mesh) with lit end rings and fine rings near the camera. */
 export function buildTubes(
   f: BridgeFrame,
   parts: BridgeParts,
@@ -164,25 +152,16 @@ export function buildTubes(
 }
 
 export interface StationPlan {
-  /** Station center along the bridge. */
   s: number;
   platforms: { l: number; half: number }[];
-  /** Canopy height above the deck and lateral half width; none under an upper deck. */
-  canopy?: { y: number; half: number };
-  /** Lift cores (lateral positions) from the water up to the platform level or the canopy. */
-  cores: number[];
-  /** Core top above the platform deck when something (an upper deck) is overhead. */
-  coreTop?: number;
-  /** Core footprint (m); smaller between tracks. */
-  coreSize?: number;
-  /** Core position along the bridge; defaults to the platform end. Mid span keeps it off piers. */
-  coreS?: number;
+  canopy?: { y: number; half: number }; // 위층 데크 아래에서는 없다
+  cores: number[]; // 엘리베이터 코어의 가로 위치
+  coreTop?: number; // 위층 데크가 있을 때 코어 꼭대기
+  coreSize?: number; // m
+  coreS?: number; // 기본은 승강장 끝
 }
 
-/**
- * Where a line's station goes: on the stop island when the bridge crosses one, otherwise in the
- * middle of the river span nearest a third of the way out, so no core lands on a pier.
- */
+// 섬이 없으면 경간 한가운데에 두어 코어가 교각에 닿지 않게 한다.
 export function stationS(b: Bridge, f: BridgeFrame): number {
   const isl = islandRange(b, f);
   if (isl) return (isl.s0 + isl.s1) / 2;
@@ -230,7 +209,6 @@ export function buildStation(
   const cv = plan.canopy;
   if (cv) {
     const half = cv.half;
-    // Shallow vault of roof strips; the gaps between them are lit skylights.
     const n = Math.max(3, Math.round((2 * half) / (CANOPY_STRIP + CANOPY_GAP)));
     const pitch = (2 * half) / n;
     const vault = (l: number): number => cv.y + CANOPY_RISE * (1 - (l / half) ** 2);

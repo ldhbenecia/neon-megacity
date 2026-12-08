@@ -25,7 +25,6 @@ import {
   fitCells,
   keepInLod2,
   mergeIntervals,
-  sideNormalXZ,
   stairSteps,
   windowStyle,
 } from '../src/buildings/params';
@@ -134,17 +133,6 @@ describe('facade relief', () => {
 });
 
 describe('face roles and normals', () => {
-  it('matches the layout side normals', () => {
-    for (const r of [0, 0.3, -1.2, 2.5]) {
-      for (const side of ['px', 'nx', 'pz', 'nz'] as const) {
-        const a = sideNormalXZ(side, r);
-        const b = sideNormal(side, r);
-        expect(a.x).toBeCloseTo(b.x, 9);
-        expect(a.z).toBeCloseTo(b.z, 9);
-      }
-    }
-  });
-
   it('apartment long faces split into south (balcony) and north (corridor)', () => {
     for (const spec of LAYOUT.buildings
       .filter((b) => b.archetype === 'apartmentSlab')

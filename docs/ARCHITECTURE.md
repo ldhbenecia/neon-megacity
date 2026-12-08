@@ -152,7 +152,7 @@ a layout change updates it on purpose. Comments are short Korean notes on units,
 | `src/lighting/`   | sky, sun/moon, hemisphere, shadows, exposure, environment map; also `src/core/palette.ts`         |
 | `src/terrain/`    | ground heightfield, river water, embankments and parks, far ridges and their beacons              |
 | `src/buildings/`  | roads, sidewalks, stairs, building geometry, window shader, rooftop/facade props, trees, LOD      |
-| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the three bridges                            |
+| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the Han bridges, maglev stations             |
 | `src/neon/`       | signs, screens, holograms, halos, street lights, reflections, traffic, PointLights, selection     |
 | `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts` |
 | `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`  |
@@ -170,6 +170,13 @@ a layout change updates it on purpose. Comments are short Korean notes on units,
 - Placement is pure and seeded: `placement.ts` (`placeSigns`) assembles `wallSigns.ts`, `towerSigns.ts`, `banners.ts` and `budget.ts` on top of `signBase.ts` (types, face fit, collision volumes, reservation), `districtRules.ts` and `roadIndex.ts`. `placement.ts` re-exports the names tests use. Street props come from `streetPlan.ts`, bulb strings from `strings.ts`, lanes and vehicles from `lanes.ts`.
 - GPU builders (`signs.ts`, `screens.ts`, `street.ts`, `traffic.ts`, `fountain.ts`, `paint.ts`, `selection.ts`) share uniforms and GLSL chunks from `glsl.ts`. Halos, holograms, reflections, vehicle lights, fountains and wall paint share one program in `glow.ts`, and only their uniforms may differ.
 - Refactors must keep placement output identical: same seeds, rng calls in the same order, same float expressions.
+
+### File layout: buildings and infra
+
+- `index.ts` only wires `init/update/dispose`. buildings: `chunks.ts` collects specs per chunk, `chunkLod.ts` owns the LOD1/2 meshes and time-sliced LOD0 jobs; infra: `build.ts` runs the pure builders, `index.ts` turns `InfraParts` into meshes.
+- Geometry emitters are pure (write into `GeoBuilder` / `MeshData`, no THREE objects) and grouped by what they draw: buildings `archetypes.ts` (assembly, face API), `facade.ts` (walls), `towerProps.ts`, `roofs.ts`, `lowRise.ts`, `industrial.ts`, `landmarks.ts`, `gyeongbok.ts`; infra `highwayPath.ts` (path math) apart from `highways.ts` (meshes), and one `bridge*.ts` per structure kind.
+- Materials and GLSL live apart from geometry: `facadeMaterial.ts` + `facadeGlsl.ts`, `wetSurface.ts`. Colors come from `colors.ts`, tuning numbers from `params.ts` / `profile.ts`.
+- Types shared inside a folder go in a small file (`bld.ts`, `parts.ts`); a moved export stays importable from its old path when another folder or an open branch uses it.
 
 ## CI and deployment
 
