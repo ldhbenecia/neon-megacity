@@ -19,7 +19,6 @@ import {
   moonDirectionAt,
   shadowFrameFor,
   shadowKnobs,
-  shadowRequestDue,
   shouldRefreshShadow,
   skyFillAt,
   sunDirectionAt,
@@ -83,7 +82,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       resized = true;
     }
     shadow = next;
-    renderer.shadowMap.needsUpdate = true;
+    if (resized || sunShadowNow) renderer.shadowMap.needsUpdate = true;
   });
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
@@ -111,16 +110,18 @@ export function init(ctx: Ctx): CityModuleInstance {
   // while the frustum (and the light target) stays where it is.
   let resized = false;
   let secondsSinceShadow = 0;
-  let requested = false;
+  let sunShadowNow = false;
   const defaultRequest = ctx.requestShadowUpdate;
+  // 다른 모듈은 lighting 뒤에 update하므로 같은 프레임에 바로 다시 그린다. 그림자가 꺼져 있으면
+  // 다시 켜질 때 어차피 다시 그린다.
   ctx.requestShadowUpdate = () => {
-    requested = true;
+    if (sunShadowNow) renderer.shadowMap.needsUpdate = true;
   };
   let frame = 0;
   let pal: PaletteSample = paletteAt(env.timeOfDay);
   let palTime = env.timeOfDay;
 
-  function updateShadowCamera(dt: number, asked: boolean): void {
+  function updateShadowCamera(dt: number): void {
     const dist = camera.position.distanceTo(controls.target);
     const f = shadowFrameFor(controls.target.x, controls.target.z, dist);
     const changed =
@@ -143,10 +144,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     }
     secondsSinceShadow += dt;
     const sunAngle = lastShadowSun.angleTo(env.sunDirection);
-    if (
-      asked ||
-      shouldRefreshShadow(changed, sunAngle, secondsSinceShadow, frame < 3, shadow.minInterval)
-    ) {
+    if (shouldRefreshShadow(changed, sunAngle, secondsSinceShadow, frame < 3, shadow.minInterval)) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowSun.copy(env.sunDirection);
       secondsSinceShadow = 0;
@@ -191,11 +189,9 @@ export function init(ctx: Ctx): CityModuleInstance {
       key.shadow.intensity = shadowIntensity;
       if (sunShadow) renderer.shadowMap.needsUpdate = true;
     }
+    sunShadowNow = sunShadow;
     // Shadow frustum first, so the light target below already sits on this frame's frustum.
-    // Requests are dropped without sun shadows; the map is redrawn when they come back on.
-    const asked = shadowRequestDue(requested, sunShadow);
-    requested = false;
-    if (sunShadow) updateShadowCamera(dt, asked);
+    if (sunShadow) updateShadowCamera(dt);
     const dir = kl.body === 'sun' ? env.sunDirection : moonDir;
     const center = lastShadowFrame ?? ORIGIN_FRAME;
     key.target.position.set(center.cx, 0, center.cz);
