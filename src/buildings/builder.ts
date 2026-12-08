@@ -205,6 +205,7 @@ export class GeoBuilder {
     tb.set(side[0], side[1], side[2]);
     tb.addScaledVector(ta, -tb.dot(ta));
     if (tb.lengthSq() < 1e-8) tb.set(1, 0, 0).addScaledVector(ta, -ta.x);
+    if (tb.lengthSq() < 1e-8) tb.set(0, 0, 1).addScaledVector(ta, -ta.z);
     tb.normalize();
     tc.crossVectors(tb, ta).normalize();
     tm.makeBasis(tb, ta, tc);

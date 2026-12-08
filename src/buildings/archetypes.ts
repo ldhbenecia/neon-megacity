@@ -307,15 +307,10 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
   for (const [g, lv] of levels) {
     if (discards(g)) continue;
     for (const tiers of stacks) {
-      tiers.forEach((t, i) => {
-        const o = tierOutline(t, spec.rotY, cylinderSegments(lv));
-        const outline =
-          lv === 2 && t.shape === 'chamfer' ? rectOutline(t.x, t.z, t.w, t.d, spec.rotY) : o;
-        shell(g, b, t, outline, i);
-      });
+      tiers.forEach((t, i) => shell(g, b, t, shellOutline(t, spec.rotY, lv), i));
       const topTier = tiers[tiers.length - 1];
       if (topTier && b.mega) {
-        const o = tierOutline(topTier, spec.rotY, lv === 0 ? 48 : 16);
+        const o = shellOutline(topTier, spec.rotY, lv);
         band(g, o, topTier.y1 - 2.6, 1.2, 0.35, crownStyle(b));
       }
     }
@@ -331,6 +326,11 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     seoulExtras(g, b, lv);
   }
   if (!discards(T.l0)) detail(b, T.l0);
+}
+
+function shellOutline(t: Tier, rotY: number, lv: 0 | 1 | 2): Outline {
+  if (lv === 2 && t.shape === 'chamfer') return rectOutline(t.x, t.z, t.w, t.d, rotY);
+  return tierOutline(t, rotY, cylinderSegments(lv));
 }
 
 function seoulExtras(g: GeoBuilder, b: Bld, lv: 0 | 1 | 2): void {
@@ -816,7 +816,7 @@ function storefront(g: GeoBuilder, b: Bld, rng: Rng, side: Side): void {
   if (!t || t.shape === 'cylinder') return;
   const f = frontFrame(spec, t, side);
   const gh = spec.groundFloorH;
-  const margin = 0.5;
+  const margin = 0.5 + (t.shape === 'chamfer' ? t.chamfer : 0);
   const w = f.width - 2 * margin;
   if (w < 2) return;
   const a = {
@@ -1146,7 +1146,8 @@ export function roofTopKind(
   if (!top || top.shape === 'cylinder' || spec.spireH > 0 || spec.h < 90) return 'flat';
   if (!ROOF_ARCHETYPES.has(spec.archetype)) return 'flat';
   const r = seeded01(spec.seed + 21);
-  return r < 0.3 ? 'wedge' : r < 0.7 ? 'lattice' : 'flat';
+  if (r < 0.3) return top.shape === 'chamfer' ? 'flat' : 'wedge'; // 직사각 경사 지붕이 깎인 모서리 밖으로 나옴
+  return r < 0.7 ? 'lattice' : 'flat';
 }
 
 function wedgeRoof(g: GeoBuilder, b: Bld): void {
@@ -1201,7 +1202,8 @@ function latticeCrown(g: GeoBuilder, b: Bld, lv: 0 | 1 | 2): void {
   if (!t) return;
   const h = 8 + seeded01(spec.seed + 23) * 8;
   const steel = plain(MATERIAL.bracing, 0.5);
-  const o = rectOutline(t.x, t.z, t.w - 0.6, t.d - 0.6, spec.rotY);
+  const chamfer = t.shape === 'chamfer' ? t.chamfer : 0;
+  const o = rectOutline(t.x, t.z, t.w - 0.6, t.d - 0.6, spec.rotY, chamfer);
   const n = o.pts.length;
   for (let i = 0; i < n; i++) {
     const a = o.pts[i] as P2;
