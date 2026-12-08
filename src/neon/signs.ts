@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NEON, type NeonName } from '../core/palette';
+import { FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
 import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
 import { hdrColor, setInstanceAttributes, toInstanced } from './geom';
@@ -160,6 +160,14 @@ export interface SolidInstance {
   minPx?: number;
 }
 
+/**
+ * Thin-tube cap by on-screen width (px): up to `dot` a tube keeps a small glow (luminance
+ * `dotPeak`); from `bar` it is held just under the bloom threshold, where its bloom would grow into
+ * a blob wider than the bar; over `fall` the cap fades out for near tubes.
+ */
+export const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
+const f1 = (v: number): string => v.toFixed(1);
+
 export function emissiveSolidMaterial(
   shared: NeonUniforms,
   opts: { additive?: boolean; alpha?: number } = {},
@@ -176,18 +184,24 @@ export function emissiveSolidMaterial(
       attribute vec3 iScale;
       attribute vec3 iColor;
       attribute vec4 iAnim;
-      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower;
+      uniform float uViewH;
+      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower; varying float vPx;
       #include <fog_pars_vertex>
       void main() {
         float c = cos(iPos.w); float s = sin(iPos.w);
         vec3 p = position * iScale;
+        float widen = 1.0;
         if (iAnim.w > 0.5) {
           float dist = length(cameraPosition - iPos.xyz - vec3(0.0, p.y, 0.0));
-          p.xz *= max(1.0, dist * 0.0012 / max(iScale.x, 1e-3));
+          widen = max(1.0, dist * 0.0012 / max(iScale.x, 1e-3));
+          p.xz *= widen;
         }
         vec3 world = iPos.xyz + vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
         gl_Position = projectionMatrix * mvPosition;
+        vPx = iAnim.w > 0.5
+          ? iScale.x * widen * projectionMatrix[1][1] * uViewH / max(-mvPosition.z, 1.0)
+          : 1e4;
         vCol = iColor; vY = position.y; vAnim = iAnim;
         vPower = powerOn(iAnim.z, iAnim.y * 50.0);
         #include <fog_vertex>
@@ -197,7 +211,7 @@ export function emissiveSolidMaterial(
       ${COMMON_PARS}
       uniform float uAlpha;
       uniform float uFarDim;
-      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower;
+      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower; varying float vPx;
       #include <fog_pars_fragment>
       ${FAR_EMISSIVE_GLSL}
       void main() {
@@ -211,6 +225,9 @@ export function emissiveSolidMaterial(
           on *= mix(0.12, 1.0, step(vY, level));
         }
         vec3 col = vCol * uGain * on * uAlpha;
+        float thin = 1.0 - smoothstep(${f1(THIN_TUBE.fall[0])}, ${f1(THIN_TUBE.fall[1])}, vPx);
+        float peak = mix(${f1(THIN_TUBE.dotPeak)}, ${f1(FAR_EMISSIVE.peak)}, smoothstep(${f1(THIN_TUBE.dot)}, ${f1(THIN_TUBE.bar)}, vPx));
+        col *= mix(1.0, min(1.0, peak / max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 1e-4)), thin);
         #ifdef USE_FOG
           if (uFarDim > 0.5) col = farEmissive(col, vFogDepth);
         #endif
