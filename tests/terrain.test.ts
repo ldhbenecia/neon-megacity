@@ -35,13 +35,10 @@ import {
   isoRow,
   type StripSlice,
 } from '../src/terrain/shape';
-import {
-  buildChannel,
-  buildGround,
-  forestMask,
-  shadeValleys,
-  valleyShade,
-} from '../src/terrain/ground';
+import { buildChannel } from '../src/terrain/channel';
+import { buildGround, mountainSplit } from '../src/terrain/ground';
+import { forestMask } from '../src/terrain/forest';
+import { shadeValleys, valleyShade } from '../src/terrain/groundColor';
 import { RIM_BAND, rimBand, rimWallColor, rimWallFog, rimWeight } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
 
@@ -619,5 +616,16 @@ describe('map edge (rim)', () => {
     rimWallColor(hz, { dayFactor: 1, rain: 1, fogColor }, base, wf, out);
     const fog = 1 - 0.5 * 0.25;
     expect(out.b).toBeCloseTo(0.4 * 0.28 * (1 - fog) + 0.3 * fog, 6);
+  });
+});
+
+describe('mountainSplit', () => {
+  it('marks one flag per base cell and splits only some cells (the in-map mountains)', () => {
+    const { xs, zs } = groundAxes();
+    const split = mountainSplit(xs, zs);
+    expect(split.length).toBe((xs.length - 1) * (zs.length - 1));
+    const n = split.reduce((s, v) => s + v, 0);
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(split.length / 2);
   });
 });

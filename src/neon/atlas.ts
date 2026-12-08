@@ -75,8 +75,7 @@ function glowText(
   g.shadowBlur = size * 0.22;
   g.fillText(text, x, y, maxW);
   g.shadowBlur = 0;
-  // A tinted core rather than near-white, so strokes do not bloom into each other.
-  g.fillStyle = mixCss(color, WHITE, 0.3);
+  g.fillStyle = mixCss(color, WHITE, 0.3); // 흰색 대신 색 코어라 획끼리 번지지 않음
   g.fillText(text, x, y, maxW);
 }
 
@@ -112,7 +111,6 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
   }
 }
 
-// Plain light lettering on black: the paint shader keeps only the letters (additive).
 function drawPaint(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);

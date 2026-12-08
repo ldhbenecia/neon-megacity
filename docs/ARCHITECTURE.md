@@ -150,6 +150,20 @@ Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `building
 | `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts` |
 | `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`  |
 
+### Environment folders (lighting, terrain, atmosphere)
+
+- `index.ts` only wires `init/update/dispose`; stateful pieces are `createX(ctx, …)` factories returning `{ update, dispose }` (`lighting/sunShadow.ts`, `atmosphere/fogDriver.ts`, `atmosphere/bloom.ts`, `atmosphere/post.ts`).
+- Pure math lives in side-effect-free files tested in `tests/`: `lighting/sun.ts` (sun, moon, fill), `lighting/shadowPolicy.ts`; `atmosphere/fog.ts`, `weather.ts`, `searchlightPath.ts`, `tiers.ts` (quality knobs), `time.ts` (shader time wraps); `terrain/shape.ts`, `groundColor.ts`, `forest.ts`.
+- Geometry builders are separate from materials: `terrain/ground.ts` and `channel.ts` (built in the city worker), `waterGeometry.ts` next to `water.ts` (material and GLSL). Shader strings sit with their material or in their own file (`atmosphere/finalPass.ts`, `fogChunks.ts`, `lighting/horizonGlsl.ts`).
+- Scalar helpers come from `src/city/math.ts` (`clamp`, `smoothstep`); do not redefine them. The two `setSrgb` helpers differ on purpose: lighting scales after the sRGB decode, atmosphere (`fogDriver.ts`) before it.
+
+### `src/neon/` files
+
+- `index.ts` only wires `init/update/dispose`; `instances.ts` turns the placement into halo, reflection, light and cable lists.
+- Placement is pure and seeded: `placement.ts` (`placeSigns`) assembles `wallSigns.ts`, `towerSigns.ts`, `banners.ts` and `budget.ts` on top of `signBase.ts` (types, face fit, collision volumes, reservation), `districtRules.ts` and `roadIndex.ts`. `placement.ts` re-exports the names tests use. Street props come from `streetPlan.ts`, bulb strings from `strings.ts`, lanes and vehicles from `lanes.ts`.
+- GPU builders (`signs.ts`, `screens.ts`, `street.ts`, `traffic.ts`, `fountain.ts`, `paint.ts`, `selection.ts`) share uniforms and GLSL chunks from `glsl.ts`. Halos, holograms, reflections, vehicle lights, fountains and wall paint share one program in `glow.ts`, and only their uniforms may differ.
+- Refactors must keep placement output identical: same seeds, rng calls in the same order, same float expressions.
+
 ### File layout: buildings and infra
 
 - `index.ts` only wires `init/update/dispose`. buildings: `chunks.ts` collects specs per chunk, `chunkLod.ts` owns the LOD1/2 meshes and time-sliced LOD0 jobs; infra: `build.ts` runs the pure builders, `index.ts` turns `InfraParts` into meshes.

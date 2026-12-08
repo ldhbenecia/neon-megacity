@@ -1,51 +1,38 @@
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
+import { smoothstep } from '../city/math';
 import { RIDGE_COLORS } from '../core/palette';
 import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
 import { MAP_HALF_X, MAP_HALF_Z } from './shape';
 import type { RidgeEnv } from './ridges';
 
-/** Widest band (m) before the near ridge over which ground and water take its base color. */
-export const RIM_BAND = 1800;
-/** Clearance (m) between the map's corners and the start of the band. */
-const RIM_CLEAR = 100;
+export const RIM_BAND = 1800; // m, 지면·수면이 가까운 능선 바닥색으로 바래는 최대 폭
+const RIM_CLEAR = 100; // m, 지도 모서리와 띠 시작 사이 여유
 
-/**
- * Fog the near ridge's bottom carries (ridges.ts: its `fog` plus the 0.22 mist at the base), so
- * ground and water end in the very color the wall starts with.
- */
+// ridges.ts의 능선 바닥 안개(fog + 0.22)와 같아야 지면이 벽과 같은 색으로 끝난다.
 export function rimWallFog(ridge: Pick<Ridge, 'fog'>): number {
   return ridge.fog + (1 - ridge.fog) * 0.22;
 }
 
-/**
- * Radii (m) where the band starts and ends: it ends at the near ridge and starts outside the
- * map's corners, so ground and river under the city's roads and buildings never darken.
- */
+// 띠는 지도 모서리 밖에서 시작해 도시 아래 지면과 강은 어두워지지 않는다.
 export function rimBand(ridge: Pick<Ridge, 'radius'>): { start: number; end: number } {
   const corner = Math.hypot(MAP_HALF_X, MAP_HALF_Z) + RIM_CLEAR;
   return { start: Math.max(ridge.radius - RIM_BAND, corner), end: ridge.radius };
 }
 
-/** 0 inside, 1 at the near ridge: smoothstep over rimBand, as the shader does. */
+// 셰이더의 smoothstep과 같은 식이다.
 export function rimWeight(r: number, band: { start: number; end: number }): number {
-  const t = Math.min(1, Math.max(0, (r - band.start) / (band.end - band.start)));
-  return t * t * (3 - 2 * t);
+  return smoothstep(band.start, band.end, r);
 }
 
 export interface Rim {
-  /** Patches a built-in material's shader (fog chunk present); also sets its program cache key. */
-  patch(material: THREE.Material): void;
-  /** Patches an onBeforeCompile shader that already exists (the water). */
+  patch(material: THREE.Material): void; // onBeforeCompile을 덮어쓰므로 다른 패치보다 먼저 건다
   patchShader(shader: THREE.WebGLProgramParametersWithUniforms): void;
   update(env: RidgeEnv): void;
   dispose(): void;
 }
 
-/**
- * The near ridge's foot color seen toward `horizon` (linear), as the ridge shader colors it: its
- * base color (day: a dark share of the horizon) under the fog it carries, which rain thickens.
- */
+// ridges 셰이더가 칠하는 능선 바닥색과 같은 식이어야 한다(선형).
 export function rimWallColor(
   horizon: THREE.Color,
   env: Pick<RidgeEnv, 'dayFactor' | 'rain' | 'fogColor'>,
@@ -65,11 +52,7 @@ export function rimWallColor(
   );
 }
 
-/**
- * Ground, river channel and water fade into the near ridge's foot color toward the map edge, and
- * (by day) everything fogged fades into it with distance (fogChunks: cityFogFarHaze), so the
- * disc's rim never shows. The colors go to FOG_UNIFORMS, which every fogged material shares.
- */
+// 원판 가장자리가 보이지 않게 지면을 능선 바닥색으로 바랜다. 색은 FOG_UNIFORMS로 모든 안개 재질이 공유한다.
 export function createRim(ridge: Ridge): Rim {
   const base = new THREE.Color().setHex(RIDGE_COLORS[ridge.id]);
   const f = (v: number): string => v.toFixed(3);

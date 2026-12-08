@@ -1,6 +1,4 @@
-// UnrealBloomPass builds one separable-blur ShaderMaterial per mip, each with its own
-// KERNEL_PAIRS define, i.e. 5 programs. These replacements share one program: the taps are padded
-// to the largest kernel and the loop stops at a per-mip `pairs` uniform (same taps as before).
+// UnrealBloomPass는 mip마다 KERNEL_PAIRS가 달라 프로그램이 5개다. 탭을 최대 커널로 채우고 pairs 유니폼에서 멈춰 하나로 공유한다
 import { ShaderMaterial, type IUniform } from 'three';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
@@ -36,11 +34,7 @@ function numbers(u: IUniform | undefined): number[] {
   return Array.isArray(u?.value) ? (u.value as number[]) : [];
 }
 
-/**
- * Replaces `bloom.separableBlurMaterials` in place; the pass keeps driving their uniforms. If the
- * pass's uniforms ever stop matching (a three upgrade), the original materials are kept: correct
- * bloom with 5 programs beats a silently broken one.
- */
+// three 업그레이드로 유니폼이 안 맞으면 원래 머티리얼을 유지한다
 export function shareBlurProgram(bloom: UnrealBloomPass): boolean {
   const mats = bloom.separableBlurMaterials;
   const taps = mats.map((m) => ({
