@@ -354,7 +354,7 @@ export const CAR_PAINT: readonly (readonly [color: number, weight: number])[] = 
   [0xe2862a, 7],
 ];
 
-/** Flying car and train bodies, and the dark tinted glass of every cabin. */
+/** Flying car and train bodies, and the dark tinted glass of car and flyer cabins. */
 export const VEHICLE_SHELL = { flyer: 0x3a3f45, train: 0xc4c8cc, glass: 0x0b0f13 } as const;
 
 /** Aviation obstruction lights on the far ridges (2.4): neonRed at this HDR multiplier. */

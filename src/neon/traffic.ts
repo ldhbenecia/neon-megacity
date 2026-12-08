@@ -166,7 +166,7 @@ function carLightGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/** aGlass 1 on the side faces of a cabin box, 0 elsewhere. */
+/** aGlass 1 on the four vertical faces of a cabin box, 0 elsewhere. */
 function withGlass(g: THREE.BufferGeometry, cabin: boolean): THREE.BufferGeometry {
   const normal = g.getAttribute('normal');
   const glass = new Float32Array(normal.count);
@@ -227,7 +227,7 @@ function lightMaterial(shared: NeonUniforms, pathTex: THREE.DataTexture): THREE.
   });
 }
 
-function bodyMaterial(
+export function bodyMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
 ): THREE.MeshStandardMaterial {
