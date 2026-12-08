@@ -554,6 +554,8 @@ compressed in GPU memory (about 1 byte per texel instead of 4 with mipmaps × 4/
 `__hangang.memory()` counts compressed textures by their uploaded mip data. Each asset PR reports
 the asset bytes, the texture count and memory, and the frame time with and without the asset
 loaded (perf measures it in review). The city must still boot and look complete without any asset.
+The first-load rule only sees index.html and its CSS: an asset fetched by app JS at module top
+level (before the first frame) is caught in review, not by the script.
 
 ## Findings and candidates
 

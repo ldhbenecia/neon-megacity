@@ -208,8 +208,10 @@ const MIPMAP_FILTERS = new Set<THREE.TextureFilter>([
 function textureBytes(tex: THREE.Texture): number {
   // KTX2 and other GPU-compressed textures upload their mip data as is.
   if (tex instanceof THREE.CompressedTexture) {
+    // Typed as always set, but a hand-built texture may leave it undefined.
+    const mips = tex.mipmaps as { data?: ArrayBufferView }[] | undefined;
     let bytes = 0;
-    for (const m of tex.mipmaps as { data?: ArrayBufferView }[]) bytes += m.data?.byteLength ?? 0;
+    for (const m of mips ?? []) bytes += m.data?.byteLength ?? 0;
     return bytes;
   }
   const img: unknown = tex.image;

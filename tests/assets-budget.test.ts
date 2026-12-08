@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSET_LIMIT_MB, ASSET_TARGET_MB, checkAssets } from '../scripts/assets';
+import { ASSET_LIMIT_MB, ASSET_TARGET_MB, checkAssets, firstLoadText } from '../scripts/assets';
 
 const MB = 1024 * 1024;
 let dir = '';
@@ -44,6 +44,27 @@ describe('checkAssets', () => {
     expect(r.totalBytes).toBe(1500);
     expect(r.errors).toEqual([]);
     expect(r.warnings).toEqual([]);
+  });
+
+  it('matches LICENSES.md entries whole, not as part of a longer name', () => {
+    const r = checkAssets(assetsDir({ 'tree.glb': 10 }, '| palmtree.glb | CC0 |'), '');
+    expect(r.errors).toEqual(['tree.glb: not listed in public/assets/LICENSES.md']);
+    rmSync(dir, { recursive: true, force: true });
+    expect(checkAssets(assetsDir({ 'tree.glb': 10 }, '| `tree.glb` | CC0 |'), '').errors).toEqual(
+      [],
+    );
+  });
+
+  it('reads stylesheets linked under a base path', () => {
+    const d = mkdtempSync(join(tmpdir(), 'hangang-dist-'));
+    mkdirSync(join(d, 'assets'));
+    writeFileSync(
+      join(d, 'index.html'),
+      '<link rel="stylesheet" href="/neon-megacity/assets/i.css">',
+    );
+    writeFileSync(join(d, 'assets', 'i.css'), '@font-face{src:url(./sign.woff2)}');
+    expect(firstLoadText(d)).toContain('sign.woff2');
+    rmSync(d, { recursive: true, force: true });
   });
 
   it('fails on a file missing from LICENSES.md or referenced before the first frame', () => {

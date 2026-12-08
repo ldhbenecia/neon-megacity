@@ -37,14 +37,17 @@ export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
   const report: AssetReport = { files: [], totalBytes: 0, errors: [], warnings: [] };
   if (!existsSync(assetsDir)) return report;
   const licensesPath = join(assetsDir, LICENSES_FILE);
-  const licenses = existsSync(licensesPath) ? readFileSync(licensesPath, 'utf8') : '';
+  // Whole tokens (table cells, list items, code spans): "tree.glb" must not match "palmtree.glb".
+  const licenses = new Set(
+    (existsSync(licensesPath) ? readFileSync(licensesPath, 'utf8') : '').split(/[\s|`()[\],]+/),
+  );
   for (const path of walk(assetsDir)) {
     const file = relative(assetsDir, path).split('\\').join('/');
     if (file === LICENSES_FILE || file.split('/').some((p) => p.startsWith('.'))) continue;
     const bytes = statSync(path).size;
     report.files.push({ file, bytes });
     report.totalBytes += bytes;
-    if (!licenses.includes(file)) {
+    if (!licenses.has(file)) {
       report.errors.push(`${file}: not listed in public/assets/${LICENSES_FILE}`);
     }
     if (firstLoad.includes(`assets/${file}`)) {
@@ -76,7 +79,8 @@ export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
 /** dist/index.html plus the stylesheets it links. */
 export function firstLoadText(distDir = 'dist'): string {
   const html = readFileSync(join(distDir, 'index.html'), 'utf8');
-  const css = [...html.matchAll(/href="\.?\/?([^"]+\.css)"/g)]
+  // Any base path (BASE_PATH=/neon-megacity/) is dropped: stylesheets live in dist/assets/.
+  const css = [...html.matchAll(/href="[^"]*?(assets\/[^"]+\.css)"/g)]
     .map((m) => join(distDir, m[1] ?? ''))
     .filter((p) => existsSync(p))
     .map((p) => readFileSync(p, 'utf8'));
