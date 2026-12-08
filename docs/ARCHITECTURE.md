@@ -127,7 +127,7 @@ Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-1
 | ------------------ | ------------------------------------------------------------------------------------------------ |
 | `LAYOUT.districts` | zone polygons partitioning the map (`zoneAt`, `districtAt`), each with its own rotated road grid |
 | `LAYOUT.river`     | 한강 centerline (33 points), channel 240 m incl. 40 m parks, water y -4                          |
-| `LAYOUT.bridges`   | 3 bridges: abutments `a/b`, approach landings `landA/landB`, deck heights                        |
+| `LAYOUT.bridges`   | Han bridges: abutments `a/b`, approach landings `landA/landB`, deck heights, kind, island        |
 | `LAYOUT.highways`  | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                          |
 | `LAYOUT.ridges`    | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                  |
 | `LAYOUT.roads`     | straight segments in any direction (`a`, `b`, `width`, `kind`)                                   |
@@ -145,10 +145,17 @@ Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `building
 | `src/lighting/`   | sky, sun/moon, hemisphere, shadows, exposure, environment map; also `src/core/palette.ts`         |
 | `src/terrain/`    | ground heightfield, river water, embankments and parks, far ridges and their beacons              |
 | `src/buildings/`  | roads, sidewalks, stairs, building geometry, window shader, rooftop/facade props, trees, LOD      |
-| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the three bridges                            |
+| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the Han bridges, maglev stations             |
 | `src/neon/`       | signs, screens, holograms, halos, street lights, reflections, traffic, PointLights, selection     |
 | `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts` |
 | `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`  |
+
+### File layout: buildings and infra
+
+- `index.ts` only wires `init/update/dispose`. buildings: `chunks.ts` collects specs per chunk, `chunkLod.ts` owns the LOD1/2 meshes and time-sliced LOD0 jobs; infra: `build.ts` runs the pure builders, `index.ts` turns `InfraParts` into meshes.
+- Geometry emitters are pure (write into `GeoBuilder` / `MeshData`, no THREE objects) and grouped by what they draw: buildings `archetypes.ts` (assembly, face API), `facade.ts` (walls), `towerProps.ts`, `roofs.ts`, `lowRise.ts`, `industrial.ts`, `landmarks.ts`, `gyeongbok.ts`; infra `highwayPath.ts` (path math) apart from `highways.ts` (meshes), and one `bridge*.ts` per structure kind.
+- Materials and GLSL live apart from geometry: `facadeMaterial.ts` + `facadeGlsl.ts`, `wetSurface.ts`. Colors come from `colors.ts`, tuning numbers from `params.ts` / `profile.ts`.
+- Types shared inside a folder go in a small file (`bld.ts`, `parts.ts`); a moved export stays importable from its old path when another folder or an open branch uses it.
 
 ## CI and deployment
 
