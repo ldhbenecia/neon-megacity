@@ -5,7 +5,8 @@ import { createCameraRig, type CameraRig, type RigDebug } from './cameraRig';
 import { createHud, type Hud } from './hud';
 import { nextFrame, reducedMotion } from './loader';
 import type { UserTier } from './quality';
-import { createPerf, estimateMemory, type FrameStats, type Perf } from './perf';
+import { estimateMemory } from './memory';
+import { createPerf, type FrameStats, type Perf } from './perf';
 import {
   LAYOUT,
   buildingContaining,
