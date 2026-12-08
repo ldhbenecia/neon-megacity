@@ -14,8 +14,7 @@ import { TIME_WRAP, wrapTime } from './time';
 const STARS = {
   count: 1500,
   minElevationDeg: 25,
-  // Must stay inside camera.far.
-  radius: 4800,
+  radius: 4800, // m, camera.far 안쪽이어야 한다
 } as const;
 
 const VERTEX = /* glsl */ `
@@ -27,7 +26,7 @@ void main() {
   vec3 world = cameraPosition + position * ${STARS.radius.toFixed(1)};
   gl_Position = projectionMatrix * viewMatrix * vec4( world, 1.0 );
   gl_PointSize = aStar.x * uPixelRatio;
-  // Rates snapped to whole cycles per wrap period (< 0.0004 rad/s off), so the wrap is seamless.
+  // 래핑 주기당 정수 사이클로 맞춰 래핑 이음매가 없다
   float rate = 0.7 + fract( aStar.y ) * 1.6;
   rate = floor( rate * ${TIME_WRAP.stars.toFixed(1)} / 6.2831853 + 0.5 ) * 6.2831853 / ${TIME_WRAP.stars.toFixed(1)};
   vTwinkle = 0.75 + 0.25 * sin( uTime * rate + aStar.y );

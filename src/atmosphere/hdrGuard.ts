@@ -1,10 +1,6 @@
-/** Upper bound for HDR values entering bloom and the final pass. */
 const HDR_CAP = 64;
 
-// One NaN pixel spreads through the bloom mips into large black blocks. NaN fails every
-// comparison, and v != v folds away under fast math (ANGLE on Metal), so a channel is kept when
-// it is below the half-float max, capped when it is a large positive value or +Inf, and zeroed
-// otherwise (NaN, -Inf). The result is clamped to [0, HDR_CAP].
+// NaN 한 픽셀이 bloom mip에서 검은 블록으로 번진다. fast math(ANGLE/Metal)가 v != v를 없애서 크기 비교로 거른다
 export const HDR_SAFE_GLSL = /* glsl */ `
 float finiteHdr1( float v ) {
   if ( abs( v ) < 65000.0 ) return clamp( v, 0.0, ${HDR_CAP.toFixed(1)} );
@@ -20,7 +16,6 @@ bool nonFinite( vec3 v ) {
 
 const HIGH_PASS_READ = 'vec4 texel = texture2D( tDiffuse, vUv );';
 
-/** Bloom's luminosity high-pass reading its input through finiteHdr(). */
 export function guardHighPass(fragmentShader: string): string {
   if (!fragmentShader.includes(HIGH_PASS_READ) || !fragmentShader.includes('void main()')) {
     throw new Error('post: bloom high-pass shader changed, NaN guard not applied');

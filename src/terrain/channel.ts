@@ -22,7 +22,7 @@ import {
 } from './shape';
 import { type Palette, groundPalette } from './groundColor';
 
-// Signed area in x-z of triangle (a, b, c) as wound for an up-facing face; 0 counts as up.
+// x-z 부호 면적으로 판정하며 0은 위를 향한 것으로 친다.
 function facesUp(a: Vec2, b: Vec2, c: Vec2): boolean {
   return (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z) <= 1e-9;
 }
@@ -33,16 +33,11 @@ interface StripOut {
   idx: number[];
 }
 
-/**
- * Appends one bank strip (both sides) to `out`: `profiles[s]` across each slice, rows at those
- * depths from `channelRows`. Quads whose centre fails `keep` are left out.
- */
 function appendStrip(
   out: StripOut,
   c: ChannelSlices,
   profiles: readonly (readonly ProfilePoint[])[],
   dist: (x: number, z: number) => number,
-  /** Called with the quad's four corners; false leaves the quad out. */
   keep: (corners: readonly Vec2[]) => boolean,
   pal: Palette,
 ): void {
@@ -74,18 +69,16 @@ function appendStrip(
         const b2 = b + perSlice;
         const pa = at(a);
         if (!keep([pa, at(b), at(a2), at(b2)])) continue;
-        // Where a bend is tighter than two rows deep both rows fold; the few quads left turned
-        // over inside the fold are dropped rather than drawn upside down.
+        // 굽이가 행 두 개 깊이보다 좁으면 행이 접히므로 뒤집힌 사각형은 버린다.
         if (side === 0 ? !facesUp(pa, at(b), at(a2)) : !facesUp(pa, at(a2), at(b))) continue;
-        // Side -1 runs toward +south of the walking direction, so its winding is flipped to face up.
         if (side === 0) out.idx.push(a, b, a2, b, b2, a2);
-        else out.idx.push(a, a2, b, b, a2, b2);
+        else out.idx.push(a, a2, b, b, a2, b2); // 반대편은 방향이 뒤집혀 감기 순서도 뒤집는다
       }
     }
   }
 }
 
-// Island tops sit at their own height; a 45° stone skirt runs from the rim down below the water.
+// 섬 둘레에서 수면 아래까지 45° 사면을 두른다.
 function appendIslands(out: StripOut, pal: Palette): void {
   const below = RIVER.waterY - 0.8;
   const marsh = pal.wood.clone().multiplyScalar(0.8);
@@ -142,8 +135,7 @@ export function buildChannel(): THREE.BufferGeometry {
     main,
     main.xs.map((x) => channelProfile(bankReach(x), channelParkWidth(x))),
     channelDistance,
-    // The side channels' mouths and the island moats open the park to the water below: a quad
-    // goes once any corner is in them, and the water runs on under it (SIDE_WATER_UNDER).
+    // 지류 어귀와 섬 해자는 구멍으로 두고 그 아래로 물이 이어진다(SIDE_WATER_UNDER).
     (q) => q.every((p) => sideDistance(p.x, p.z) > 0 && !moats.some((m) => inPolygon(p.x, p.z, m))),
     pal,
   );
@@ -154,7 +146,7 @@ export function buildChannel(): THREE.BufferGeometry {
       c,
       c.slices.map(() => sideProfile(SIDE_REACH)),
       (x, z) => sideStripDistance(i, x, z),
-      // Inside the main channel the main strip and water take over.
+      // 본류 안쪽은 본류 띠와 수면이 덮는다.
       (q) => {
         const cx = q.reduce((t, p) => t + p.x, 0) / q.length;
         const cz = q.reduce((t, p) => t + p.z, 0) / q.length;

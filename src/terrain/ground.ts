@@ -4,16 +4,10 @@ import { groundRadius, groundAxes, groundVertex, groundWaterDistance, noise2 } f
 import { FOREST_START, groundColor, groundPalette, shadeValleys, tintRock } from './groundColor';
 import { canopyLift, forestMask, mastAt } from './forest';
 
-// Cells dropped here must stay within bankReach(), or gaps open along the banks.
-const KEEP_DISTANCE = 6;
+const KEEP_DISTANCE = 6; // m, bankReach() 안이어야 둑을 따라 틈이 생기지 않는다
+const MOUNTAIN_CELL = 8; // 산지 셀 최대 변 길이(m)
+const MOUNTAIN_RISE = 2; // 이만큼(m) 솟은 셀만 나눈다
 
-/** Largest cell edge on the in-map mountains (m); the base grid is split until it is below. */
-const MOUNTAIN_CELL = 8;
-
-/** A cell is split once one corner rises this far (m); flat ground inside a radius stays coarse. */
-const MOUNTAIN_RISE = 2;
-
-/** Inside a mountain range box and risen more than MOUNTAIN_RISE (terrainHeight is their max). */
 function raised(x: number, z: number): boolean {
   for (const r of MOUNTAIN_RANGES) {
     if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)
@@ -22,11 +16,7 @@ function raised(x: number, z: number): boolean {
   return false;
 }
 
-/**
- * Which base cells split into MOUNTAIN_CELL cells (row-major, 1 = split): decided for all first, so
- * a shared edge knows both sides. Sampled at corners, centre and edge midpoints so a small rise
- * between corners still splits.
- */
+// 공유 변이 양쪽 분할 여부를 알도록 모든 셀을 먼저 판정한다(행 우선, 1 = 분할).
 export function mountainSplit(xs: readonly number[], zs: readonly number[]): Uint8Array {
   const cw = xs.length - 1;
   const split = new Uint8Array(cw * (zs.length - 1));
@@ -56,8 +46,7 @@ export function buildGround(): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
   const dist: number[] = [];
-  /** Height before the canopy lift: the valley shading follows the terrain, not the crowns. */
-  const bare: number[] = [];
+  const bare: number[] = []; // 수관을 올리기 전 높이, 골짜기 음영은 이것을 따른다
   const rim: number[] = [];
   const tmp = new THREE.Color();
   const mask = forestMask();
@@ -68,7 +57,7 @@ export function buildGround(): THREE.BufferGeometry {
     const stands = forested ? noise2(v.x / 14 + 31, v.z / 14 + 7) : 0;
     const canopy = forested ? stands * 0.7 + noise2(v.x / 5 + 3, v.z / 5 + 11) * 0.3 : 0;
     groundColor(x, v.y, z, canopy, pal, tmp);
-    // The lift follows the stand-scale term only: the 5 m term on 8 m cells tilts steep slopes.
+    // 수관은 큰 잡음만 따른다. 5 m 잡음을 8 m 셀에 쓰면 급사면이 기운다.
     pos.push(v.x, v.y + canopyLift(v.x, v.y, v.z, stands, mask, mast), v.z);
     col.push(tmp.r, tmp.g, tmp.b);
     dist.push(groundWaterDistance(v.x, v.z));
@@ -90,8 +79,7 @@ export function buildGround(): THREE.BufferGeometry {
   const split = mountainSplit(xs, zs);
   const isSplit = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < cw && j < nz - 1 && split[j * cw + i] === 1;
-  // On an edge shared with an unsplit cell the extra vertex sits on the straight line between the
-  // two corners, so the coarse quad's edge and the fine ones coincide: no cracks.
+  // 나누지 않은 셀과 맞닿은 변의 정점은 두 모서리를 잇는 직선 위에 둬야 균열이 없다.
   const between = (k0: number, k1: number, t: number): number => {
     for (let c = 0; c < 3; c++) {
       const p0 = pos[k0 * 3 + c] ?? 0;
@@ -106,8 +94,7 @@ export function buildGround(): THREE.BufferGeometry {
     rim.push(Math.max(rim[k0] ?? 0, rim[k1] ?? 0));
     return dist.length - 1;
   };
-  // Fine vertices on a base cell edge are shared with the neighbouring cell through this key:
-  // (i, a, j, b) with a and b normalised onto the lower cell so both sides agree.
+  // 변 위 정점은 이웃 셀과 공유하므로 키를 아래쪽 셀 기준으로 맞춘다.
   const fine = new Map<string, number>();
   const fineVertex = (
     i: number,

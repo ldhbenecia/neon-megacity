@@ -12,8 +12,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { shareBlurProgram } from './bloomBlur';
 import { guardHighPass } from './hdrGuard';
 
-// UnrealBloomPass.BlurDirectionX/Y exist in JS but not in the type definitions.
-const BLUR_X = new Vector2(1, 0);
+const BLUR_X = new Vector2(1, 0); // UnrealBloomPass.BlurDirectionX/Y는 타입 정의에 없다
 const BLUR_Y = new Vector2(0, 1);
 
 const uniform = (uniforms: Record<string, IUniform>, name: string): IUniform => {
@@ -22,7 +21,7 @@ const uniform = (uniforms: Record<string, IUniform>, name: string): IUniform => 
   return u;
 };
 
-/** UnrealBloomPass used for its targets and materials only; its own render() is never called. */
+// UnrealBloomPass의 render()는 쓰지 않고 타깃과 머티리얼만 빌린다
 export interface Bloom {
   readonly pass: UnrealBloomPass;
   readonly texture: Texture | null;
@@ -83,8 +82,7 @@ export function createBloom(): Bloom {
       source = vTarget;
     }
 
-    // Skipped mips are cleared to black once and stay black, so they add nothing: the composite
-    // still weights them (lerpBloomFactor gives a factor of 0 up to 1.2 × radius).
+    // 건너뛴 mip도 합성 가중치가 있어서 검게 비워 둔다
     if (staleMips) {
       for (let i = mips; i < bloom.nMips; i++) {
         const v = bloom.renderTargetsVertical[i];
@@ -127,8 +125,7 @@ export function createBloom(): Bloom {
     },
     setSize(width, height) {
       bloom.setSize(width, height);
-      // Resized targets come back with undefined contents: clear the skipped mips again.
-      staleMips = true;
+      staleMips = true; // 리사이즈된 타깃은 내용이 정해지지 않았다
     },
     render,
     dispose() {

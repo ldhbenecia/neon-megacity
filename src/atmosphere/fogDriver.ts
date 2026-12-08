@@ -10,15 +10,12 @@ export const setSrgb = (c: Color, rgb: RGB, k = 1): Color =>
   c.setRGB(rgb[0] * k, rgb[1] * k, rgb[2] * k, SRGBColorSpace);
 
 export interface FogDriver {
-  /** Unit sun direction of the last update (clouds read it). */
-  readonly sunDir: Vector3;
-  /** Sun scatter strength of the last update. */
+  readonly sunDir: Vector3; // clouds가 읽는다
   readonly scatter: number;
   update(palette: PaletteSample, rain: number, scale: number, heightFog: boolean): FogState;
   dispose(): void;
 }
 
-/** Owns scene.fog, the patched fog chunks and the shared city fog uniforms. */
 export function createFogDriver(scene: Scene, env: Env, mapFog: number): FogDriver {
   const uninstallFog = installFogChunks();
   env.fogDensity *= mapFog;
@@ -45,8 +42,7 @@ export function createFogDriver(scene: Scene, env: Env, mapFog: number): FogDriv
       fog.color.copy(env.fogColor);
       fog.density = f.density;
 
-      // CPU fog callers read this flag through heightFogEnabled().
-      height[3] = heightFog ? 1 : 0;
+      height[3] = heightFog ? 1 : 0; // CPU 쪽은 heightFogEnabled()로 읽는다
       const ds = env.sunDirection.lengthSq();
       if (ds > 1e-6) sunDir.copy(env.sunDirection).multiplyScalar(1 / Math.sqrt(ds));
       scatter = sunScatterStrength(env.sunElevation);
@@ -61,7 +57,7 @@ export function createFogDriver(scene: Scene, env: Env, mapFog: number): FogDriv
       return f;
     },
     dispose() {
-      // Shared uniforms outlive this module in compiled materials: back to the defaults.
+      // 공유 유니폼은 컴파일된 머티리얼에 남으므로 기본값으로 되돌린다
       height[3] = 1;
       sun.set([0, 1, 0, 0]);
       sunCol.fill(0);

@@ -41,15 +41,13 @@ varying vec2 vUv;
 ${HASH_GLSL}
 ${HDR_SAFE_GLSL}
 
-// One drop per cell at most, kept inside its cell (no neighbor lookups). Two grids of different
-// size and offset, so drops do not line up in rows.
+// 셀당 물방울 하나, 셀 밖으로 안 나간다(이웃 조회 없음). 격자 두 개로 줄 맞춤을 피한다
 vec2 lensDropCell( vec2 uv, float scale, vec2 shift, float salt ) {
   vec2 p = uv * vec2( uAspect, 1.0 ) * scale + shift;
   vec2 id = floor( p ) + salt;
   vec2 f = fract( p );
   float h = hash12( id );
-  // A whole number of lives per wrap period, the per-life dice indexed modulo that number, so the
-  // time wrap lands on the same drop in the same phase.
+  // 래핑 주기당 정수 수명, 수명 번호는 mod로 돌려 래핑 때 같은 물방울로 이어진다
   float lives = floor( ${TIME_WRAP.lens.toFixed(1)} / ( 6.0 + 8.0 * h ) + 0.5 );
   float period = ${TIME_WRAP.lens.toFixed(1)} / lives;
   float cycle = uTime / period + hash12( id + 7.1 );
@@ -57,7 +55,7 @@ vec2 lensDropCell( vec2 uv, float scale, vec2 shift, float salt ) {
   float n = mod( floor( cycle ), lives );
   if ( hash12( id + n * 13.7 ) < 1.0 - 0.45 * uDrops ) return vec2( 0.0 );
   float r0 = 0.06 + 0.1 * hash12( id + 9.4 + n );
-  // Starts in the upper half so it has room to run before it fades.
+  // 흘러내릴 자리를 두려고 위쪽 절반에서 시작
   vec2 center = vec2(
     0.05 + r0 + ( 0.9 - 2.0 * r0 ) * hash12( id + 3.3 + n ),
     0.45 + ( 0.5 - r0 ) * hash12( id + 5.9 + n )
@@ -74,10 +72,10 @@ vec2 lensDropCell( vec2 uv, float scale, vec2 shift, float salt ) {
     * smoothstep( 0.0, r * 0.5 + 1e-3, t.y ) * ( 1.0 - smoothstep( 0.0, run * 1.4 + 1e-3, t.y ) )
     * ( 1.0 - smoothstep( 0.8, 1.0, f.y ) );
   float q = clamp( dot( d, d ) / max( r * r, 1e-6 ), 0.0, 1.0 );
-  // Zero bend at the rim, so a still frame shows no hard circle.
+  // 테두리에서 굴절 0: 정지 화면에 원 경계가 안 보인다
   vec2 bend = -d / max( r, 1e-3 ) * ( 1.0 - q ) * ( 1.0 - q ) * 0.022;
   bend.x -= t.x / ( r * 0.35 + 1e-3 ) * trail * 0.004;
-  // Gone before the stretched lower end reaches the cell edge.
+  // 늘어난 아래 끝이 셀 경계에 닿기 전에 사라진다
   return bend * smoothstep( 0.05, 0.2, center.y - r * ( 1.0 + 1.2 * run ) );
 }
 
@@ -130,7 +128,7 @@ void main() {
     outColor = sRGBTransferOETF( outColor );
   #endif
 
-  // A short wrap of its own: near the 1e4 s lens wrap, uTime * 7.31 resolves only 1/128.
+  // 1e4 s 래핑 근처에선 uTime * 7.31 해상도가 1/128이라 따로 짧게 감는다
   float g = hash12( gl_FragCoord.xy + fract( mod( uTime, 100.0 ) * 7.31 ) * 517.0 ) - 0.5;
   float lum = dot( outColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
   outColor.rgb += g * uGrain * smoothstep( 0.0, 0.12, lum );

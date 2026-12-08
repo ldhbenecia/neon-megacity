@@ -6,10 +6,8 @@ export const LIGHT_DISTANCE = 2500;
 const ORIGIN_FRAME = { cx: 0, cz: 0 } as const;
 
 export interface SunShadow {
-  /** The quality tier allows sun shadows. */
   readonly allowed: boolean;
-  /** Shows or hides the map, refits the frustum and returns the light target center. */
-  update(dt: number, on: boolean, warmup: boolean): { cx: number; cz: number };
+  update(dt: number, on: boolean, warmup: boolean): { cx: number; cz: number }; // 광원 타깃 중심
   dispose(): void;
 }
 
@@ -20,10 +18,7 @@ export function createSunShadow(ctx: Ctx, key: THREE.DirectionalLight, ci: boole
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
 
-  // castShadow never toggles at runtime: flipping it changes every lit material's program variant
-  // (0.6–1.3 s stall with buildings on a day/night scrub). When sun shadows are off (setting,
-  // sunset, night) shadow.intensity goes to 0 and the map stops refreshing instead. Trade-off: lit
-  // materials keep sampling the map; pre-compiling both variants would exceed 50 programs.
+  // castShadow를 런타임에 바꾸면 모든 재질 프로그램이 바뀐다(0.6–1.3초 멈춤). 끌 때는 intensity 0
   key.castShadow = !ci;
   key.shadow.intensity = 0;
   let knobs = shadowKnobs(env.quality);
@@ -35,14 +30,10 @@ export function createSunShadow(ctx: Ctx, key: THREE.DirectionalLight, ci: boole
 
   const lastSun = new THREE.Vector3(0, -1, 0);
   let lastFrame: ShadowFrame | null = null;
-  // Set when the map size changes: the next shadow update refits the bias and redraws the map
-  // while the frustum (and the light target) stays where it is.
-  let resized = false;
+  let resized = false; // 맵 크기 변경: 절두체는 그대로 두고 bias만 맞춰 다시 그린다
   let secondsSince = 0;
   let on = false;
 
-  // A new map size takes a dispose and reallocation of the map (same program); the frustum fit
-  // and normal bias follow on the next shadow update.
   const offQuality = ctx.onQuality((q) => {
     if (ci) return;
     const next = shadowKnobs(q);
@@ -57,8 +48,7 @@ export function createSunShadow(ctx: Ctx, key: THREE.DirectionalLight, ci: boole
   });
 
   const defaultRequest = ctx.requestShadowUpdate;
-  // 다른 모듈은 lighting 뒤에 update하므로 같은 프레임에 바로 다시 그린다. 그림자가 꺼져 있으면
-  // 다시 켜질 때 어차피 다시 그린다.
+  // 다른 모듈은 lighting 뒤에 update하므로 같은 프레임에 다시 그려진다
   ctx.requestShadowUpdate = () => {
     if (on) renderer.shadowMap.needsUpdate = true;
   };
@@ -79,8 +69,7 @@ export function createSunShadow(ctx: Ctx, key: THREE.DirectionalLight, ci: boole
       sc.top = f.half;
       sc.bottom = -f.half;
       sc.updateProjectionMatrix();
-      // ~0.7 texel of normal offset kills acne on large flat roofs without peter-panning.
-      key.shadow.normalBias = ((2 * f.half) / knobs.mapSize) * 0.7;
+      key.shadow.normalBias = ((2 * f.half) / knobs.mapSize) * 0.7; // 약 0.7텍셀: 평지붕 acne 방지
       lastFrame = f;
       resized = false;
     }

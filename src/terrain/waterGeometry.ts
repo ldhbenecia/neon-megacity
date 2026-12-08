@@ -18,7 +18,6 @@ import {
   type ChannelSlices,
 } from './shape';
 
-// Band between the two rows at bank distance `edge`, one quad per slice.
 function appendBand(
   pos: number[],
   idx: number[],
@@ -43,7 +42,7 @@ function appendBand(
   }
 }
 
-// Convex fan; wound so its face points up whichever way the polygon runs.
+// 볼록 다각형만 받는다.
 function appendFan(pos: number[], idx: number[], poly: readonly Vec2[]): void {
   const c = centroid(poly);
   const base = pos.length / 3;

@@ -23,11 +23,7 @@ export function shadowFrameFor(
   };
 }
 
-/**
- * Sun shadow per user quality tier (docs/PERF.md). Only the map size, the refresh interval and
- * whether sun shadows show change: castShadow stays, so no program variant changes at runtime.
- * Low keeps the map allocated at intensity 0 and redraws it only when the map size changes.
- */
+// 품질 티어별 해 그림자(docs/PERF.md). castShadow는 건드리지 않아 프로그램 변형이 바뀌지 않는다
 export function shadowKnobs(quality: string): {
   mapSize: number;
   minInterval: number;
@@ -40,11 +36,11 @@ export function shadowKnobs(quality: string): {
 
 export const SHADOW_REFRESH = {
   sunEps: 0.5 * DEG,
-  minInterval: 1,
-  maxInterval: 4,
+  minInterval: 1, // 초
+  maxInterval: 4, // 초
 } as const;
 
-// A moved frustum must refresh at once: the light target follows it, so a stale map clips shadows.
+// 절두체가 움직이면 즉시 갱신: 광원 타깃이 따라가므로 이전 맵은 그림자를 자른다
 export function shouldRefreshShadow(
   frameChanged: boolean,
   sunAngleSinceLast: number,

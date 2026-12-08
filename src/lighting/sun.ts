@@ -9,7 +9,7 @@ export interface Vec3Out {
 
 export const DEG = Math.PI / 180;
 
-// Sunset at 19:19 keeps the sun 0–15° up during the palette's sunset plateau (18:15–19:10).
+// 일몰 19:19: 팔레트 일몰 구간(18:15–19:10) 동안 해가 0–15° 위에 머문다
 export const SUN_PATH = {
   sunrise: 0.255,
   sunset: 0.805,
@@ -18,13 +18,11 @@ export const SUN_PATH = {
   overshoot: 25 * DEG,
 } as const;
 
-// Kept low on purpose so the moon shows above the ridges in the hero cameras.
 const MOON_PATH = {
   rise: 0.79,
   span: 0.46,
-  maxElevation: 28 * DEG,
-  /** atan2(z, x); north is -Z, so negative angles are north. */
-  riseAngle: -20 * DEG,
+  maxElevation: 28 * DEG, // 히어로 카메라에서 능선 위로 보이게 일부러 낮게
+  riseAngle: -20 * DEG, // atan2(z, x). 북쪽이 -Z라 음수 각이 북쪽
   setAngle: -160 * DEG,
 } as const;
 
@@ -72,11 +70,7 @@ export function dayFactorAt(sunElevation: number): number {
   return smoothstep(-0.1, 0.15, sunElevation);
 }
 
-/**
- * Day sky fill (env.skyFill): the zenith hue scaled so its brightest channel is `strength`, only
- * with the sun high (smoothstep(0.4, 0.65, e)): the low sun of the sunset views keeps its backlit
- * walls dark and is left as it was.
- */
+// 해가 높을 때만 켜는 낮 하늘 채움(env.skyFill). 낮은 해의 역광 벽은 어둡게 둔다
 export function skyFillAt(
   sunElevation: number,
   sky: readonly [number, number, number],
@@ -89,23 +83,12 @@ export function skyFillAt(
   return out;
 }
 
-/**
- * Weight of the shadow fill (env.fillFactor): 1 at night, and already up while the sun is low at
- * either end of the day (backlit banks and walls), 0 by day: 1 - smoothstep(0.1, 0.35, e), the
- * night curve shifted later. Between elevation 0.15 and 0.35 dayFactor is already 1, so the fill there only lifts
- * shadows by at most the night floor (~0.005 linear), well under the sunlit surfaces.
- */
+// 밤 곡선을 0.2 늦춘 것: 낮은 해의 역광도 채우고, nightFactor 아래로 내려가지 않는다(테스트가 확인)
 export function fillFactorAt(sunElevation: number): number {
-  // The night curve (1 - smoothstep(-0.1, 0.15, e)) shifted 0.2 later, so it never drops below
-  // nightFactor (the test checks fill >= nightFactor).
   return 1 - smoothstep(0.1, 0.35, sunElevation);
 }
 
-/**
- * Linear RGB of the shadow fill: the night teal floor, turning toward the sky's own dark tint
- * (scaled to the same strength) for the part of the fill that comes from a low sun rather than
- * from night, so dusk shadows look sky-lit instead of teal. Scaled by fillFactorAt.
- */
+// 그림자 채움 선형 RGB: 밤 청록 바닥에서, 낮은 해 몫만큼 하늘 색조로 기운다(황혼이 청록으로 뜨지 않게)
 export function fillColorAt(
   sunElevation: number,
   sky: readonly [number, number, number],
@@ -124,7 +107,7 @@ export function fillColorAt(
   return out;
 }
 
-// Both weights are 0 at the hand-over, so swapping sun and moon never pops.
+// 교대 지점에서 두 가중치가 모두 0이라 해·달을 바꿔도 튀지 않는다
 export function keyLightAt(
   sunElevation: number,
   moonElevation: number,
@@ -136,7 +119,7 @@ export function keyLightAt(
   };
 }
 
-// Must not advance while locked: ?time= screenshots and e2e rely on it.
+// 잠금 중엔 진행 금지: ?time= 스크린샷과 e2e가 의존한다
 export function advanceTime(
   timeOfDay: number,
   dt: number,
@@ -160,7 +143,7 @@ const KEY_NAMES = new Map(
   Object.entries(ENV_KEY_PALETTE).map(([env, pal]) => [pal, env as EnvKey] as const),
 );
 
-// Switches where paletteAt's smoothstep weight crosses 0.5.
+// paletteAt의 smoothstep 가중치가 0.5를 넘는 지점에서 바뀐다
 export function envKeyAt(timeOfDay: number): EnvKey {
   const t = wrap01(timeOfDay);
   let i = 0;

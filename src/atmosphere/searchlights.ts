@@ -34,8 +34,7 @@ interface BeamDef extends BeamParams {
   color: number;
 }
 
-/** The skyline peaks the beams stand on (SEOUL.md 7.3); layouts without them use the tallest. */
-const SEARCHLIGHT_ZONES = ['yongsan', 'yeouido', 'jamsil'] as const;
+const SEARCHLIGHT_ZONES = ['yongsan', 'yeouido', 'jamsil'] as const; // SEOUL.md 7.3
 
 const DEFS: readonly BeamDef[] = [
   {
@@ -156,8 +155,7 @@ export function createSearchlights(ctx: Ctx): Searchlights {
   const mesh = new Mesh(geometry, material);
   mesh.name = 'atmosphere.searchlights';
   mesh.frustumCulled = false;
-  // Before the clouds, so dense cloud hides the beam above the deck.
-  mesh.renderOrder = 15;
+  mesh.renderOrder = 15; // 구름보다 먼저: 짙은 구름이 구름층 위 빔을 가린다
   scene.add(mesh);
 
   const origin = DEFS.map((d) => {

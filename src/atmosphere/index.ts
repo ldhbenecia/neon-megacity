@@ -1,5 +1,4 @@
-// env.rain eases toward ux-owned env.rainTarget. main seeds both from ?rain, so a ?rain boot
-// holds that exact value until the user picks another weather.
+// env.rainTarget은 ux 소유. main이 ?rain으로 둘 다 채워서 사용자가 바꿀 때까지 그 값을 유지한다
 import { Color } from 'three';
 import { NIGHT, paletteAt, type PaletteSample } from '../core/palette';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
@@ -19,8 +18,7 @@ const PALETTE_EPSILON = 1e-4;
 export function init(ctx: Ctx): CityModuleInstance {
   const { scene, camera, gui, env } = ctx;
   const mapFog = mapFogScale(Math.max(ctx.LAYOUT.extentX, ctx.LAYOUT.extentZ));
-  // Low tier (CI SwiftShader): no post chain, rain, clouds or searchlights. Fog and stars stay.
-  const low = env.quality === 'ci';
+  const low = env.quality === 'ci'; // post, 비, 구름, 서치라이트 없음
 
   const settings = {
     fogScale: 1,
@@ -42,7 +40,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   const clouds = createClouds(ctx, searchlights.spots, searchlights.colors);
   const rain = low ? null : createRain(ctx);
   const post = createPost(ctx);
-  // ux alone decides the tier (env.quality, ctx.onQuality); atmosphere only applies its knobs.
   let tier = low ? 0 : userTier(env.quality);
   const applyClouds = (): void => clouds.setVisible(settings.clouds && skyExtrasFor(tier));
   const applyTier = (): void => {
@@ -57,9 +54,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   const previousRender = ctx.render;
   if (post) ctx.render = () => post.render();
-  // main's compile stage calls this instead of renderer.compile: the HDR target needs
-  // different program variants than the canvas.
-  // Contract with main (ux): compile may return a Promise, which the boot awaits.
+  // main이 renderer.compile 대신 부르고 Promise를 기다린다: HDR 타깃은 캔버스와 프로그램 변형이 다르다
   const userData = scene.userData as { compile?: CompileHook };
   const warmup = async (): Promise<void> => {
     await post?.warmup();
@@ -124,7 +119,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
       stars.update(elapsed, settings.stars ? palette.stars * (1 - 0.6 * Math.min(1, r)) : 0);
 
-      // Relative to the map-scaled night fog, so a wider map keeps the same beam halo.
+      // 맵 배율을 곱한 밤 안개 기준이라 맵이 넓어도 빔 헤일로가 같다
       const fogK = Math.min(2, Math.max(0.5, f.density / (NIGHT.fogDensity * mapFog)));
       searchlights.update(
         elapsed,

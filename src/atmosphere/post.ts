@@ -1,5 +1,5 @@
-// bloom's own full-res additive blend is skipped on purpose: the final pass adds tBloom.
-// Never reset renderer.info here: ux aggregates it with autoReset = false.
+// bloom 자체 가산 블렌드는 일부러 건너뛴다: 최종 패스가 tBloom을 더한다
+// renderer.info를 리셋하지 말 것: ux가 autoReset = false로 집계한다
 import {
   ColorManagement,
   Group,
@@ -31,7 +31,6 @@ export interface PostSettings {
 
 export interface Post {
   render(): void;
-  /** Compiles the scene and every post program; resolves once they are linked. */
   warmup(): Promise<void>;
   update(elapsed: number, s: PostSettings): void;
   setTier(tier: number): void;
@@ -65,8 +64,7 @@ export function createPost(ctx: Ctx): Post | null {
     uGrain: { value: LENS.grain as number },
     uAspect: { value: 1 },
     uDrops: { value: 0 },
-    // ?debug&nan paints non-finite HDR pixels: magenta in the scene, cyan only in the bloom.
-    uNanView: { value: ctx.debug?.nan ? 1 : 0 },
+    uNanView: { value: ctx.debug?.nan ? 1 : 0 }, // ?debug&nan: 장면 NaN 마젠타, bloom만 시안
   };
   const finalMaterial = new RawShaderMaterial({
     name: 'atmosphere.final',
@@ -99,15 +97,14 @@ export function createPost(ctx: Ctx): Post | null {
     pixelRatio = pr;
     const samples = msaaSamplesFor(pr);
     if (samples !== sceneTarget.samples) {
-      // three applies a new sample count only after dispose().
       sceneTarget.samples = samples;
-      sceneTarget.dispose();
+      sceneTarget.dispose(); // three는 dispose() 뒤에야 새 샘플 수를 적용한다
     }
     resize();
   }
 
   resize();
-  // ctx.onResize has no unsubscribe.
+  // ctx.onResize는 구독 해제가 없다
   let disposed = false;
   ctx.onResize((w, h) => {
     if (disposed) return;
@@ -130,9 +127,7 @@ export function createPost(ctx: Ctx): Post | null {
   }
 
   return {
-    // compileAsync creates the programs synchronously against the bound target, then waits for
-    // KHR_parallel_shader_compile to link them, so the boot can await instead of stalling the
-    // first rendered frame.
+    // compileAsync는 바인딩된 타깃 기준으로 프로그램을 바로 만들고 링크만 비동기로 기다린다
     async warmup() {
       syncOutputDefines();
       renderer.setRenderTarget(sceneTarget);
@@ -146,8 +141,7 @@ export function createPost(ctx: Ctx): Post | null {
       finalHolder.add(new Mesh(quadGeo, finalMaterial));
       renderer.setRenderTarget(null);
       const finalReady = renderer.compileAsync(finalHolder, warmCamera);
-      // The programs exist once compileAsync returns; the temporary quads are not needed while
-      // linking finishes, and a dispose() during the wait must not find them still alive.
+      // 프로그램은 이미 만들어졌다: 대기 중 dispose()가 임시 쿼드를 만나지 않게 바로 정리
       holder.clear();
       finalHolder.clear();
       quadGeo.dispose();

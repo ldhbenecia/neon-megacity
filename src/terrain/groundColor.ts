@@ -24,8 +24,6 @@ export function groundPalette(): Record<
 
 export type Palette = ReturnType<typeof groundPalette>;
 
-// Mountains read as dark forest: canopy mottling at a few metres, lighter only on the bare
-// crests and spurs that catch the moon.
 export function groundColor(
   x: number,
   y: number,
@@ -43,27 +41,19 @@ export function groundColor(
   const forest = forestAt(y);
   const wood = Math.max(outside, forest, hill * clamp((n - 0.45) * 4, 0, 1));
   out.copy(pal.urban).lerp(pal.hill, hill).lerp(pal.wood, wood).lerp(pal.forest, forest);
-  // Crowns (high canopy) lighter, the gaps between stands darker.
   out.multiplyScalar((0.85 + 0.3 * n) * (1 - forest * 0.45 + forest * 0.9 * canopy));
 }
 
-/** Forest weight of ground at height y: 0 on the plain and low foothills, 1 from 24 m up. */
-export const FOREST_START = 4;
+export const FOREST_START = 4; // m, 여기서 20 m 위까지 숲 비중이 0에서 1로 오른다
 
 export function forestAt(y: number): number {
   return clamp((y - FOREST_START) / 20, 0, 1);
 }
 
-/** Neighbour-averaging rounds for the valley shading: about this many cells of reach. */
-const VALLEY_ROUNDS = 6;
+const VALLEY_ROUNDS = 6; // 이웃 평균 반복 수, 대략 이만큼의 셀까지 퍼진다
+const VALLEY_GAIN = 0.12; // 주변 평균보다 1 m 낮을 때 어두워지는 비율
 
-/** Darkening per metre a vertex sits below its smoothed neighbourhood (and lift above it). */
-const VALLEY_GAIN = 0.12;
-
-// Gullies and ridges the gentle height detail barely shows in the silhouette: a vertex below the
-// average of its neighbourhood (smoothed over VALLEY_ROUNDS mesh rings) is in a valley and is
-// darkened, one above it on a spur is lightened. One pass over the index per round, no extra
-// height queries; only raised ground (forest) is touched.
+// 주변 평균보다 낮은 정점(골)은 어둡게, 높은 정점(능선)은 밝게 한다.
 export function shadeValleys(g: THREE.BufferGeometry, bare: ArrayLike<number>): void {
   const col = g.getAttribute('color');
   const index = g.getIndex();
@@ -106,13 +96,10 @@ export function shadeValleys(g: THREE.BufferGeometry, bare: ArrayLike<number>): 
   }
 }
 
-/** Color factor for a vertex `below` m under its smoothed neighbourhood, forest weight f. */
 export function valleyShade(below: number, f: number): number {
   return 1 - Math.min(0.35, Math.max(-0.25, below * VALLEY_GAIN)) * f;
 }
 
-// Steep forest ground (cliffs, crests, gully walls) shows bare rock, a touch lighter so ridge lines
-// catch the moon while the wooded slopes stay a dark mass.
 export function tintRock(g: THREE.BufferGeometry, pal: Palette): void {
   const pos = g.getAttribute('position');
   const nor = g.getAttribute('normal');

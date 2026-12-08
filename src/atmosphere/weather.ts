@@ -24,8 +24,7 @@ export function stepWetness(wetness: number, rain: number, dt: number): number {
   return Math.max(WETNESS.dry, wetness - (span / WETNESS.fallSeconds) * dt);
 }
 
-/** Seconds for `env.rain` to cover ~95% of the gap to `env.rainTarget`. */
-const RAIN_EASE_SECONDS = 4;
+const RAIN_EASE_SECONDS = 4; // s, env.rain이 목표와의 차이를 약 95% 좁히는 시간
 
 export function stepRain(rain: number, target: number, dt: number): number {
   const k = 1 - Math.exp((-3 * dt) / RAIN_EASE_SECONDS);
@@ -67,7 +66,6 @@ export function rainAltitudeFade(cameraY: number): number {
   return 1 - smoothstep(RAIN.fadeAltitude[0], RAIN.fadeAltitude[1], cameraY);
 }
 
-/** Lens drop amount: none in light and moderate rain, building up only in a downpour. */
 export function lensDropsFor(rain: number): number {
   return smoothstep(0.6, 0.95, rain);
 }

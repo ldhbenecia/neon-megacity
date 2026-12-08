@@ -44,12 +44,7 @@ function topMount(b: BuildingSpec): Mount | null {
   return top ? { x: top.x, y: top.y1 + MOUNT_LIFT, z: top.z } : null;
 }
 
-/**
- * Mount i stands on the highest tier of the tallest building in `zones[i]`. Slots whose zone the
- * layout lacks are filled with the tallest buildings left, preferring zones that have no mount
- * yet so two beams do not share one peak. Buildings without tiers are never picked, so there are
- * always min(count, buildings with tiers) mounts.
- */
+// 빈 구역 슬롯은 남은 최고층(마운트 없는 구역 우선)으로 채운다. 티어 없는 건물은 고르지 않아 결과는 min(count, 티어 있는 건물 수)개
 export function searchlightMounts(
   specs: readonly BuildingSpec[],
   count = 2,

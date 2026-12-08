@@ -76,8 +76,8 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   function apply(dt: number, warmup: boolean): void {
     const t = env.timeOfDay;
-    // paletteAt allocates; only resample when the time actually moved (never while locked).
     if (t !== palTime) {
+      // paletteAt는 할당하므로 시간이 바뀔 때만 다시 샘플
       pal = paletteAt(t);
       palTime = t;
     }
@@ -105,8 +105,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       kl.body === 'sun' &&
       pal.shadows > 0.5 &&
       env.sunElevation > 0.02;
-    // Shadow frustum first, so the light target below already sits on this frame's frustum.
-    const center = sunShadow.update(dt, showShadow, warmup);
+    const center = sunShadow.update(dt, showShadow, warmup); // 광원 타깃보다 먼저 절두체를 맞춘다
     const dir = kl.body === 'sun' ? env.sunDirection : moonDir;
     key.target.position.set(center.cx, 0, center.cz);
     key.position.copy(dir).multiplyScalar(LIGHT_DISTANCE).add(key.target.position);
@@ -153,10 +152,8 @@ export function init(ctx: Ctx): CityModuleInstance {
   }
   folder.close();
 
-  // Baking mid-session stalls a frame, so every key is baked at boot (the ci tier bakes lazily).
-  if (!ci) envMaps.bakeAll();
-  // Other modules read env during their own init.
-  apply(0, true);
+  if (!ci) envMaps.bakeAll(); // 세션 중 굽기는 프레임을 멈추므로 부팅 때 모두 굽는다(ci는 지연)
+  apply(0, true); // 다른 모듈이 자기 init에서 env를 읽는다
 
   return {
     update(dt) {

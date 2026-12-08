@@ -2,24 +2,12 @@ import { clamp } from '../city/math';
 import { LAYOUT, MOUNTAIN_RANGES, isForest, terrainHeight, type Vec2 } from '../city/layout';
 import { FOREST_START, forestAt } from './groundColor';
 
-/** Height of tree crowns over forest ground (m); visual only, never negative. */
-const CANOPY = 2.5;
+const CANOPY = 2.5; // 숲 지면 위 수관 높이(m), 보기용
+const SUMMIT_FLAT = 50; // 남산 송신탑 둘레에 수관 없이 남기는 반경(m)
+const FOREST_CELL = 16; // m
+const BUILDING_CLEAR = 8; // 건물 둘레 수관 제외 여유(m)
 
-/** Radius of the level summit kept around 남산's mast (m). */
-const SUMMIT_FLAT = 50;
-
-/** Cell of the baked forest mask (m). */
-const FOREST_CELL = 16;
-
-/** Clearance kept free of canopy around every building footprint (m). */
-const BUILDING_CLEAR = 8;
-
-/**
- * layout's isForest baked once on a FOREST_CELL grid over each mountain and read bilinearly (the
- * query costs ~20 µs, too much for every vertex). A node counts as forest only off every building
- * footprint (plus BUILDING_CLEAR), so a lift reaching half a cell past the forest edge never
- * buries a hillside house. Nodes below forestAt's start are skipped: no canopy there anyway.
- */
+// isForest는 정점마다 부르기엔 비싸서(~20µs) 격자로 한 번 굽는다. 건물 둘레를 빼 언덕 집이 묻히지 않게 한다.
 export function forestMask(): (x: number, z: number) => number {
   const BUCKET = 32;
   const near = new Map<string, { x: number; z: number; r: number }[]>();
@@ -48,7 +36,6 @@ export function forestMask(): (x: number, z: number) => number {
     }
     return false;
   };
-  // One grid per mountain range box: ranges that join (북악 and 인왕) are baked once.
   const grids = MOUNTAIN_RANGES.map((r) => {
     const x0 = r.x0;
     const z0 = r.z0;
@@ -84,16 +71,13 @@ export function forestMask(): (x: number, z: number) => number {
   };
 }
 
-/** 남산's mast (buildings) stands on a level summit: no canopy within SUMMIT_FLAT of it. */
 export function mastAt(): Vec2 | null {
   const l = LAYOUT.landmarks.find((m) => m.id === 'namsan-mast');
   const n = LAYOUT.mountains.find((m) => m.id === 'namsan');
   return l ? { x: l.x, z: l.z } : n ? { x: n.peak.x, z: n.peak.z } : null;
 }
 
-// Only ever raises the ground, so a tree placed on surfaceHeight sinks a little rather than
-// floats, and only where the layout keeps forest: the mask must be over 0.5 (inside the baked
-// forest edge), so hillside houses below the forest line stand on bare ground.
+// 지면을 올리기만 해 나무가 뜨지 않고 조금 묻힌다. 마스크 0.5 넘는 숲 안쪽에서만 올린다.
 export function canopyLift(
   x: number,
   y: number,
