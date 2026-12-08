@@ -532,6 +532,29 @@ static graph (only the worker and the main-thread fallback import it; the app ne
 constants) measured 342.1 → 327.2 KB and is done by hangang-seoul. `npm run size` warns above
 330 KB and fails above 400 KB.
 
+## Asset budget (external files)
+
+External models, textures and fonts are allowed (CLAUDE.md): files under `public/assets/`, each
+listed in `public/assets/LICENSES.md`, compressed, loaded after the first frame. `npm run size`
+(`scripts/assets.ts`) checks them on every PR:
+
+| rule                                                                   | on breach |
+| ---------------------------------------------------------------------- | --------- |
+| nothing before the first frame: index.html and its CSS name no asset   | fails     |
+| every file is listed in `LICENSES.md`                                  | fails     |
+| total ≤ 3 MB (a phone on a mobile network: ~1 s at 25 Mbit/s)          | warns     |
+| total ≤ 6 MB                                                           | fails     |
+| one file ≤ 1 MB (split by LOD or area so a view loads what it shows)   | warns     |
+| format `.glb` (meshopt or Draco), `.ktx2`, `.webp` / `.avif`, `.woff2` | warns     |
+
+Sizes are raw bytes: these formats are already compressed, so gzip on the wire changes little.
+On the GPU, asset textures stay inside the existing texture budget (≤ 24 / 40 textures, GPU
+memory ≤ 200 / 320 MB, `npm run perf`). KTX2 is preferred over WebP for large textures: it stays
+compressed in GPU memory (about 1 byte per texel instead of 4 with mipmaps × 4/3), and
+`__hangang.memory()` counts compressed textures by their uploaded mip data. Each asset PR reports
+the asset bytes, the texture count and memory, and the frame time with and without the asset
+loaded (perf measures it in review). The city must still boot and look complete without any asset.
+
 ## Findings and candidates
 
 - **Signs in layout v3 always hit the cap.** The sign total stays at its 16,000 cap, so thinning
