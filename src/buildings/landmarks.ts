@@ -165,11 +165,8 @@ function jamsilBlade(c: Ctx): void {
     }
     lo = hi;
   }
-  c.g.cap(
-    lo.map((p) => ({ x: p[0], z: p[2] })),
-    y0 + bodyH,
-    c.roof,
-  );
+  // roundedSquare winds counter-clockwise; cap faces up only for the opposite winding.
+  c.g.cap(lo.map((p) => ({ x: p[0], z: p[2] })).reverse(), y0 + bodyH, c.roof);
   // Lantern: two halves split by a slot, leaning apart as they rise.
   const yT = y0 + bodyH;
   const top = y0 + H;
