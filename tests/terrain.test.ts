@@ -42,6 +42,7 @@ import {
   shadeValleys,
   valleyShade,
 } from '../src/terrain/ground';
+import { GROUND_GRAIN, createGroundDetail } from '../src/terrain/groundDetail';
 import { RIM_BAND, rimBand, rimWallFog, rimWeight } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
 
@@ -604,5 +605,34 @@ describe('map edge (rim)', () => {
   it('ends in the fog the near ridge starts with (its fog plus the base mist)', () => {
     expect(rimWallFog({ fog: 0.35 })).toBeCloseTo(0.35 + 0.65 * 0.22, 6);
     expect(rimWallFog({ fog: 1 })).toBe(1);
+  });
+});
+
+describe('ground detail (day grain and sky fill)', () => {
+  it('patches after the rim, with its own cache key and the sky fill uniform', () => {
+    const mat = new THREE.MeshStandardMaterial();
+    const calls: string[] = [];
+    mat.onBeforeCompile = () => calls.push('rim');
+    mat.customProgramCacheKey = () => 'rim';
+    const detail = createGroundDetail();
+    detail.patch(mat);
+    const shader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    mat.onBeforeCompile(shader, null as unknown as THREE.WebGLRenderer);
+    expect(calls).toEqual(['rim']);
+    expect(mat.customProgramCacheKey()).toBe('rim:ground-detail');
+    expect(shader.fragmentShader).toContain('groundNoise( vGroundXZ');
+    expect(shader.fragmentShader).toContain('diffuseColor.rgb * uGroundSkyFill');
+    expect(shader.vertexShader).toContain('vGroundXZ =');
+    detail.update(new THREE.Color(0.1, 0.2, 0.3));
+    const u = (shader.uniforms as Record<string, { value: THREE.Color }>).uGroundSkyFill;
+    expect(u?.value.g).toBeCloseTo(0.2, 6);
+    detail.update(undefined);
+    expect(u?.value.g).toBe(0);
+    expect(GROUND_GRAIN.min).toBeLessThan(1);
+    expect(GROUND_GRAIN.max).toBeGreaterThan(1);
   });
 });
