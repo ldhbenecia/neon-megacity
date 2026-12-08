@@ -57,6 +57,8 @@ export interface InfraParts {
   markings: MeshData;
   /** Static emissive lines (HDR vertex colors). */
   glow: MeshData;
+  /** Maglev glass tube shells (transparent, fresnel-lit). */
+  tube: MeshData;
   /** Additive uplight washes (HDR vertex colors fading to black). */
   wash: MeshData;
   points: PointInstance[];
@@ -72,6 +74,7 @@ export function createParts(): InfraParts {
     markings: new MeshData(),
     glow: new MeshData(),
     wash: new MeshData(),
+    tube: new MeshData(),
     points: [],
     columns: [],
     beams: [],
