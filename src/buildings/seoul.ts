@@ -1,3 +1,4 @@
+import { topTier } from '../city/queries';
 import type { BuildingSpec, Side, Tier } from '../city/types';
 import { UNIT_CYL12, type GeoBuilder, type Style, type V3 } from './builder';
 import { band, glow, offsetOutline, plain, tierOutline, toWorldP, type Outline } from './shapes';
@@ -111,10 +112,6 @@ export function hipRoof(
     const end = hw >= hd ? e[sx > 0 ? 1 : 0] : e[sz > 0 ? 1 : 0];
     g.beam(C(sx, sz), end, t, t, up, ridge);
   }
-}
-
-function topTier(spec: BuildingSpec): Tier | undefined {
-  return spec.tiers[spec.tiers.length - 1];
 }
 
 function sawtooth(g: GeoBuilder, t: Tier, rotY: number, roof: Style, glass: Style): void {

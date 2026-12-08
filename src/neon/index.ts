@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reducedMotion } from '../core/reducedMotion';
 import {
   buildingFaces,
   deckHeightAt,
@@ -88,8 +89,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
 
   const shared = createNeonUniforms();
-  const reduce =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = reducedMotion();
   shared.uMotion.value = reduce ? 0 : 1;
   shared.uScroll.value = reduce ? 0.3 : 1;
 
@@ -281,7 +281,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const publish = (): void => {
     if (typeof window === 'undefined') return;
     const drawn = traffic.drawn();
-    (window as unknown as { __neon?: unknown }).__neon = {
+    window.__neon = {
       quality: tier,
       signs: P.flats.length + street.flats.length,
       tubes: P.tubes.length,

@@ -1,4 +1,6 @@
 import { Color } from 'three';
+import { NIGHT_FILL_AMBIENT } from './palette';
+import type { Env } from './types';
 
 const tmp = new Color();
 
@@ -21,4 +23,10 @@ export function mixHex(a: number, b: number, t: number): number {
 export function scaleHex(a: number, k: number): number {
   const ch = (s: number): number => Math.min(255, Math.round(((a >> s) & 255) * k));
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+// env.fillColor(lighting 소유). lighting이 아직 쓰지 않았으면 밤 바닥값 × nightFactor.
+export function fillColorOrNight(env: Pick<Env, 'fillColor' | 'nightFactor'>, out: Color): Color {
+  if (env.fillColor) return out.copy(env.fillColor);
+  return out.fromArray(NIGHT_FILL_AMBIENT).multiplyScalar(env.nightFactor);
 }

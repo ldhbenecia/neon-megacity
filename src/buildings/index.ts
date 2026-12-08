@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
 import { buildingTop } from '../city/layout';
-import { NIGHT_FILL_AMBIENT } from '../core/palette';
+import { fillColorOrNight } from '../core/color';
 import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
 import { LOD0_BUDGET_MS } from './lod';
 import { apiFaces } from './archetypes';
@@ -92,8 +92,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     update(_dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio * params.litScale;
       uniforms.uNight.value = env.nightFactor;
-      if (env.fillColor) uniforms.uFillColor.value.copy(env.fillColor);
-      else uniforms.uFillColor.value.fromArray(NIGHT_FILL_AMBIENT).multiplyScalar(env.nightFactor);
+      fillColorOrNight(env, uniforms.uFillColor.value);
       if (env.skyFill) uniforms.uSkyFill.value.copy(env.skyFill);
       else uniforms.uSkyFill.value.setRGB(0, 0, 0);
       uniforms.uPower.value = env.powerOn;

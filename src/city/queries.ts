@@ -176,6 +176,10 @@ export function buildingTop(b: BuildingSpec): number {
   return b.baseY + b.h + b.spireH;
 }
 
+export function topTier(b: BuildingSpec): Tier | undefined {
+  return b.tiers[b.tiers.length - 1];
+}
+
 function insideTier(b: BuildingSpec, t: Tier, x: number, y: number, z: number): boolean {
   if (y < t.y0 || y > t.y1) return false;
   if (t.shape === 'cylinder') return Math.hypot(x - t.x, z - t.z) <= t.w / 2;
