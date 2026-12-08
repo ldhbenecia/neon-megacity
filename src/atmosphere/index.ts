@@ -6,21 +6,10 @@ import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
 import { createClouds } from './clouds';
 import { installFogChunks } from './fogChunks';
-import {
-  computeFog,
-  mapFogScale,
-  fogBrightness,
-  rainAltitudeFade,
-  searchlightLevelAt,
-  lensDropsFor,
-  rainPoolFor,
-  skyExtrasFor,
-  userTier,
-  stepRain,
-  stepWetness,
-  sunScatterStrength,
-  wetnessTarget,
-} from './logic';
+import { computeFog, mapFogScale, fogBrightness, sunScatterStrength } from './fog';
+import { rainAltitudeFade, lensDropsFor, stepRain, stepWetness, wetnessTarget } from './weather';
+import { searchlightLevelAt } from './searchlightPath';
+import { rainPoolFor, skyExtrasFor, userTier } from './tiers';
 import { createPost } from './post';
 import { createRain } from './rain';
 import { createSearchlights } from './searchlights';

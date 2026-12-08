@@ -17,7 +17,7 @@ import {
 import { SKYLINE_PEAK } from '../city/layout';
 import { MATERIAL } from '../core/palette';
 import type { Ctx } from '../core/types';
-import { CLOUD_LAYERS, TIME_WRAP, wrapTime } from './logic';
+import { CLOUD_LAYERS, TIME_WRAP, wrapTime } from './time';
 import { tileableFbm } from './noise';
 
 const CLOUDS = {

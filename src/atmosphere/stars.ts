@@ -9,7 +9,7 @@ import {
 import { NEON } from '../core/palette';
 import { createRng } from '../core/random';
 import type { Ctx } from '../core/types';
-import { TIME_WRAP, wrapTime } from './logic';
+import { TIME_WRAP, wrapTime } from './time';
 
 const STARS = {
   count: 1500,

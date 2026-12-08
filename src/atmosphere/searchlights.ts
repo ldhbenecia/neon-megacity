@@ -16,11 +16,11 @@ import { MATERIAL } from '../core/palette';
 import type { Ctx } from '../core/types';
 import {
   type BeamParams,
-  CLOUD_LAYERS,
   beamLength,
   searchlightDirection,
   searchlightMounts,
-} from './logic';
+} from './searchlightPath';
+import { CLOUD_LAYERS } from './time';
 
 const BEAMS = {
   length: 1300,

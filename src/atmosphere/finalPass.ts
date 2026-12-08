@@ -8,7 +8,7 @@ import {
   ReinhardToneMapping,
   type ToneMapping,
 } from 'three';
-import { TIME_WRAP } from './logic';
+import { TIME_WRAP } from './time';
 import { HASH_GLSL } from './noise';
 import { HDR_SAFE_GLSL } from './hdrGuard';
 

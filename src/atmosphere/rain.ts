@@ -12,15 +12,9 @@ import {
 import { NEON } from '../core/palette';
 import { createRng } from '../core/random';
 import type { Ctx } from '../core/types';
-import {
-  RAIN,
-  rainAlpha,
-  rainDropCount,
-  rainPoolFor,
-  rainSlantRadians,
-  TIME_WRAP,
-  wrapTime,
-} from './logic';
+import { RAIN, rainAlpha, rainDropCount, rainSlantRadians } from './weather';
+import { rainPoolFor } from './tiers';
+import { TIME_WRAP, wrapTime } from './time';
 
 const RAIN_HUE_LIFT = 0.16;
 

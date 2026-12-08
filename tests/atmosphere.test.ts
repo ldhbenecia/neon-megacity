@@ -3,24 +3,27 @@ import { NIGHT, paletteAt } from '../src/core/palette';
 import {
   RAIN,
   WETNESS,
+  rainAltitudeFade,
+  rainDropCount,
+  lensDropsFor,
+  stepRain,
+  stepWetness,
+  wetnessTarget,
+} from '../src/atmosphere/weather';
+import {
   beamLength,
+  searchlightDirection,
+  searchlightLevelAt,
+} from '../src/atmosphere/searchlightPath';
+import {
   bloomMipsFor,
   bloomScaleFor,
   skyExtrasFor,
   userTier,
-  computeFog,
   msaaSamplesFor,
-  rainAltitudeFade,
-  rainDropCount,
-  lensDropsFor,
   rainPoolFor,
-  searchlightDirection,
-  searchlightLevelAt,
-  stepRain,
-  stepWetness,
-  sunScatterStrength,
-  wetnessTarget,
-} from '../src/atmosphere/logic';
+} from '../src/atmosphere/tiers';
+import { computeFog, sunScatterStrength } from '../src/atmosphere/fog';
 import { tileableFbm } from '../src/atmosphere/noise';
 import { ShaderChunk, ShaderLib, UniformsUtils } from 'three';
 import { installFogChunks } from '../src/atmosphere/fogChunks';
