@@ -558,6 +558,16 @@ const RANGES: readonly Range[] = [
     width: 330,
   },
   {
+    // South edge of the map; the summit stands just inside it, the far slope runs off the map.
+    ids: ['gwanak'],
+    nodes: [
+      { x: -760, z: 1390, h: 100 },
+      { x: -480, z: 1390, h: 150 },
+      { x: -260, z: 1400, h: 110 },
+    ],
+    width: 480,
+  },
+  {
     ids: ['wausan'],
     nodes: [
       { x: -1060, z: -730, h: 19 },
@@ -573,6 +583,7 @@ const PEAKS: readonly { id: string; name: string; peak: Vec2; height: number }[]
   { id: 'bugak', name: '북악산', peak: { x: -200, z: -1180 }, height: 128 },
   { id: 'inwang', name: '인왕산', peak: { x: -530, z: -1050 }, height: 125 },
   { id: 'achasan', name: '아차산', peak: { x: 1615, z: -800 }, height: 106 },
+  { id: 'gwanak', name: '관악산', peak: { x: -480, z: 1390 }, height: 150 },
   // North of 강변북로 (which runs ~ z -490 here), under the 홍대 alleys.
   { id: 'wausan', name: '와우산', peak: { x: -1010, z: -700 }, height: 25 },
 ];

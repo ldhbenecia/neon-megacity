@@ -1483,6 +1483,19 @@ function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[] {
       }
       break;
     }
+    case 'campus':
+      // Low teaching blocks with lawns between them: about a third of the lots stay open.
+      for (const lot of lots) {
+        if (rng.chance(0.3)) continue;
+        drafts.push(
+          make(
+            lot,
+            'lowOffice',
+            rng.chance(H.tallShare) ? rng.range(H.max, H.tallMax) : rng.range(H.min, H.max),
+          ),
+        );
+      }
+      break;
     case 'industrial':
       for (const lot of lots) {
         if (rng.chance(0.1)) continue;
