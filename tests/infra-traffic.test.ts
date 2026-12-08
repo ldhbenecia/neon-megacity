@@ -4,7 +4,7 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CITY, LAYOUT, deckHeightAt, type Vec3 } from '../src/city/layout';
-import { hwPath, nearestOnPath, visiblePoints } from '../src/infra/highways';
+import { hwPath, nearestOnPath, visiblePoints } from '../src/infra/highwayPath';
 import { highwayPath, vehicleStreams, type Path } from '../src/neon/lanes';
 
 /** Same sample count neon/index.ts uses for highway curves. */

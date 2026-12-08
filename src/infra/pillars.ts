@@ -7,7 +7,7 @@ import { frameAt, norm, sub, type V3 } from './mesh';
 import type { BeamInstance, ColumnInstance } from './parts';
 import { rotYForLateral } from './parts';
 import { DECK_THICKNESS } from './profile';
-import { SAME_LEVEL, hwPath, nearestOnPath, type HwPath } from './highways';
+import { SAME_LEVEL, hwPath, nearestOnPath, type HwPath } from './highwayPath';
 
 export type PillarKind = 'T' | 'Y';
 

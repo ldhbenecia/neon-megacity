@@ -20,7 +20,7 @@ import {
 import { trussPlanes } from '../src/infra/bridgeTrusses';
 import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
-import { deckRings, hwPath, sparseRings, visiblePoints } from '../src/infra/highways';
+import { deckRings, hwPath, sparseRings, visiblePoints } from '../src/infra/highwayPath';
 import { GUIDE_TOP, STATION_LEN } from '../src/infra/maglev';
 import type { MeshData } from '../src/infra/mesh';
 import { createParts, type InfraParts } from '../src/infra/parts';
