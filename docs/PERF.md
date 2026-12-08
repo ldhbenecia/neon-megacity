@@ -224,6 +224,17 @@ Budget (ceiling 50 stays the CI gate; team total 45 leaves a reserve):
 | reserve               |                          | 2                   |
 | **total**             | **29**                   | **45**              |
 
+**Update (manager, 2088 detail pass): target 42, ceiling 50.** main has 38 programs (every tier
+compiles the same set at boot) and #198 adds the maglev tube for 39. A program costs its compile
+and link at boot, tens of ms or less on the M4, so the target follows the detail pass the way the
+JS target did. For a new look, in this order:
+
+1. reuse an existing material (same shader, same defines, same mesh kind);
+2. add a uniform or a vertex attribute to an existing shader (phase, colour, type id);
+3. only then a new program, and the PR says why 1 and 2 do not work and reports the count.
+
+The rule that a quality tier never changes program variants at runtime stays.
+
 ## Baseline: layout v3 (main 0d4c9de, Seoul map)
 
 Apple M4, full quality, `npm run perf -- v3-base` (15 scenarios; machine under load, so frame times

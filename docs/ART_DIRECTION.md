@@ -797,7 +797,7 @@ main의 부팅을 async 단계로 바꾼다. 각 단계 사이에 `await nextFra
 | ---------------------------------------------------------------- | -------------------------------------- | ---------------------------- |
 | draw calls (`renderer.info.render.calls`, 포스트 포함 한 프레임) | ≤ 220                                  | 300                          |
 | 삼각형 (`render.triangles`)                                      | ≤ 1.2 M                                | 2.0 M                        |
-| 셰이더 프로그램 (`info.programs.length`)                         | ≤ 35                                   | 50                           |
+| 셰이더 프로그램 (`info.programs.length`)                         | ≤ 42 (35에서 변경, 2088 디테일 작업)   | 50                           |
 | 텍스처 (`info.memory.textures`)                                  | ≤ 24                                   | 40                           |
 | GPU 메모리 추정                                                  | ≤ 200 MB                               | 320 MB                       |
 | 실제 PointLight                                                  | ≤ 6                                    | 8                            |
