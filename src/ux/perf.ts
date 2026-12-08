@@ -206,6 +206,12 @@ const MIPMAP_FILTERS = new Set<THREE.TextureFilter>([
 ]);
 
 function textureBytes(tex: THREE.Texture): number {
+  // KTX2 and other GPU-compressed textures upload their mip data as is.
+  if (tex instanceof THREE.CompressedTexture) {
+    let bytes = 0;
+    for (const m of tex.mipmaps as { data?: ArrayBufferView }[]) bytes += m.data?.byteLength ?? 0;
+    return bytes;
+  }
   const img: unknown = tex.image;
   const images = Array.isArray(img) ? img : [img];
   let texels = 0;

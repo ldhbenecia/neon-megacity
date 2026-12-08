@@ -1,0 +1,78 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ASSET_LIMIT_MB, ASSET_TARGET_MB, checkAssets } from '../scripts/assets';
+
+const MB = 1024 * 1024;
+let dir = '';
+
+function assetsDir(files: Record<string, number>, licenses?: string): string {
+  dir = mkdtempSync(join(tmpdir(), 'hangang-assets-'));
+  for (const [file, bytes] of Object.entries(files)) {
+    const path = join(dir, file);
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, Buffer.alloc(bytes));
+  }
+  if (licenses !== undefined) writeFileSync(join(dir, 'LICENSES.md'), licenses);
+  return dir;
+}
+
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = '';
+});
+
+describe('checkAssets', () => {
+  it('no public/assets: nothing to check', () => {
+    expect(checkAssets(join(tmpdir(), 'hangang-no-such-dir'), '')).toEqual({
+      files: [],
+      totalBytes: 0,
+      errors: [],
+      warnings: [],
+    });
+  });
+
+  it('passes listed, compressed files loaded after the first frame', () => {
+    const r = checkAssets(
+      assetsDir(
+        { 'models/tower.glb': 1000, 'fonts/sign.woff2': 500 },
+        'models/tower.glb CC0\nfonts/sign.woff2 OFL',
+      ),
+      '<script src="./assets/main-abc.js"></script>',
+    );
+    expect(r.totalBytes).toBe(1500);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('fails on a file missing from LICENSES.md or referenced before the first frame', () => {
+    const r = checkAssets(
+      assetsDir({ 'a.glb': 10, 'b.ktx2': 10 }, 'a.glb CC0'),
+      '<link rel="preload" href="./assets/a.glb">',
+    );
+    expect(r.errors).toEqual([
+      'a.glb: referenced by index.html or its CSS (loaded before the first frame)',
+      'b.ktx2: not listed in public/assets/LICENSES.md',
+    ]);
+  });
+
+  it('warns on uncompressed formats, large files and the total target; fails over the ceiling', () => {
+    const warn = checkAssets(
+      assetsDir({ 'big.png': 1.5 * MB, 'c.glb': (ASSET_TARGET_MB - 1) * MB }, 'big.png c.glb'),
+      '',
+    );
+    expect(warn.errors).toEqual([]);
+    expect(warn.warnings).toEqual([
+      'big.png: .png is not a compressed format (.glb, .ktx2, .webp, .avif, .woff2)',
+      'big.png: 1.50 MB, over 1 MB for one file',
+      `c.glb: ${(ASSET_TARGET_MB - 1).toFixed(2)} MB, over 1 MB for one file`,
+      `assets ${(ASSET_TARGET_MB + 0.5).toFixed(2)} MB, over the ${ASSET_TARGET_MB} MB target`,
+    ]);
+    rmSync(dir, { recursive: true, force: true });
+    const fail = checkAssets(assetsDir({ 'd.glb': (ASSET_LIMIT_MB + 0.5) * MB }, 'd.glb'), '');
+    expect(fail.errors).toEqual([
+      `assets ${(ASSET_LIMIT_MB + 0.5).toFixed(2)} MB, over the ${ASSET_LIMIT_MB} MB ceiling`,
+    ]);
+  });
+});

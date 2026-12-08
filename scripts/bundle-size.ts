@@ -1,9 +1,10 @@
 // Usage: npm run size (after npm run build). ART_DIRECTION 11 JS budget, counted on the initial
 // load (scripts index.html references; lazy chunks such as a ?debug-only panel are reported but
 // not counted): target 330 KB gzip (warning; docs/PERF.md "JS bundle", update), ceiling 400 KB
-// gzip (fails).
+// gzip (fails). Also the external asset budget (scripts/assets.ts).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ASSET_LIMIT_MB, ASSET_TARGET_MB, checkAssets, firstLoadText } from './assets';
 import { bundleGzip } from './bundle';
 
 const TARGET_KB = 330;
@@ -60,4 +61,15 @@ if (initial > TARGET_KB) {
   console.warn(
     `::warning::initial JS ${initial.toFixed(1)} KB gzip is over the ${TARGET_KB} KB target`,
   );
+}
+
+const assets = checkAssets('public/assets', firstLoadText());
+for (const a of assets.files) console.log(`asset    assets/${a.file}  ${kb(a.bytes)} KB`);
+console.log(
+  `assets ${(assets.totalBytes / 1024 / 1024).toFixed(2)} MB in ${assets.files.length} files, none before the first frame (target ${ASSET_TARGET_MB} MB, ceiling ${ASSET_LIMIT_MB} MB)`,
+);
+for (const w of assets.warnings) console.warn(`::warning::${w}`);
+if (assets.errors.length) {
+  for (const e of assets.errors) console.error(e);
+  process.exit(1);
 }
