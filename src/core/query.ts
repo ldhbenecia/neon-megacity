@@ -327,6 +327,22 @@ function roadPose(id: string): Pose {
 }
 
 /**
+ * The same view with the orbit target moved along the line of sight to the point nearest `near`
+ * (horizontally): orbiting and the current-zone label then follow the subject in the foreground,
+ * not a landmark far behind it.
+ */
+function pivotNear(view: Pose, near: Vec2): Pose {
+  const [px, py, pz] = view.position;
+  const [tx, ty, tz] = view.target;
+  const dx = tx - px;
+  const dz = tz - pz;
+  const h2 = Math.max(dx * dx + dz * dz, 1e-6);
+  // Never onto the camera itself: the orbit needs a target some way out.
+  const f = Math.min(1, Math.max(0.05, ((near.x - px) * dx + (near.z - pz) * dz) / h2));
+  return { position: view.position, target: [px + dx * f, py + (ty - py) * f, pz + dz * f] };
+}
+
+/**
  * Slope from the eye to the top edge of the frame when the camera looks as level as the polar
  * limit allows, with about 3 degrees of headroom.
  */
@@ -442,10 +458,13 @@ function seoulPoses(): Record<SeoulKey, Pose> {
       70,
       pose([blade.x - 450, 70, blade.z - 720], [blade.x, 50, blade.z]),
     ),
-    // From Bugak's ridge over the palace and old town to the Namsan mast.
-    bugak: pose(
-      [bugak.x, surfaceHeight(bugak.x, bugak.z + 10) + 40, bugak.z + 10],
-      [mast.x, 60, mast.z],
+    // From Bugak's ridge over the palace and old town to the Namsan mast, orbiting the palace.
+    bugak: pivotNear(
+      pose(
+        [bugak.x, surfaceHeight(bugak.x, bugak.z + 10) + 40, bugak.z + 10],
+        [mast.x, 60, mast.z],
+      ),
+      landmark('palace'),
     ),
     overview: pose([CITY.halfX * 0.9, 900, CITY.halfZ * 1.15], [0, 80, -CITY.halfZ * 0.08]),
     topdown: { position: [0, TOPDOWN_Y, 1], target: [0, 0, 0] },
