@@ -423,10 +423,10 @@ a Mac, low on touch devices; unreadable → medium. A pick in the panel (자동 
 
 **Controller** (`QualityController`, automatic mode only). Median frame time over 2 s (a median:
 a few long frames must not move the tier); the first 60 frames are skipped; a 2 s boot probe
-steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps below), then the next tier, after 2 s above 20 ms. Up: after 8 s below
-18.2 ms (55 fps: a 60 Hz display never reports less than 16.7 ms), up to high; a step up that
-makes the median slow within 6 s is undone once and climbing stops for the session. At most one
-step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps below), then the next tier,
+after 2 s above 20 ms. Up: after 8 s below 18.2 ms (55 fps: a 60 Hz display never reports less
+than 16.7 ms), up to high; a step up that makes the median slow within 6 s is undone once and
+climbing stops for the session. At most one step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
 
 **DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
 anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
