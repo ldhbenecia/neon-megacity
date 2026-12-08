@@ -336,8 +336,9 @@ function pivotNear(view: Pose, near: Vec2): Pose {
   const [tx, ty, tz] = view.target;
   const dx = tx - px;
   const dz = tz - pz;
-  const h2 = dx * dx + dz * dz;
-  const f = Math.min(1, Math.max(0, ((near.x - px) * dx + (near.z - pz) * dz) / h2));
+  const h2 = Math.max(dx * dx + dz * dz, 1e-6);
+  // Never onto the camera itself: the orbit needs a target some way out.
+  const f = Math.min(1, Math.max(0.05, ((near.x - px) * dx + (near.z - pz) * dz) / h2));
   return { position: view.position, target: [px + dx * f, py + (ty - py) * f, pz + dz * f] };
 }
 

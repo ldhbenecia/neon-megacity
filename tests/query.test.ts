@@ -182,7 +182,7 @@ describe('CAMERA_PRESETS', () => {
 
   it('orbits the Bugak view around the palace while still looking toward the Namsan mast', () => {
     const { position: p, target: t } = CAMERA_PRESETS.bugak;
-    expect(['palace', 'jongno']).toContain(zoneAt(t[0], t[2]).id);
+    expect(zoneAt(t[0], t[2]).id).toBe('palace');
     const mast = LAYOUT.landmarks.find((l) => l.id === 'namsan-mast')!;
     const look = Math.atan2(t[0] - p[0], t[2] - p[2]);
     expect(Math.abs(look - Math.atan2(mast.x - p[0], mast.z - p[2]))).toBeLessThan(1e-6);
