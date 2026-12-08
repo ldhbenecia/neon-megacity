@@ -11,6 +11,7 @@ import {
   UNIT_DOME_FINE,
   type GeoBuilder,
   type Style,
+  type V3,
 } from './builder';
 import { gateTower } from './gyeongbok';
 import { band, glow, plain, rectOutline, walls, type Outline, type P2 } from './shapes';
@@ -142,18 +143,56 @@ function jamsilBlade(c: Ctx): void {
   const S0 = Math.min(spec.w, spec.d) * 0.92;
   const bodyH = H * 0.82;
   const width = (t: number): number => S0 * (1 - 0.6 * Math.pow(t, 1.7));
-  const n = c.lv === 2 ? 16 : 48;
-  for (let k = 0; k < n; k++) {
-    const w = width((k + 0.5) / n);
-    const o = rectOutline(spec.x, spec.z, w, w, spec.rotY, w * 0.2);
-    const ya = y0 + (k * bodyH) / n;
-    prism(c, o, ya, y0 + ((k + 1) * bodyH) / n, k === 0 ? 0 : 1, k > 0);
+  // Sloped faces between rings of a rounded square: a continuous curve, no setback ledges.
+  const n = c.lv === 2 ? 8 : 24;
+  const arc = c.lv === 2 ? 2 : 4;
+  const P = frame(spec.x, spec.z, spec.rotY);
+  const ringAt = (k: number): V3[] => {
+    const t = k / n;
+    const w = width(t);
+    return roundedSquare(w / 2, w * 0.22, arc).map(([lx, lz]) => P(lx, y0 + t * bodyH, lz));
+  };
+  let lo = ringAt(0);
+  for (let k = 1; k <= n; k++) {
+    const hi = ringAt(k);
+    const N = lo.length;
+    for (let i = 0; i < N; i++) {
+      const a0 = lo[i] as V3;
+      const b0 = lo[(i + 1) % N] as V3;
+      const a1 = hi[i] as V3;
+      const b1 = hi[(i + 1) % N] as V3;
+      const len = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]);
+      const len1 = Math.hypot(b1[0] - a1[0], b1[2] - a1[2]);
+      const ex = b0[0] - a0[0];
+      const ez = b0[2] - a0[2];
+      const ux = a1[0] - a0[0];
+      const uy = a1[1] - a0[1];
+      const uz = a1[2] - a0[2];
+      // Normal = edge × up-slope (the winding of quad a0 b0 b1 a1); flipped if it faces the axis.
+      let nx = -ez * uy;
+      let ny = ez * ux - ex * uz;
+      let nz = ex * uy;
+      const out = (a0[0] + b0[0]) / 2 - spec.x;
+      const outz = (a0[2] + b0[2]) / 2 - spec.z;
+      const flip = nx * out + nz * outz < 0;
+      const nl = (flip ? -1 : 1) * (Math.hypot(nx, ny, nz) || 1);
+      nx /= nl;
+      ny /= nl;
+      nz /= nl;
+      const st = c.wall(len, k === 1 ? 0 : 1);
+      const u: [number, number, number, number] = [-len / 2, len / 2, len1 / 2, -len1 / 2];
+      if (flip) g.quad(a0, a1, b1, b0, [nx, ny, nz], [u[0], u[3], u[2], u[1]], st);
+      else g.quad(a0, b0, b1, a1, [nx, ny, nz], u, st);
+    }
+    lo = hi;
   }
+  // roundedSquare winds counter-clockwise; cap faces up only for the opposite winding.
+  c.g.cap(lo.map((p) => ({ x: p[0], z: p[2] })).reverse(), y0 + bodyH, c.roof);
   // Lantern: two halves split by a slot, leaning apart as they rise.
   const yT = y0 + bodyH;
   const top = y0 + H;
   const wT = width(1);
-  const gap = wT * 0.22;
+  const gap = wT * 0.3;
   const ux = Math.cos(spec.rotY);
   const uz = -Math.sin(spec.rotY);
   const m = c.lv === 2 ? 3 : 8;
@@ -372,4 +411,22 @@ function stationHall(c: Ctx): void {
     }
   }
   if (c.lv === 0) band(g, body, y0 + 0.2, 0.25, 0.1, glow(SEOUL_COLORS.uplight, 0.6));
+}
+
+/** Rounded square of half size h and corner radius r, `arc` segments per corner, local (x, z). */
+function roundedSquare(h: number, r: number, arc: number): [number, number][] {
+  const out: [number, number][] = [];
+  const k = h - r;
+  for (const [cx, cz, a0] of [
+    [k, k, 0],
+    [-k, k, Math.PI / 2],
+    [-k, -k, Math.PI],
+    [k, -k, (3 * Math.PI) / 2],
+  ] as const) {
+    for (let i = 0; i <= arc; i++) {
+      const a = a0 + ((Math.PI / 2) * i) / arc;
+      out.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]);
+    }
+  }
+  return out;
 }
