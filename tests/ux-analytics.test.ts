@@ -137,4 +137,38 @@ describe('analytics loading', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps an opt-out made before boot finished when storage is blocked', async () => {
+    vi.resetModules();
+    let idle: (() => void) | undefined;
+    const win: Record<string, unknown> = {
+      requestIdleCallback: (fn: () => void) => {
+        idle = fn;
+      },
+    };
+    Object.defineProperty(win, 'localStorage', {
+      get() {
+        throw new Error('blocked');
+      },
+    });
+    const dataset: Record<string, string> = {};
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('location', {
+      hostname: 'ldhbenecia.github.io',
+      search: '',
+      origin: 'https://ldhbenecia.github.io',
+      pathname: '/neon-megacity/',
+    });
+    vi.stubGlobal('navigator', { webdriver: false, doNotTrack: '0' });
+    vi.stubGlobal('document', { documentElement: { dataset } });
+    try {
+      const a = await import('../src/ux/analytics');
+      a.setAnalyticsOptOut(true, 'G-B6LC4ZYSC6');
+      a.startAnalytics({ result: 'ready', readyMs: 1000 }, 'G-B6LC4ZYSC6');
+      expect(dataset.analytics).toBe('off');
+      expect(idle).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
