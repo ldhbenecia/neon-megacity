@@ -96,15 +96,15 @@ export function infraColors(): InfraColors {
     islandStrip: lin(NEON.neonTeal.hex, 4),
     tunnelLamp: lin(NEON.neonOrange.hex, 3),
     guideway: lin(GUIDEWAY),
-    guideLine: mix(lin(NEON.neonCyan.hex, 3), lin(NEON.neonWhite.hex, 3)),
+    guideLine: lin(NEON.neonCyan.hex, 1.9),
     tubeGlass: lin(NEON.neonCyan.hex, 0.35),
     tubeRing: lin(NEON.neonCyan.hex, 2.5),
     tubeRingFine: lin(NEON.neonCyan.hex, 1.2),
     platformEdge: lin(NEON.neonAmber.hex, 2),
     canopy: lin(GUIDEWAY),
-    canopyLine: lin(NEON.neonWhite.hex, 2.5),
+    canopyLine: lin(NEON.neonCyan.hex, 1.6),
     skylight: lin(NEON.neonCyan.hex, 1.4),
     coreGlass: lin(CORE_GLASS),
-    coreLine: lin(NEON.neonCyan.hex, 3),
+    coreLine: lin(NEON.neonCyan.hex, 2.2),
   };
 }
