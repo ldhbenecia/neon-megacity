@@ -25,7 +25,7 @@ import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
 import { deckRings, hwPath, nearestOnPath, ringsCovering, runs } from '../src/infra/highways';
 import { MeshData, cross, dot, frameAt, framesAlong, norm, sub, type V3 } from '../src/infra/mesh';
-import { BRIDGE_LOD_FAR } from '../src/infra/lod';
+import { BRIDGE_LOD_FAR, segmentDist2 } from '../src/infra/lod';
 import type { BridgeDetail, ColumnInstance } from '../src/infra/parts';
 import { pillarInstances, pillarKind, pillarSpecs } from '../src/infra/pillars';
 import {
@@ -445,13 +445,19 @@ describe('infra: whole build', () => {
     const detailTris = (d: BridgeDetail) =>
       d.steel.triangleCount + d.glow.triangleCount + d.markings.triangleCount;
     // Worst case: every bridge whose detail could still be on (hysteresis edge), by horizontal
-    // distance (the runtime 3D distance is never shorter). Samples: a 100 m grid plus every
-    // bridge center and every midpoint between two centers, where two circles overlap most.
+    // distance to the deck (the runtime 3D distance is never shorter). Samples: a 100 m grid plus
+    // every deck end and center and every midpoint between two centers.
     const hx = LAYOUT.extentX / 2;
     const hz = LAYOUT.extentZ / 2;
     const samples: [number, number][] = [];
     for (let x = -hx; x <= hx; x += 100) for (let z = -hz; z <= hz; z += 100) samples.push([x, z]);
-    const centers = parts.bridgeDetail.map((d) => d.center);
+    const flat = (p: V3): V3 => [p[0], 0, p[2]];
+    const centers = parts.bridgeDetail.map((d): V3 => [
+      (d.deck[0][0] + d.deck[1][0]) / 2,
+      0,
+      (d.deck[0][2] + d.deck[1][2]) / 2,
+    ]);
+    for (const d of parts.bridgeDetail) for (const p of d.deck) samples.push([p[0], p[2]]);
     for (const [i, a] of centers.entries()) {
       samples.push([a[0], a[2]]);
       for (const b of centers.slice(i + 1)) samples.push([(a[0] + b[0]) / 2, (a[2] + b[2]) / 2]);
@@ -460,7 +466,8 @@ describe('infra: whole build', () => {
     for (const [x, z] of samples) {
       let near = 0;
       for (const d of parts.bridgeDetail) {
-        if (Math.hypot(x - d.center[0], z - d.center[2]) < BRIDGE_LOD_FAR) near += detailTris(d);
+        const d2 = segmentDist2(x, 0, z, flat(d.deck[0]), flat(d.deck[1]));
+        if (d2 < BRIDGE_LOD_FAR * BRIDGE_LOD_FAR) near += detailTris(d);
       }
       worst = Math.max(worst, near);
     }
@@ -483,7 +490,7 @@ describe('infra: whole build', () => {
       expect(d.steel.triangleCount, d.id).toBeGreaterThan(0);
       const b = LAYOUT.bridges.find((x) => x.id === d.id)!;
       if (b.lanes > 0 && !railOnly(b)) expect(d.markings.triangleCount, d.id).toBeGreaterThan(0);
-      expect(d.center[1]).toBe(b.deckY);
+      for (const p of d.deck) expect(p[1]).toBe(b.deckY);
     }
   });
 

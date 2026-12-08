@@ -18,7 +18,7 @@ import { fountainNozzles, railTracks } from './bridges';
 import { buildInfra } from './build';
 import { infraColors } from './colors';
 import { hwPath, visiblePoints } from './highways';
-import { bridgeDetailOn, bridgeLodRange, type BridgeLodRange } from './lod';
+import { bridgeDetailOn, bridgeLodRange, segmentDist2, type BridgeLodRange } from './lod';
 import type { MeshData, V3 } from './mesh';
 import type { BridgeDetail, DetailParts } from './parts';
 import { DECK_THICKNESS } from './profile';
@@ -148,7 +148,7 @@ interface DetailLod {
   /** One BatchedMesh per DETAIL_KEYS entry; materials are shared with the base meshes. */
   meshes: THREE.BatchedMesh[];
   /** Per bridge: center, current state and its instance id in each mesh (-1 = no geometry). */
-  bridges: { center: V3; on: boolean; ids: number[] }[];
+  bridges: { deck: readonly [V3, V3]; on: boolean; ids: number[] }[];
 }
 
 function buildDetail(
@@ -156,7 +156,7 @@ function buildDetail(
   materials: Record<(typeof DETAIL_KEYS)[number], THREE.Material>,
 ): DetailLod | null {
   if (list.length === 0) return null;
-  const bridges = list.map((d) => ({ center: d.center, on: true, ids: [] as number[] }));
+  const bridges = list.map((d) => ({ deck: d.deck, on: true, ids: [] as number[] }));
   const meshes = DETAIL_KEYS.map((key, k) => {
     const datas = list.map((d) => d[key]);
     const vertices = datas.reduce((n, m) => n + m.vertexCount, 0);
@@ -329,11 +329,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     const cam = ctx.camera.position;
     let changed = false;
     for (const b of detail.bridges) {
-      const dx = cam.x - b.center[0];
-      const dy = cam.y - b.center[1];
-      const dz = cam.z - b.center[2];
-      const on =
-        lod !== null && bridgeDetailOn(fresh ? false : b.on, dx * dx + dy * dy + dz * dz, lod);
+      const d2 = segmentDist2(cam.x, cam.y, cam.z, b.deck[0], b.deck[1]);
+      const on = lod !== null && bridgeDetailOn(fresh ? false : b.on, d2, lod);
       if (on === b.on) continue;
       b.on = on;
       changed = true;
