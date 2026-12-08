@@ -8,6 +8,21 @@ export const TIERS: readonly UserTier[] = ['low', 'medium', 'high'];
 /** DPR cap per tier; the controller lowers DPR within a tier before dropping the tier. */
 export const TIER_DPR: Readonly<Record<UserTier, number>> = { high: 1.5, medium: 1, low: 0.75 };
 const DPR_STEP = 0.25;
+/** Screen size (CSS px) the TIER_DPR caps were set for: a 1440×900 laptop. */
+export const REFERENCE_SCREEN_PX = 1440 * 900;
+/** Hard cap: beyond 2 the extra pixels are not visible, even on a phone held close. */
+export const MAX_DPR = 2;
+
+/**
+ * DPR cap of a tier on a screen of `screenPx` CSS px: smaller screens (phones) get a higher DPR, up
+ * to the pixel count the cap gives on the reference screen. Never below TIER_DPR, so larger
+ * screens keep it.
+ */
+export function tierDprCap(tier: UserTier, screenPx: number): number {
+  const base = TIER_DPR[tier];
+  const scaled = base * Math.sqrt(REFERENCE_SCREEN_PX / Math.max(1, screenPx));
+  return Math.max(base, Math.min(MAX_DPR, Math.round(scaled / DPR_STEP) * DPR_STEP));
+}
 
 /**
  * Starting tier from the WebGL renderer string (WEBGL_debug_renderer_info). Unreadable strings
@@ -103,6 +118,7 @@ export class QualityController {
     deviceDpr: number,
     readonly manual: boolean,
     private readonly t: QualityTuning = TUNING,
+    private readonly screenPx = REFERENCE_SCREEN_PX,
   ) {
     this.boot = tier;
     this.maxDpr = Math.max(0.5, deviceDpr);
@@ -111,7 +127,7 @@ export class QualityController {
 
   /** DPR cap of a tier on this device (never above the device ratio). */
   capFor(tier: UserTier): number {
-    return Math.min(TIER_DPR[tier], this.maxDpr);
+    return Math.min(tierDprCap(tier, this.screenPx), this.maxDpr);
   }
 
   /**

@@ -3,6 +3,7 @@ import {
   QualityController,
   TUNING,
   storedTier,
+  tierDprCap,
   tierFromRenderer,
   type QualityChange,
 } from '../src/ux/quality';
@@ -131,6 +132,26 @@ describe('QualityController', () => {
 
   it('never exceeds the device pixel ratio', () => {
     expect(new QualityController('high', 1, false).state.dpr).toBe(1);
+  });
+
+  it('a phone screen gets the pixel count of the laptop caps, at most DPR 2', () => {
+    const phone = 390 * 844;
+    expect([
+      tierDprCap('low', phone),
+      tierDprCap('medium', phone),
+      tierDprCap('high', phone),
+    ]).toEqual([1.5, 2, 2]);
+    for (const screen of [1440 * 900, 1512 * 982, 1920 * 1080, 2560 * 1440]) {
+      expect([
+        tierDprCap('low', screen),
+        tierDprCap('medium', screen),
+        tierDprCap('high', screen),
+      ]).toEqual([0.75, 1, 1.5]);
+    }
+    const c = new QualityController('low', 3, false, TUNING, phone);
+    expect(c.state).toEqual({ tier: 'low', dpr: 1.5 });
+    run(c, 40, 60);
+    expect(c.state).toEqual({ tier: 'low', dpr: 0.75 });
   });
 });
 

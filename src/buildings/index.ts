@@ -291,8 +291,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   const pre = takePrebuilt('buildings', LAYOUT);
   const puddle = puddleTexture(LAYOUT.seed, pre?.puddle);
   const wet = { value: 0.55 };
-  const roadMat = createWetMaterial('road', puddle, wet, 0.6);
-  const walkMat = createWetMaterial('sidewalk', puddle, wet, 0.7);
+  const puddleNight = { value: 1 };
+  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
+  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
   const roadGeo = pre ? unpackGeometry(pre.roads) : buildRoads(LAYOUT);
   const walkGeo = pre ? unpackGeometry(pre.walks) : buildSidewalks(LAYOUT);
   geometries.push(roadGeo, walkGeo);
@@ -344,6 +345,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uPower.value = env.powerOn;
       uniforms.uTime.value = elapsed;
       wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
+      puddleNight.value = env.nightFactor;
       updateLods(ci ? 0 : LOD0_BUDGET_MS);
       info['LOD0 chunks'] = lod0Count;
     },

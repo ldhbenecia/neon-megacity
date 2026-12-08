@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MATERIAL, NEON } from '../core/palette';
+import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import { toInstanced } from './geom';
@@ -51,6 +51,37 @@ function instanceAttributes(
   geo.setAttribute('iMotion', new THREE.InstancedBufferAttribute(iMotion, 4));
   geo.setAttribute('iExtra', new THREE.InstancedBufferAttribute(iExtra, 2));
   geo.instanceCount = n;
+}
+
+const PAINT_TOTAL = CAR_PAINT.reduce((a, [, w]) => a + w, 0);
+
+/** Body paint of a ground car, picked by weight from its seed. */
+export function carPaint(seed: number): number {
+  let r = (((Math.abs(Math.floor(seed)) * 2654435761) % 4294967296) / 4294967296) * PAINT_TOTAL;
+  for (const [color, w] of CAR_PAINT) {
+    if (r < w) return color;
+    r -= w;
+  }
+  return (CAR_PAINT[0] as readonly [number, number])[0];
+}
+
+function paintAttribute(
+  geo: THREE.InstancedBufferGeometry,
+  list: readonly Vehicle[],
+  kind: 'car' | 'fly' | 'train',
+): void {
+  const paint = new Float32Array(list.length * 3);
+  const c = new THREE.Color();
+  list.forEach((v, i) => {
+    const hex =
+      kind === 'car'
+        ? carPaint(v.seed)
+        : kind === 'fly'
+          ? VEHICLE_SHELL.flyer
+          : VEHICLE_SHELL.train;
+    c.setHex(hex).toArray(paint, i * 3);
+  });
+  geo.setAttribute('iPaint', new THREE.InstancedBufferAttribute(paint, 3));
 }
 
 function lightGeometry(flying: boolean): THREE.BufferGeometry {
@@ -135,8 +166,18 @@ function carLightGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/** aGlass 1 on the four vertical faces of a cabin box, 0 elsewhere. */
+function withGlass(g: THREE.BufferGeometry, cabin: boolean): THREE.BufferGeometry {
+  const normal = g.getAttribute('normal');
+  const glass = new Float32Array(normal.count);
+  if (cabin)
+    for (let i = 0; i < normal.count; i++) glass[i] = Math.abs(normal.getY(i)) < 0.5 ? 1 : 0;
+  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
+  return g;
+}
+
 function carBodyGeometry(): THREE.BufferGeometry {
-  return new THREE.BoxGeometry(CAR_LEN - 0.8, 3.2, 3.1).translate(0, 1.8, 0);
+  return withGlass(new THREE.BoxGeometry(CAR_LEN - 0.8, 3.2, 3.1).translate(0, 1.8, 0), false);
 }
 
 /** A train is TRAIN_CARS car instances, each CAR_LEN further back along its path. */
@@ -159,15 +200,16 @@ function bodyGeometry(flying: boolean): THREE.BufferGeometry {
     x: number,
     y: number,
     z: number,
-  ): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    cabin = false,
+  ): THREE.BufferGeometry => withGlass(new THREE.BoxGeometry(w, h, d).translate(x, y, z), cabin);
   const parts = flying
     ? [
         box(6, 0.9, 2.6, 0, 0, 0),
-        box(2.4, 0.7, 1.7, 0.6, 0.75, 0),
+        box(2.4, 0.7, 1.7, 0.6, 0.75, 0, true),
         box(4, 0.6, 0.8, -0.4, -0.1, 1.8),
         box(4, 0.6, 0.8, -0.4, -0.1, -1.8),
       ]
-    : [box(4.4, 0.8, 1.9, 0, 0.6, 0), box(2.3, 0.6, 1.7, -0.3, 1.3, 0)];
+    : [box(4.4, 0.8, 1.9, 0, 0.6, 0), box(2.3, 0.6, 1.7, -0.3, 1.3, 0, true)];
   const g = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   return g;
@@ -185,25 +227,42 @@ function lightMaterial(shared: NeonUniforms, pathTex: THREE.DataTexture): THREE.
   });
 }
 
-function bodyMaterial(
+export function bodyMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
 ): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    color: MATERIAL.facadeLight,
-    metalness: 0.7,
-    roughness: 0.35,
-  });
+  const m = new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.4 });
+  const glass = new THREE.Color(VEHICLE_SHELL.glass);
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uPath = { value: pathTex };
     shader.uniforms.uTime = shared.uTime;
+    shader.uniforms.uGlass = { value: glass };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform vec3 uGlass;\nvarying vec3 vPaint;\nvarying float vGlass;',
+      )
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, uGlass, vGlass);')
+      .replace(
+        '#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, vGlass);',
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.08, vGlass);',
+      );
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime;\n${PATH_PARS}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform float uTime;\nattribute vec3 iPaint;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\n${PATH_PARS}`,
+      )
       .replace(
         // beginnormal_vertex runs before begin_vertex, so the vehicle frame is computed here.
         '#include <beginnormal_vertex>',
         `vec3 vP; vec3 vF; vec3 vR; float vFade;
         vehicleFrame(vP, vF, vR, vFade);
+        vPaint = iPaint;
+        vGlass = aGlass;
         vec3 objectNormal = vF * normal.x + vec3(0.0, normal.y, 0.0) + vR * normal.z;
         #ifdef USE_TANGENT
           vec3 objectTangent = vec3(tangent.xyz);
@@ -287,6 +346,7 @@ export function buildTraffic(
     instanceAttributes(lg, paths, list);
     const bg = toInstanced(kind === 'train' ? carBodyGeometry() : bodyGeometry(flying));
     instanceAttributes(bg, paths, list);
+    paintAttribute(bg, list, kind);
     if (kind !== 'train') scaled.push({ geo: lg, n: list.length }, { geo: bg, n: list.length });
     const lm = lightMaterial(shared, tex);
     const bm = bodyMaterial(shared, tex);

@@ -423,11 +423,30 @@ a Mac, low on touch devices; unreadable → medium. A pick in the panel (자동 
 
 **Controller** (`QualityController`, automatic mode only). Median frame time over 2 s (a median:
 a few long frames must not move the tier); the first 60 frames are skipped; a 2 s boot probe
-steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps high 1.5, medium 1, low 0.75,
-never above the device ratio), then the next tier, after 2 s above 20 ms. Up: after 8 s below
-18.2 ms (55 fps: a 60 Hz display never reports less than 16.7 ms), up to high; a step up that
-makes the median slow within 6 s is undone once and climbing stops for the session. At most one
-step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps below), then the next tier,
+after 2 s above 20 ms. Up: after 8 s below 18.2 ms (55 fps: a 60 Hz display never reports less
+than 16.7 ms), up to high; a step up that makes the median slow within 6 s is undone once and
+climbing stops for the session. At most one step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+
+**DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
+anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
+at most 2 and never above the device ratio: a 390×844 phone gets low 1.5, medium 2, high 2. Before
+this a phone (Safari's "Apple GPU" + touch → low) drew 292×633 pixels on a 1170×2532 screen.
+Phone emulation on the M4 (390×844, DPR 3, night, unthrottled, frame ms p50 / p95):
+
+| view, tier     | before: DPR, pixels | after: DPR, pixels | frame before → after  |
+| -------------- | ------------------- | ------------------ | --------------------- |
+| overview, low  | 0.75, 0.18 Mpx      | 1.5, 0.74 Mpx      | 2.8 / 4.5 → 2.8 / 4.1 |
+| overview, med. | 1, 0.33 Mpx         | 2, 1.32 Mpx        | 2.9 / 5.1 → 3.0 / 5.2 |
+| preset 6, low  | 0.75, 0.18 Mpx      | 1.5, 0.74 Mpx      | 2.5 / 3.0 → 2.6 / 3.1 |
+| preset 6, med. | 1, 0.33 Mpx         | 2, 1.32 Mpx        | 2.7 / 3.8 → 2.8 / 3.5 |
+
+The phone's low tier now draws as many pixels as the laptop's low tier (1200×675, 0.81 Mpx). The M4
+is not a phone GPU: on the laptop page, pixel cost is about 0.75 ms per Mpx (low 0.81 Mpx 5.2 ms,
+high 3.24 Mpx 7.0 ms, overview), so the extra 0.56 Mpx of the phone's low tier costs ~0.4 ms there
+and a few ms on a GPU several times slower. If that is too much, the controller steps DPR back
+down to 0.75. Bloom follows (its target is the CSS size × min(DPR, 1) × 0.5 at medium and low),
+so its first mip on the phone at low grows from 73 to 97 px across and loses most of its blocks.
 
 **Runtime rule.** No knob may change a material's program variant at runtime (the #31 / #42
 stalls): use intensity, visibility, instance counts, distances or render-target sizes. Light
@@ -436,7 +455,7 @@ stays compiled at boot (#141 hides instances, not the mesh). Every tier boots wi
 
 | knob (module, PR)                      | high                                                                                                                             | medium      | low                     |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------- |
-| DPR cap (ux, #87)                      | min(dpr, 1.5)                                                                                                                    | 1           | 0.75                    |
+| DPR cap on 1440×900+ (ux, #87)         | min(dpr, 1.5)                                                                                                                    | 1           | 0.75                    |
 | sun shadow map (lighting, #148)        | 2048²                                                                                                                            | 1024²       | 1024² kept, intensity 0 |
 | shadow refresh, minimum gap (lighting) | 1 s                                                                                                                              | 2 s         | none                    |
 | bloom blur mips (atmosphere, #148)     | 5                                                                                                                                | 4           | 3                       |
@@ -492,8 +511,8 @@ inside their modules (neon's 25.7 KB includes its GLSL and catalogue).
 | + buildings, infra lazy too                                     | ~225 KB      | diminishing returns: every stage waits for its own fetch |
 
 **Decision (manager, #88).** The 400 KB ceiling covers _all_ JS (every chunk, worker chunks
-included); the 260 KB target (since replaced by ~330 KB, see the update below) covers the _first_ chunk. three core (173.6 KB) is the floor, so the
-target is met by splitting, not trimming:
+included); the 260 KB target (since replaced by 350 KB, see the updates below) covers the _first_
+chunk. three core (173.6 KB) is the floor, so the target is met by splitting, not trimming:
 
 1. lil-gui only with `?debug` (dynamic import, stub panel otherwise): now, small PR.
 2. neon and atmosphere as lazy chunks, designed together with the boot Worker as one "async boot"
@@ -510,8 +529,17 @@ worker, see "Result: async boot"), so 260 KB would only be reachable by loading 
 `__city.ready`, which contradicts the boot goal. Initial JS is 342.1 KB on main 0d15df1 (app
 chunk 214.5 KB, the shared three + city chunk ~122 KB). Taking the layout generator out of the
 static graph (only the worker and the main-thread fallback import it; the app needs a few
-constants) measured 342.1 → 327.2 KB and is done by hangang-seoul. `npm run size` warns above
-330 KB and fails above 400 KB.
+constants) measured 342.1 → 327.2 KB and is done by hangang-seoul.
+
+**Update (manager, 2088 detail pass): target 350 KB, ceiling 400 KB.** After the generator split
+(334.6 KB in a per-merge rebuild), #163–#186 added 6.5 KB of features, none above 1.5 KB (#166
+banners 1.5, #172 zone labels 1.2, #182 map edge 0.9). Loading the worker fallback's terrain
+builders on demand measured 341.1 → 339.6 KB and was left out: it adds a chunk fetch at the moment
+the worker has already failed, and a failed or stalled fetch would then fail or hang the boot. The
+UI overlays are to load after the first frame (ux). Buildings, neon and infra grow with the 2088 detail pass, so the target moves to 350 KB:
+each such PR reports its initial JS, triangles, draw calls and frame time, and what the first
+frame does not need (holograms, drone shows, far detail) goes into lazy chunks. `npm run size`
+warns above 350 KB and fails above 400 KB.
 
 ## Findings and candidates
 
@@ -557,4 +585,4 @@ constants) measured 342.1 → 327.2 KB and is done by hangang-seoul. `npm run si
   and neon add programs.
 - **JS bundle.** lil-gui now loads only with `?debug` (#89): first chunk 298.7 → 291.9 KB gzip,
   lil-gui a 7.7 KB lazy chunk; without `?debug` modules get a chainable no-op stand-in. The 260
-  KB target was later replaced by ~330 KB (see "JS bundle", update).
+  KB target was later replaced by 350 KB (see "JS bundle", updates).
