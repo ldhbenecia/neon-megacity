@@ -17,6 +17,7 @@ import { CARGO_CROWN } from './content';
 import { firstHit, type Solid } from './solids';
 import {
   FACADE,
+  OPPOSITE,
   baseArchetype,
   faceRole,
   windowStyle,
@@ -137,6 +138,9 @@ export interface Placement {
   holos: Holo[];
 }
 
+/** buildings marks faces whose real shape departs from the tier box (`usable`) and window-free walls (`blank`). */
+export type SignFace = BuildingFace & { usable?: boolean; blank?: boolean };
+
 export const WALL_GAP = { band: 0.12, vtext: 0.35, blade: 0.15, screen: 0.4 } as const;
 export const EDGE_IN = 1;
 const BLADE_CLEARANCE = 0.03;
@@ -256,7 +260,15 @@ const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['corridor', { media: true }],
 ]);
 
+const signsByDistrict = new Map<DistrictKind, DistrictSigns>();
+
 export function districtSigns(district: DistrictKind): DistrictSigns {
+  let rules = signsByDistrict.get(district);
+  if (!rules) signsByDistrict.set(district, (rules = resolveDistrictSigns(district)));
+  return rules;
+}
+
+function resolveDistrictSigns(district: DistrictKind): DistrictSigns {
   if (isUnbuilt(district)) return DARK;
   const base = baseKindOf(district);
   // Kinds newer than the shared table fall back to midtown so they never go dark.
@@ -332,19 +344,22 @@ export function wallVolume(
   const alongX = f.side === 'px' || f.side === 'nx';
   const hu = (u1 - u0) / 2;
   const hg = (gap1 - gap0) / 2;
-  return {
-    kind: 'box',
-    x,
-    z,
-    hw: alongX ? hg : hu,
-    hd: alongX ? hu : hg,
-    rotY: b.rotY,
-    y0,
-    y1,
-    building: b.id,
-    tier: -10,
-    stack: 0,
-  };
+  return signSolid('box', x, z, alongX ? hg : hu, alongX ? hu : hg, b.rotY, y0, y1, b.id);
+}
+
+/** A sign's collision box or cylinder; tier -10 keeps it apart from building solids. */
+function signSolid(
+  kind: Solid['kind'],
+  x: number,
+  z: number,
+  hw: number,
+  hd: number,
+  rotY: number,
+  y0: number,
+  y1: number,
+  building = -1,
+): Solid {
+  return { kind, x, z, hw, hd, rotY, y0, y1, building, tier: -10, stack: 0 };
 }
 
 interface Rect {
@@ -360,7 +375,7 @@ function overlaps(a: Rect, b: Rect): boolean {
 
 interface Ctx {
   L: Layout;
-  faces: readonly (readonly BuildingFace[])[];
+  faces: readonly (readonly SignFace[])[];
   cat: Catalog;
   out: Placement;
   occupied: Map<string, Rect[]>;
@@ -438,9 +453,8 @@ function cellColor(c: Ctx, cell: number, fallback: NeonName): NeonName {
   return c.cat.cells[cell]?.color ?? fallback;
 }
 
-// buildings may mark faces whose real shape departs from the tier box (landmarks) as unusable.
-function usable(f: BuildingFace): boolean {
-  return (f as BuildingFace & { usable?: boolean }).usable !== false;
+function usable(f: SignFace): boolean {
+  return f.usable !== false;
 }
 
 function tryWallSign(
@@ -487,8 +501,6 @@ function animFor(rng: Rng, scrollP: number): AnimMode {
   return Anim.none;
 }
 
-const OPPOSITE: Record<string, string> = { px: 'nx', nx: 'px', pz: 'nz', nz: 'pz' };
-
 export const ALLEY_BLADE_STEP: readonly [number, number] = [3, 4];
 const ALLEY_BLADE_COLORS: readonly NeonName[] = [
   'neonCyan',
@@ -519,6 +531,59 @@ function placeAlleyBlades(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, fi: n
   }
 }
 
+/** A blade sticking out of the wall at `uc`; null when it leaves the face, hits a solid or overlaps a sign. */
+function claimBlade(
+  c: Ctx,
+  b: BuildingSpec,
+  fi: number,
+  f: BuildingFace,
+  uc: number,
+  y0: number,
+  h: number,
+  w: number,
+): { r: Rect; vol: Solid } | null {
+  const r: Rect = { u0: uc - 0.1, u1: uc + 0.1, y0, y1: y0 + h };
+  if (!insideFace(f, r.u0, r.u1, r.y0, r.y1)) return null;
+  const g0 = WALL_GAP.blade;
+  const vol = wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w);
+  // The blade tip must clear a neighbouring wall, not merely touch it.
+  if (firstHit(c.L, wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w + BLADE_CLEARANCE)))
+    return null;
+  if (!reserve(c, b.id, fi, r)) return null;
+  return { r, vol };
+}
+
+function pushBlade(
+  c: Ctx,
+  b: BuildingSpec,
+  fi: number,
+  f: BuildingFace,
+  uc: number,
+  w: number,
+  h: number,
+  claim: { r: Rect; vol: Solid },
+  props: Pick<FlatSign, 'cell' | 'color' | 'anim' | 'zone' | 'seed'>,
+): void {
+  const { r, vol } = claim;
+  const out = WALL_GAP.blade + w / 2;
+  c.out.flats.push({
+    kind: 'blade',
+    building: b.id,
+    face: fi,
+    x: f.center.x + f.tangent.x * uc + f.normal.x * out,
+    y: r.y0 + h / 2,
+    z: f.center.z + f.tangent.z * uc + f.normal.z * out,
+    nx: f.tangent.x,
+    nz: f.tangent.z,
+    w,
+    h,
+    ...props,
+    doubleSided: true,
+    ...r,
+    vol,
+  });
+}
+
 function placeAlleyBlade(
   c: Ctx,
   b: BuildingSpec,
@@ -533,37 +598,19 @@ function placeAlleyBlade(
   const h = Math.min(rng.range(2, 6), b.floorH * 2 - 0.9, f.y1 - TIER_MARGIN - y0);
   if (h < 2) return;
   const w = rng.range(0.6, 1);
-  const r: Rect = { u0: uc - 0.1, u1: uc + 0.1, y0, y1: y0 + h };
-  if (!insideFace(f, r.u0, r.u1, r.y0, r.y1)) return;
-  const g0 = WALL_GAP.blade;
-  const vol = wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w);
-  if (firstHit(c.L, wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w + BLADE_CLEARANCE)))
-    return;
-  if (!reserve(c, b.id, fi, r)) return;
+  const claim = claimBlade(c, b, fi, f, uc, y0, h, w);
+  if (!claim) return;
   const blades = c.cat.byKind.blade;
   const cell = blades.length
     ? (blades[(c.bladeCursor * coprimeStride(blades.length)) % blades.length] ?? -1)
     : -1;
   c.bladeCursor++;
-  c.out.flats.push({
-    kind: 'blade',
-    building: b.id,
-    face: fi,
-    x: f.center.x + f.tangent.x * uc + f.normal.x * (g0 + w / 2),
-    y: y0 + h / 2,
-    z: f.center.z + f.tangent.z * uc + f.normal.z * (g0 + w / 2),
-    nx: f.tangent.x,
-    nz: f.tangent.z,
-    w,
-    h,
+  pushBlade(c, b, fi, f, uc, w, h, claim, {
     cell,
     color: rng.pick(ALLEY_BLADE_COLORS),
     anim: animFor(rng, 0.04),
     zone,
     seed: rng.int(0, 1e6),
-    doubleSided: true,
-    ...r,
-    vol,
   });
 }
 
@@ -595,8 +642,7 @@ function placeBands(
   fi: number,
   pScale: number,
 ): void {
-  const faces = c.faces[b.id] ?? [];
-  const f = faces[fi];
+  const f = c.faces[b.id]?.[fi];
   if (!f) return;
   const isSangga = signForm(b) === 'sangga';
   const top = Math.min(6, b.floors);
@@ -606,10 +652,10 @@ function placeBands(
     const h = rng.range(1.0, 1.6);
     const fy0 = b.baseY + b.groundFloorH + (floor - 2) * b.floorH;
     const y0 = fy0 + 0.25;
-    const usable = f.width - 2 * EDGE_IN;
-    const w = Math.min(usable, f.width * rng.range(0.6, 0.95));
+    const span = f.width - 2 * EDGE_IN;
+    const w = Math.min(span, f.width * rng.range(0.6, 0.95));
     const pair = rng.chance(0.3) && w > 8;
-    const uStart = rng.range(-usable / 2, usable / 2 - w);
+    const uStart = rng.range(-span / 2, span / 2 - w);
     const parts: [number, number][] = pair
       ? [
           [uStart, uStart + w / 2 - 0.15],
@@ -630,8 +676,7 @@ function placeBands(
 }
 
 function placeBlades(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, p: number, fi: number): void {
-  const faces = c.faces[b.id] ?? [];
-  const f = faces[fi];
+  const f = c.faces[b.id]?.[fi];
   if (!f || f.width < 6 || !usable(f)) return;
   for (const end of [-1, 1]) {
     if (!rng.chance(p)) continue;
@@ -640,34 +685,15 @@ function placeBlades(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, p: number,
     const h = Math.min(rng.range(4, 14), f.y1 - TIER_MARGIN - y0);
     if (h < 4) continue;
     const uc = end * (f.width / 2 - EDGE_IN - 0.1);
-    const r: Rect = { u0: uc - 0.1, u1: uc + 0.1, y0, y1: y0 + h };
-    if (!insideFace(f, r.u0, r.u1, r.y0, r.y1)) continue;
-    const g0 = WALL_GAP.blade;
-    const vol = wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w);
-    // The blade tip must clear a neighbouring wall, not merely touch it.
-    if (firstHit(c.L, wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, g0 + w + BLADE_CLEARANCE)))
-      continue;
-    if (!reserve(c, b.id, fi, r)) continue;
+    const claim = claimBlade(c, b, fi, f, uc, y0, h, w);
+    if (!claim) continue;
     const cell = pickCell(c, 'blade', rng);
-    c.out.flats.push({
-      kind: 'blade',
-      building: b.id,
-      face: fi,
-      x: f.center.x + f.tangent.x * uc + f.normal.x * (g0 + w / 2),
-      y: y0 + h / 2,
-      z: f.center.z + f.tangent.z * uc + f.normal.z * (g0 + w / 2),
-      nx: f.tangent.x,
-      nz: f.tangent.z,
-      w,
-      h,
+    pushBlade(c, b, fi, f, uc, w, h, claim, {
       cell,
       color: cellColor(c, cell, 'neonRed'),
       anim: animFor(rng, 0),
       zone,
       seed: rng.int(0, 1e6),
-      doubleSided: true,
-      ...r,
-      vol,
     });
   }
 }
@@ -791,19 +817,9 @@ function placeCrown(
     const z = f.center.z - f.normal.z * inset;
     const y0 = t.y1 + leg;
     const alongX = f.side === 'px' || f.side === 'nx';
-    const vol: Solid = {
-      kind: 'box',
-      x,
-      z,
-      hw: alongX ? 0.15 : w / 2,
-      hd: alongX ? w / 2 : 0.15,
-      rotY: b.rotY,
-      y0: t.y1 + 0.05,
-      y1: y0 + h,
-      building: b.id,
-      tier: -10,
-      stack: 0,
-    };
+    const hw = alongX ? 0.15 : w / 2;
+    const hd = alongX ? w / 2 : 0.15;
+    const vol = signSolid('box', x, z, hw, hd, b.rotY, t.y1 + 0.05, y0 + h, b.id);
     if (firstHit(c.L, vol)) continue;
     c.out.flats.push({
       kind: 'crown',
@@ -843,19 +859,17 @@ function placeCross(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): void {
   const h = rng.range(4, 8);
   const poleH = rng.range(3, 6);
   const rotY = b.rotY + rng.range(-0.3, 0.3);
-  const vol: Solid = {
-    kind: 'box',
-    x: t.x,
-    z: t.z,
-    hw: 0.55 * h * 0.5,
-    hd: 0.3,
+  const vol = signSolid(
+    'box',
+    t.x,
+    t.z,
+    0.55 * h * 0.5,
+    0.3,
     rotY,
-    y0: t.y1 + 0.05,
-    y1: t.y1 + poleH + h,
-    building: b.id,
-    tier: -10,
-    stack: 0,
-  };
+    t.y1 + 0.05,
+    t.y1 + poleH + h,
+    b.id,
+  );
   if (firstHit(c.L, vol)) return;
   c.out.crosses.push({
     building: b.id,
@@ -869,7 +883,39 @@ function placeCross(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): void {
   });
 }
 
-function placeScreens(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, maxScreens: number): void {
+function pushScreen(
+  c: Ctx,
+  b: BuildingSpec,
+  f: BuildingFace,
+  fi: number,
+  w: number,
+  h: number,
+  r: Rect,
+  vol: Solid,
+  rng: Rng,
+  zone: number,
+): void {
+  c.out.screens.push({
+    building: b.id,
+    face: fi,
+    x: f.center.x + f.normal.x * WALL_GAP.screen,
+    y: r.y0 + h / 2,
+    z: f.center.z + f.normal.z * WALL_GAP.screen,
+    nx: f.normal.x,
+    nz: f.normal.z,
+    w,
+    h,
+    hue: rng.int(0, 2),
+    seed: rng.int(0, 1e6),
+    cell: pickCell(c, 'line', rng),
+    logo: pickCell(c, 'logo', rng),
+    zone,
+    ...r,
+    vol,
+  });
+}
+
+function placeScreens(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, maxScreens: number): number {
   const lo = b.baseY + b.h * 0.25;
   const hi = b.baseY + b.h * 0.75;
   const cands: { f: BuildingFace; fi: number; h: number; w: number; y0: number; score: number }[] =
@@ -899,25 +945,9 @@ function placeScreens(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, maxScreen
     if (firstHit(c.L, vol) || !reserve(c, b.id, k.fi, r)) continue;
     usedSides.add(`${k.f.stack}:${k.f.side}`);
     placed++;
-    c.out.screens.push({
-      building: b.id,
-      face: k.fi,
-      x: k.f.center.x + k.f.normal.x * WALL_GAP.screen,
-      y: y0 + k.h / 2,
-      z: k.f.center.z + k.f.normal.z * WALL_GAP.screen,
-      nx: k.f.normal.x,
-      nz: k.f.normal.z,
-      w: k.w,
-      h: k.h,
-      hue: rng.int(0, 2),
-      seed: rng.int(0, 1e6),
-      cell: pickCell(c, 'line', rng),
-      logo: pickCell(c, 'logo', rng),
-      zone,
-      ...r,
-      vol,
-    });
+    pushScreen(c, b, k.f, k.fi, k.w, k.h, r, vol, rng, zone);
   }
+  return placed;
 }
 
 function placeRings(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, budget: number): number {
@@ -936,19 +966,8 @@ function placeRings(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, budget: num
     if (y - h / 2 < t.y0 + TIER_MARGIN || y + h / 2 > t.y1 - TIER_MARGIN) continue;
     if (ys.some((o) => Math.abs(o - y) < 25)) continue;
     const radius = t.w / 2 + 3;
-    const vol: Solid = {
-      kind: 'cyl',
-      x: t.x,
-      z: t.z,
-      hw: radius + 0.3,
-      hd: radius + 0.3,
-      rotY: 0,
-      y0: y - h / 2,
-      y1: y + h / 2,
-      building: b.id,
-      tier: -10,
-      stack: 0,
-    };
+    const r = radius + 0.3;
+    const vol = signSolid('cyl', t.x, t.z, r, r, 0, y - h / 2, y + h / 2, b.id);
     // The ring wraps its own tier-0 cylinder; every other solid is a collision.
     if (firstHit(c.L, vol, (s) => s.building === b.id && s.tier === 0 && s.stack === 0)) continue;
     ys.push(y);
@@ -981,19 +1000,7 @@ function placeHolo(
 ): boolean {
   const size = rng.range(10, 40);
   const y = roofY + rng.range(20, 60) + size / 2;
-  const vol: Solid = {
-    kind: 'cyl',
-    x,
-    z,
-    hw: size / 2,
-    hd: size / 2,
-    rotY: 0,
-    y0: y - size / 2,
-    y1: y + size / 2,
-    building: -1,
-    tier: -10,
-    stack: 0,
-  };
+  const vol = signSolid('cyl', x, z, size / 2, size / 2, 0, y - size / 2, y + size / 2);
   if (firstHit(c.L, vol)) return false;
   c.out.holos.push({
     x,
@@ -1057,24 +1064,7 @@ function placeMediaScreen(
     if (!insideFace(f, r.u0, r.u1, r.y0, r.y1)) continue;
     const vol = wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, WALL_GAP.screen + 0.3);
     if (firstHit(c.L, vol) || !reserve(c, b.id, fi, r)) continue;
-    c.out.screens.push({
-      building: b.id,
-      face: fi,
-      x: f.center.x + f.normal.x * WALL_GAP.screen,
-      y: y0 + h / 2,
-      z: f.center.z + f.normal.z * WALL_GAP.screen,
-      nx: f.normal.x,
-      nz: f.normal.z,
-      w,
-      h,
-      hue: rng.int(0, 2),
-      seed: rng.int(0, 1e6),
-      cell: pickCell(c, 'line', rng),
-      logo: pickCell(c, 'logo', rng),
-      zone,
-      ...r,
-      vol,
-    });
+    pushScreen(c, b, f, fi, w, h, r, vol, rng, zone);
     return true;
   }
   return false;
@@ -1085,6 +1075,7 @@ function placeBanners(c: Ctx, rng: Rng): void {
   let placed = 0;
   // Glowing text in a neon frame; flat lightboxes read as plain boards across a dark alley.
   const neonBands = c.cat.byKind.band.filter((i) => c.cat.cells[i]?.style === 2);
+  const allBlades = c.out.flats.filter((f) => f.kind === 'blade');
   for (const r of c.L.roads) {
     if (placed >= BANNER_MAX) return;
     if (!districtSigns(r.district).banners) continue;
@@ -1093,8 +1084,7 @@ function placeBanners(c: Ctx, rng: Rng): void {
     if (len < 30) continue;
     const dir = { x: (r.b.x - r.a.x) / len, z: (r.b.z - r.a.z) / len };
     const across = { x: -dir.z, z: dir.x };
-    const blades = c.out.flats.filter((f) => {
-      if (f.kind !== 'blade') return false;
+    const blades = allBlades.filter((f) => {
       const along = (f.x - r.a.x) * dir.x + (f.z - r.a.z) * dir.z;
       const off = Math.abs((f.x - r.a.x) * across.x + (f.z - r.a.z) * across.z);
       return (
@@ -1124,19 +1114,7 @@ function placeBanners(c: Ctx, rng: Rng): void {
         );
       });
       if (nearBlade) continue;
-      const vol: Solid = {
-        kind: 'box',
-        x,
-        z,
-        hw: w / 2,
-        hd: 0.1,
-        rotY: Math.atan2(-across.z, across.x),
-        y0,
-        y1: y0 + h,
-        building: -1,
-        tier: -10,
-        stack: 0,
-      };
+      const vol = signSolid('box', x, z, w / 2, 0.1, Math.atan2(-across.z, across.x), y0, y0 + h);
       if (firstHit(c.L, vol)) continue;
       const cell = neonBands.length ? rng.pick(neonBands) : pickCell(c, 'band', rng);
       c.out.flats.push({
@@ -1176,9 +1154,8 @@ const PAINT_ROAD_GAP = 14;
 
 // Seongsu: one big painted Korean name on the street wall of a warehouse, washed by warm lamps.
 // buildings publishes `blank` (same rule as its facade); without it, fall back to that rule here.
-function isBlank(f: BuildingFace, b: BuildingSpec, base: BaseArchetype): boolean {
-  const flag = (f as BuildingFace & { blank?: boolean }).blank;
-  return flag ?? windowStyle(base, faceRole(b, f.side), b.seed).type === FACADE.plain;
+function isBlank(f: SignFace, b: BuildingSpec, base: BaseArchetype): boolean {
+  return f.blank ?? windowStyle(base, faceRole(b, f.side), b.seed).type === FACADE.plain;
 }
 
 function placePaint(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): void {
@@ -1201,15 +1178,15 @@ function placePaint(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): void {
   if (!pick) return;
   const { f, fi } = pick;
   // Big painted name across more than half the wall (SEOUL.md 4.3 brick).
-  const usable = f.width - 2 * EDGE_IN;
-  const w = Math.min(18, usable * 0.8);
+  const span = f.width - 2 * EDGE_IN;
+  const w = Math.min(18, span * 0.8);
   if (w < 5) return;
   const y0 = b.baseY + b.groundFloorH + rng.range(0.6, 1.4);
   // Lettering shrinks to fit low warehouses: the lamps above must stay on the wall.
   const room = (f.y1 - TIER_MARGIN - y0) / (PAINT_RISE - PAINT_BELOW);
   const h = Math.min(3, Math.max(1.4, w / 5), room);
   if (h < 1.2) return;
-  const uc = rng.range(-(usable - w) / 2, (usable - w) / 2);
+  const uc = rng.range(-(span - w) / 2, (span - w) / 2);
   const cell = pickCell(c, 'paint', rng);
   if (cell < 0) return;
   // The paint shader's quad (glow.ts PAINT_*) spans the lamps above and some padding: the whole
@@ -1263,13 +1240,14 @@ export function signCount(P: Placement): number {
 
 // Over budget, drop signs in tiers: side-street shop signs outside hot districts first, then
 // hot-district shop signs, then any other wall sign. A no-op when the map fits (v2).
-function thinToBudget(c: Ctx, budget: number): void {
+function thinToBudget(
+  c: Ctx,
+  budget: number,
+  mainGapIndex: () => (x: number, z: number) => number,
+): void {
   const excess = signCount(c.out) - budget;
   if (excess <= 0) return;
-  const mainGap = roadGapIndex(
-    { roads: c.L.roads.filter((r) => r.kind === 'arterial') },
-    MAIN_ROAD_GAP,
-  );
+  const mainGap = mainGapIndex();
   const tier = (s: FlatSign): number => {
     const shop = s.kind === 'band' || s.kind === 'blade';
     if (s.wash) return 6;
@@ -1302,7 +1280,7 @@ export interface PlacementOptions {
 // (y0 + 2 ≤ y ≤ y1 − 2, 1 m in from the edges) and never cut into any building solid.
 export function placeSigns(
   L: Layout,
-  faces: readonly (readonly BuildingFace[])[],
+  faces: readonly (readonly SignFace[])[],
   cat: Catalog,
   opts: PlacementOptions = {},
 ): Placement {
@@ -1320,9 +1298,10 @@ export function placeSigns(
   let ringBudget = opts.maxRings ?? 14;
   let mediaCount = 0;
   let giantCount = 0;
-  let mediaGapIndex: ((x: number, z: number) => number) | undefined;
-  const mediaGap = (): ((x: number, z: number) => number) =>
-    (mediaGapIndex ??= roadGapIndex(
+  // Exact up to MEDIA_MAIN_GAP, which also covers thinToBudget's MAIN_ROAD_GAP test.
+  let mainGapIndex: ((x: number, z: number) => number) | undefined;
+  const mainGap = (): ((x: number, z: number) => number) =>
+    (mainGapIndex ??= roadGapIndex(
       { roads: L.roads.filter((r) => r.kind === 'arterial') },
       MEDIA_MAIN_GAP,
     ));
@@ -1331,8 +1310,12 @@ export function placeSigns(
   // Unbuilt districts (palace grounds, parks) stay dark: no sign of any kind.
   // Landmarks whose real shape departs from their tier boxes only get signs once buildings marks
   // which faces are usable; until then no face-mounted sign may float in the air beside them.
-  const flagged = (id: number): boolean =>
-    (faces[id] ?? []).some((f) => (f as BuildingFace & { usable?: boolean }).usable !== undefined);
+  const flagged = (id: number): boolean => (faces[id] ?? []).some((f) => f.usable !== undefined);
+  const crowns = new Map<string, number>();
+  cat.cells.forEach((k, i) => {
+    if (k.kind === 'crown' && !crowns.has(k.key)) crowns.set(k.key, i);
+  });
+  const crownCell = (key: string): number => crowns.get(key) ?? -1;
   const lit = L.buildings.filter(
     (b) => !isUnbuilt(b.district) && (!b.tags.landmark || flagged(b.id)),
   );
@@ -1342,9 +1325,13 @@ export function placeSigns(
     const zone = zoneDelay(b.district, rng);
     // Media screens share c.out.screens, so giant screens keep their own count (5.1: 15–24).
     if (b.h >= 160 && giantCount < maxScreens) {
-      const before = c.out.screens.length;
-      placeScreens(c, b, rng, zone, Math.min(b.h >= 250 ? 2 : 1, maxScreens - giantCount));
-      giantCount += c.out.screens.length - before;
+      giantCount += placeScreens(
+        c,
+        b,
+        rng,
+        zone,
+        Math.min(b.h >= 250 ? 2 : 1, maxScreens - giantCount),
+      );
     }
     if (signForm(b) === 'cylinderTower' && b.h >= 60) {
       ringBudget -= placeRings(c, b, rng, zone, ringBudget);
@@ -1354,7 +1341,7 @@ export function placeSigns(
     if ((tagged || mediaCount < MEDIA_MAX) && b.h >= 50 && districtSigns(b.district).media) {
       const a = signForm(b);
       if (TOWERS.has(a) || a === 'officeSlab') {
-        const ok = placeMediaScreen(c, b, rng, zone, mediaGap());
+        const ok = placeMediaScreen(c, b, rng, zone, mainGap());
         if (ok && !tagged) mediaCount++;
       }
     }
@@ -1390,16 +1377,13 @@ export function placeSigns(
       for (let k = 0; k < (d.vtextCount ?? 1); k++) placeVText(c, b, rng, zone, d.vtextMinH);
     }
     if (b.tags.corp) {
-      const cell = cat.cells.findIndex((k) => k.kind === 'crown' && k.key === b.tags.corp);
-      placeCrown(c, b, rng, zone, cell, 2);
+      placeCrown(c, b, rng, zone, crownCell(b.tags.corp), 2);
     } else if (a === 'apartmentSlab' && b.tags.complex) {
-      const cell = cat.cells.findIndex((k) => k.kind === 'crown' && k.key === b.tags.complex);
-      placeCrown(c, b, rng, zone, cell, 1);
+      placeCrown(c, b, rng, zone, crownCell(b.tags.complex), 1);
     } else if ((tower || a === 'officeSlab') && b.h >= 40 && rng.chance(0.3)) {
       placeCrown(c, b, rng, zone, pickCell(c, 'crown', rng), 1);
     } else if (a === 'warehouse' && rng.chance(0.25)) {
-      const cell = cat.cells.findIndex((k) => k.kind === 'crown' && k.key === CARGO_CROWN.name);
-      placeCrown(c, b, rng, zone, cell, 1);
+      placeCrown(c, b, rng, zone, crownCell(CARGO_CROWN.name), 1);
     }
     if (b.tags.cross)
       placeCross(c, b, rng, baseKind(b.district) === 'hillside' ? rng.range(0.62, 0.8) : zone);
@@ -1427,10 +1411,6 @@ export function placeSigns(
     }
   }
   placeBanners(c, createRng(seed + 99));
-  thinToBudget(c, signBudget(L) - (opts.reserved ?? 0));
+  thinToBudget(c, signBudget(L) - (opts.reserved ?? 0), mainGap);
   return c.out;
-}
-
-export function hostTier(b: BuildingSpec, f: BuildingFace): Tier | undefined {
-  return f.stack === 0 ? b.tiers[f.tier] : b.twin?.[f.tier];
 }
