@@ -160,8 +160,12 @@ export interface SolidInstance {
   minPx?: number;
 }
 
-/** On-screen tube width (px) at which the thin-tube cap is full, and where it ends. */
-export const THIN_TUBE_PX = { full: 3, none: 8 } as const;
+/**
+ * Thin-tube cap by on-screen width (px): up to `dot` a tube keeps a small glow (luminance
+ * `dotPeak`); from `bar` it is held just under the bloom threshold, where its bloom would grow into
+ * a blob wider than the bar; over `fall` the cap fades out for near tubes.
+ */
+export const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
 const f1 = (v: number): string => v.toFixed(1);
 
 export function emissiveSolidMaterial(
@@ -221,10 +225,9 @@ export function emissiveSolidMaterial(
           on *= mix(0.12, 1.0, step(vY, level));
         }
         vec3 col = vCol * uGain * on * uAlpha;
-        // A tube a few pixels wide would bloom into a blob wider than itself: keep it under the
-        // bloom threshold so it stays a bar.
-        float thin = 1.0 - smoothstep(${f1(THIN_TUBE_PX.full)}, ${f1(THIN_TUBE_PX.none)}, vPx);
-        col *= mix(1.0, min(1.0, ${f1(FAR_EMISSIVE.peak)} / max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 1e-4)), thin);
+        float thin = 1.0 - smoothstep(${f1(THIN_TUBE.fall[0])}, ${f1(THIN_TUBE.fall[1])}, vPx);
+        float peak = mix(${f1(THIN_TUBE.dotPeak)}, ${f1(FAR_EMISSIVE.peak)}, smoothstep(${f1(THIN_TUBE.dot)}, ${f1(THIN_TUBE.bar)}, vPx));
+        col *= mix(1.0, min(1.0, peak / max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 1e-4)), thin);
         #ifdef USE_FOG
           if (uFarDim > 0.5) col = farEmissive(col, vFogDepth);
         #endif
