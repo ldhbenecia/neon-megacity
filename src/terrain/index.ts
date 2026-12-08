@@ -3,7 +3,6 @@ import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
 import { NIGHT_FILL_AMBIENT } from '../core/palette';
 import type { Ctx, CityModuleInstance } from '../core/types';
-import { buildChannel, buildGround } from './ground';
 import { createRidges, type RidgeEnv } from './ridges';
 import { createRim } from './rim';
 import { nearRidge } from './shape';
@@ -18,7 +17,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   // a slope factor grows to tens of metres at grazing angles and lets buried geometry show through.
   const rim = createRim(nearRidge());
   const pre = takePrebuilt('terrain', LAYOUT);
-  const groundGeo = pre ? unpackGeometry(pre.ground) : buildGround();
+  const groundGeo = unpackGeometry(pre.ground);
   const groundMat = new THREE.MeshStandardMaterial({
     name: 'TerrainGround',
     vertexColors: true,
@@ -35,7 +34,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   ground.matrixAutoUpdate = false;
   group.add(ground);
 
-  const channelGeo = pre ? unpackGeometry(pre.channel) : buildChannel();
+  const channelGeo = unpackGeometry(pre.channel);
   const channelMat = new THREE.MeshStandardMaterial({
     name: 'RiverChannel',
     vertexColors: true,

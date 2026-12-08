@@ -29,14 +29,7 @@ import {
   chunkIndex,
   type ChunkGrid,
 } from './params';
-import {
-  ROAD_Y,
-  SIDEWALK_H,
-  buildRoads,
-  buildSidewalks,
-  createWetMaterial,
-  puddleTexture,
-} from './roads';
+import { ROAD_Y, SIDEWALK_H, createWetMaterial, puddleTexture } from './roads';
 import { alleyRetaining, stair, tree } from './street';
 
 function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
@@ -289,12 +282,12 @@ export function init(ctx: Ctx): CityModuleInstance {
   }
 
   const pre = takePrebuilt('buildings', LAYOUT);
-  const puddle = puddleTexture(LAYOUT.seed, pre?.puddle);
+  const puddle = puddleTexture(pre.puddle);
   const wet = { value: 0.55 };
   const roadMat = createWetMaterial('road', puddle, wet, 0.6);
   const walkMat = createWetMaterial('sidewalk', puddle, wet, 0.7);
-  const roadGeo = pre ? unpackGeometry(pre.roads) : buildRoads(LAYOUT);
-  const walkGeo = pre ? unpackGeometry(pre.walks) : buildSidewalks(LAYOUT);
+  const roadGeo = unpackGeometry(pre.roads);
+  const walkGeo = unpackGeometry(pre.walks);
   geometries.push(roadGeo, walkGeo);
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
