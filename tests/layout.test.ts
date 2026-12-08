@@ -77,6 +77,7 @@ import {
   toLocal,
 } from '../src/city/math';
 import { fbm1 } from '../src/city/noise';
+import { LANDMARK_DEFS } from '../src/city/landmarks';
 
 const EPS = 1e-6;
 const B = LAYOUT.buildings;
@@ -107,11 +108,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1413,
-        "buildings": 5585,
-        "digest": "43dcc67c",
-        "roads": 1158,
-        "slots": 3244,
+        "blocks": 1405,
+        "buildings": 5519,
+        "digest": "bbd915a8",
+        "roads": 1165,
+        "slots": 3211,
       }
     `);
   });
@@ -144,7 +145,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(mega).toBeLessThanOrEqual(28);
   });
 
-  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 500 m and 여의도 430 m', () => {
+  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 555 m and 여의도 430 m', () => {
     const sorted = [...B].sort((a, b) => b.h - a.h);
     const top = sorted[0]!;
     expect(top.h).toBe(600);
@@ -152,14 +153,18 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(top.tags.landmark).toBe('yongsan-apex');
     expect(Math.hypot(top.x - SKYLINE_PEAK.x, top.z - SKYLINE_PEAK.z)).toBeLessThan(260);
     const mark = (id: string) => B.find((b) => b.tags.landmark === id)!;
-    expect(mark('jamsil-blade').h).toBe(500);
+    expect(mark('jamsil-blade').h).toBe(555);
     expect(mark('jamsil-blade').archetype).toBe('taperTower');
     expect(sorted[1]!.tags.landmark).toBe('jamsil-blade');
     expect(mark('yeouido-gold').h).toBe(430);
     expect(mark('yeouido-gold').zoneId).toBe('yeouido');
     for (const b of B.filter((x) => x.h >= MEGA_MIN_H)) expect(b.district).toBe('megacore');
     const ids = LAYOUT.landmarks.map((l) => l.id).sort();
-    expect(ids).toEqual(['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-gold', 'yongsan-apex']);
+    expect(ids).toEqual(
+      ['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-gold', 'yongsan-apex']
+        .concat(LANDMARK_DEFS.map((d) => d.id))
+        .sort(),
+    );
   });
 
   it('grows each megacore into a stepped tower cluster (manager review)', () => {
@@ -854,7 +859,7 @@ describe('layout v3: building names', () => {
 });
 
 describe('layout v3: palace grounds', () => {
-  const palace = B.filter((b) => b.archetype === 'palaceHall');
+  const palace = B.filter((b) => b.archetype === 'palaceHall' && !b.tags.landmark);
   const walls = LAYOUT.palaceWalls;
 
   it('places every 경복궁 building by name, with its role, inside the walls', () => {
