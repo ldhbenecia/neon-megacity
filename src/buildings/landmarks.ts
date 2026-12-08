@@ -1,10 +1,20 @@
 // Landmark towers (SEOUL.md 4.5): location and height ratio follow the real skyline; the forms
 // are this city's own. Each replaces the spec's tier stack and stays inside its footprint.
 import { NEON } from '../core/palette';
-import type { BuildingSpec, LandmarkId } from '../city/types';
-import { UNIT_CYL12, UNIT_CYL8, type GeoBuilder, type Style } from './builder';
+import { LANDMARK_DEFS } from '../city/landmarks';
+import type { BuildingSpec, LandmarkId, LandmarkKind } from '../city/types';
+import {
+  UNIT_CONE8,
+  UNIT_CYL12,
+  UNIT_CYL8,
+  UNIT_DOME,
+  UNIT_DOME_FINE,
+  type GeoBuilder,
+  type Style,
+} from './builder';
+import { gateTower } from './gyeongbok';
 import { band, glow, plain, rectOutline, walls, type Outline, type P2 } from './shapes';
-import { frame } from './seoul';
+import { SEOUL_COLORS, frame } from './seoul';
 
 /** Curtain-wall style for a wall of length `len`; tier 0 gets the lobby storefront. */
 export type WallStyle = (len: number, tier: number) => Style;
@@ -26,6 +36,14 @@ export function emitLandmark(
   lv: 0 | 1 | 2,
 ): boolean {
   const c: Ctx = { g, spec, wall, roof, lv };
+  switch (KIND.get(id)) {
+    case 'cityGate':
+      cityGate(c, id === 'heunginjimun');
+      return true;
+    case 'stationHall':
+      stationHall(c);
+      return true;
+  }
   switch (id) {
     case 'yongsan-apex':
       yongsanApex(c);
@@ -40,6 +58,8 @@ export function emitLandmark(
       return false;
   }
 }
+
+const KIND = new Map<LandmarkId, LandmarkKind>(LANDMARK_DEFS.map((d) => [d.id, d.kind]));
 
 function prism(c: Ctx, o: Outline, y0: number, y1: number, tier: number, bottom = false): void {
   walls(c.g, o, y0, y1, (_i, len) => c.wall(len, tier));
@@ -271,4 +291,85 @@ export function palaceWall(
     g.box(p.x, y0, p.z, seg + 0.6, height + 0.6, width, rot, wall);
     g.box(p.x, y0 + height + 0.6, p.z, seg + 0.6, 0.5, width + 0.8, rot, tile);
   }
+}
+
+/**
+ * City gate (흥인지문, 숭례문; SEOUL.md 4.5): stone base with one arched opening and a two-storey
+ * gate tower under hipped roofs, all inside the footprint. When the footprint is deep enough
+ * (흥인지문), the gate takes its local -z end and the half-round outer wall (옹성) fills +z.
+ * Warm uplight on the base at night, near only.
+ */
+function cityGate(c: Ctx, ongseong: boolean): void {
+  const { spec, g } = c;
+  const P = frame(spec.x, spec.z, spec.rotY);
+  const gateD = Math.min(spec.d, spec.w * 0.46);
+  const r = spec.w * 0.38;
+  const wallT = 3;
+  const roomy = spec.d >= gateD + r * 0.75 + wallT;
+  const oz = ongseong && roomy ? -(spec.d - gateD) / 2 : 0;
+  const [gx, , gz] = P(0, 0, oz);
+  const gate: BuildingSpec = { ...spec, x: gx, z: gz, d: gateD };
+  gateTower(g, gate, c.lv, [[0, spec.w * 0.09]], true);
+  if (ongseong && roomy) {
+    const stone = plain(0x7a766c, 0.9);
+    const n = c.lv === 2 ? 5 : 9;
+    const z0 = oz + gateD / 2;
+    const seg = (Math.PI * r) / n + 0.6;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * ((i + 0.5) / n);
+      const [x, , z] = P(Math.cos(a) * r, 0, z0 + Math.sin(a) * r * 0.75);
+      g.box(x, spec.baseY, z, seg, spec.h * 0.3, wallT, spec.rotY - (a - Math.PI / 2), stone);
+    }
+  }
+  if (c.lv === 0) {
+    const o = rectOutline(gx, gz, spec.w + 0.4, gateD + 0.4, spec.rotY);
+    band(g, o, spec.baseY + spec.h * 0.42 - 0.4, 0.25, 0.08, glow(SEOUL_COLORS.uplight, 0.7));
+  }
+}
+
+/**
+ * Old station hall (옛 서울역): a red-brick body with pale stone trim, taller end pavilions and a
+ * central drum and dome with a small lantern, reaching spec.h, all inside the footprint. Tall dark
+ * window slots; a warm band along the base at night, near only.
+ */
+function stationHall(c: Ctx): void {
+  const { spec, g } = c;
+  const H = spec.h;
+  const y0 = spec.baseY;
+  const W = spec.w;
+  const D = spec.d;
+  const brick = plain(SEOUL_COLORS.brick[0], 0.85);
+  const trim = plain(0xb8b0a0, 0.8);
+  const slate = plain(0x3a3f44, 0.7);
+  const bodyH = H * 0.5;
+  g.box(spec.x, y0, spec.z, W, bodyH, D, spec.rotY, brick, true);
+  const P = frame(spec.x, spec.z, spec.rotY);
+  for (const sgn of [-1, 1]) {
+    const [x, , z] = P(sgn * W * 0.41, 0, 0);
+    g.box(x, y0, z, W * 0.16, H * 0.6, D, spec.rotY, brick);
+    g.place(UNIT_CONE8, x, y0 + H * 0.6, z, W * 0.08, H * 0.08, D * 0.45, spec.rotY, slate);
+  }
+  const body = rectOutline(spec.x, spec.z, W, D, spec.rotY);
+  band(g, body, y0 + bodyH - 0.8, 0.8, 0.25, trim);
+  if (c.lv < 2) band(g, body, y0 + bodyH * 0.45, 0.5, 0.15, trim);
+  const r = D * 0.3;
+  const drumH = H * 0.14;
+  g.place(UNIT_CYL12, spec.x, y0 + bodyH, spec.z, r, drumH, r, spec.rotY, trim);
+  const domeY = y0 + bodyH + drumH;
+  const domeRise = H * 0.26;
+  const dome = c.lv === 0 ? UNIT_DOME_FINE : UNIT_DOME;
+  g.place(dome, spec.x, domeY, spec.z, r * 1.05, domeRise, r * 1.05, 0, plain(0x4a5a52, 0.6));
+  const lantern = y0 + H - (domeY + domeRise);
+  g.place(UNIT_CYL8, spec.x, domeY + domeRise, spec.z, r * 0.18, lantern, r * 0.18, 0, trim);
+  if (c.lv === 2) return;
+  const dark = plain(0x0e0d0c, 0.6);
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const lx = -W * 0.32 + (W * 0.64 * i) / (n - 1);
+    for (const sgn of [-1, 1]) {
+      const [x, , z] = P(lx, 0, sgn * (D / 2 + 0.05));
+      g.box(x, y0 + H * 0.08, z, 1.6, H * 0.26, 0.2, spec.rotY, dark);
+    }
+  }
+  if (c.lv === 0) band(g, body, y0 + 0.2, 0.25, 0.1, glow(SEOUL_COLORS.uplight, 0.6));
 }
