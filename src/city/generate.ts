@@ -232,6 +232,22 @@ const inKeepout = (keepout: readonly Obb[], x: number, z: number, pad: number): 
     return Math.abs(l.x) <= k.hw + pad && Math.abs(l.z) <= k.hd + pad;
   });
 
+/**
+ * Side midpoints of a lot are low enough (height only; corners and centre cover forest): a long
+ * lot along a mountain foot can rise between its corners.
+ */
+function sidesFlat(corners: readonly Vec2[], zone: DistrictZone): boolean {
+  if (zone.kind === 'hillside') return true;
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i] as Vec2;
+    const b = corners[(i + 1) % 4] as Vec2;
+    const mx = (a.x + b.x) / 2;
+    const mz = (a.z + b.z) / 2;
+    if (onRange(mx, mz) && terrainHeight(mx, mz) > FLAT_GROUND) return false;
+  }
+  return true;
+}
+
 const PALACE_FRONT: Obb = {
   x: (PALACE_RECT.x0 + PALACE_RECT.x1) / 2,
   z: PALACE_RECT.z1 + PALACE_FRONT_DEPTH / 2,
@@ -613,17 +629,7 @@ function buildLots(
       if (!waterClear(p.x, p.z, RIVER_CLEARANCE)) return false;
       if (!buildableGround(zone, p.x, p.z)) return false;
     }
-    // Side midpoints too (height only; corners and centre covered forest): a long lot along a
-    // mountain foot can rise between its corners.
-    if (zone.kind !== 'hillside') {
-      for (let i = 0; i < 4; i++) {
-        const a = corners[i] as Vec2;
-        const b = corners[(i + 1) % 4] as Vec2;
-        const mx = (a.x + b.x) / 2;
-        const mz = (a.z + b.z) / 2;
-        if (onRange(mx, mz) && terrainHeight(mx, mz) > FLAT_GROUND) return false;
-      }
-    }
+    if (!sidesFlat(corners, zone)) return false;
     if (obbOverlap(o, PALACE_FRONT, -1e-6)) return false;
     if (KEEPOUT.some((k) => k !== own && obbOverlap(o, k, 4))) return false;
     if (obstacles.blocked(o)) return false;
@@ -636,13 +642,15 @@ function buildLots(
   /** Local rectangle (u0..u1, v0..v1) around block center c is free of obstacles. */
   const clear = (c: Vec2, r: LocalRect, rotY: number): boolean => {
     const mid = toWorld((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, rotY);
-    return !obstacles.blocked({
+    const o: Obb = {
       x: c.x + mid.x,
       z: c.z + mid.z,
       hw: (r.u1 - r.u0) / 2,
       hd: (r.v1 - r.v0) / 2,
       rotY,
-    });
+    };
+    // A block's alleys run inside this rectangle, so it must not reach a landmark site either.
+    return !obstacles.blocked(o) && !KEEPOUT.some((k) => obbOverlap(o, k, 0));
   };
 
   placeLandmarks();
@@ -912,7 +920,8 @@ function buildLots(
       const obb = sites.get(def.id);
       if (!def.fallback || !obb) continue;
       const zone = zoneAt(obb.x, obb.z);
-      if (!accept(obb, zone, obb)) continue;
+      if (!accept(obb, zone, obb))
+        throw new Error(`landmark ${def.id}: site rejected by the lot pass`);
       const blockId = blocks.length;
       blocks.push({
         id: blockId,
@@ -1708,7 +1717,8 @@ function buildSpecs(
         d.archetype === 'showroomBox' ||
         (STOREFRONT_KINDS.has(lot.zone.kind) && rng.chance(0.4)) ||
         (d.archetype === 'hillHouse' && rng.chance(0.1)),
-      name: lot.palace?.name ?? lot.landmark?.name ?? fictionalName(rng, d.archetype, lot.zone),
+      // Every non-palace lot draws its fictional name, so a landmark keeps the shared stream as is.
+      name: lot.palace?.name ?? landmarkName(lot, fictionalName(rng, d.archetype, lot.zone)),
       ...(lot.palace ? { palacePart: lot.palace.part, palaceId: lot.palace.id } : {}),
     };
     if (d.archetype === 'hillHouse' || d.archetype === 'sangga') {
@@ -1716,7 +1726,7 @@ function buildSpecs(
     }
     if (d.corp) {
       tags.corp = d.corp;
-      tags.name = `${d.corp} 타워`;
+      tags.name = (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
     }
     if (d.archetype === 'apartmentSlab') {
       // Neighbouring slabs of one run form complexes of up to COMPLEX_SIZE, numbered per strip:
@@ -1782,6 +1792,7 @@ function buildSlots(
   buildings: readonly BuildingSpec[],
   bridges: readonly Bridge[],
   alleys: LotsResult['alleys'],
+  keepout: readonly Obb[],
 ): StreetSlot[] {
   const rng = zoneRng(seed, 'slots');
   const hash = new GridHash();
@@ -1793,6 +1804,7 @@ function buildSlots(
     for (const id of hash.query(obbBounds(probe))) {
       if (obbOverlap(footprints[id] as Obb, probe)) return false;
     }
+    if (inKeepout(keepout, p.x, p.z, 1)) return false;
     // Park strips (둔치) are fine; open water, 샛강 included, forest and the mountain feet are not.
     return (
       Math.abs(p.x) < HALF_X &&
@@ -1992,9 +2004,11 @@ function buildingHash(buildings: readonly BuildingSpec[]): GridHash {
 }
 
 /** Kind and name of the tower-field landmarks (the rest come from landmarks.ts). */
+const landmarkName = (lot: Lot, fiction: string): string => lot.landmark?.name ?? fiction;
+
 const TOWER_LANDMARKS: Partial<Record<LandmarkId, { kind: LandmarkKind; name: string }>> = {
   'yongsan-apex': { kind: 'apex', name: '용산 타워' },
-  'yeouido-gold': { kind: 'goldSlab', name: '여의도 금빛 타워' },
+  'yeouido-gold': { kind: 'steppedSlab', name: '여의도 타워' },
   'jamsil-blade': { kind: 'supertall', name: '잠실 타워' },
 };
 
@@ -2079,6 +2093,21 @@ function makeLandmarks(
  * sit anywhere on land), on buildable ground away from water, and clear of the named arterials,
  * highways, bridges, the palace forecourt and the other sites.
  */
+/** A 5 × 3 sample of the footprint is flat, dry, unwooded ground (the lake's water patch). */
+function interiorOpen(o: Obb): boolean {
+  for (let i = 0; i < 5; i++) {
+    for (let k = 0; k < 3; k++) {
+      const l = toWorld((i / 4 - 0.5) * 2 * o.hw, (k / 2 - 0.5) * 2 * o.hd, o.rotY);
+      const x = o.x + l.x;
+      const z = o.z + l.z;
+      const zone = zoneAt(x, z);
+      if (zone.kind === 'palace' || !waterClear(x, z, RIVER_CLEARANCE)) return false;
+      if (!buildableGround(zone, x, z) || terrainHeight(x, z) > FLAT_GROUND) return false;
+    }
+  }
+  return true;
+}
+
 function landmarkSites(
   named: readonly NamedRoad[],
   highways: readonly Highway[],
@@ -2145,6 +2174,8 @@ function landmarkSites(
       if (def.zone && zone.id !== def.zone) continue;
       if (pts.some((q) => !waterClear(q.x, q.z, RIVER_CLEARANCE))) continue;
       if (pts.some((q) => !buildableGround(zone, q.x, q.z))) continue;
+      if (!lake && !sidesFlat(obbCorners(o), zone)) continue;
+      if (lake && !interiorOpen(o)) continue;
       if (obbOverlap(o, PALACE_FRONT, -1e-6) || fixed.blocked(o)) continue;
       if ([...sites.values()].some((q) => obbOverlap(q, o, 6))) continue;
       sites.set(def.id, o);
@@ -2203,7 +2234,7 @@ export function generateLayout(seed = 2077): Layout {
     for (const id of b.buildingIds) (buildings[id] as BuildingSpec).blockId = i;
     b.id = i;
   });
-  const slots = buildSlots(seed, roads, buildings, bridges, alleys);
+  const slots = buildSlots(seed, roads, buildings, bridges, alleys, [...sites.values()]);
 
   return {
     seed,

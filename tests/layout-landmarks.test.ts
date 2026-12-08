@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
-import { pointSegmentDistance, toLocal, toWorld } from '../src/city/math';
+import { toLocal, toWorld } from '../src/city/math';
 import { waterSignedDistance } from '../src/city/river';
 import type { Landmark } from '../src/city/types';
 
@@ -67,16 +67,40 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     for (const b of LAYOUT.buildings) {
       expect(inLake(b.x, b.z, Math.max(b.w, b.d) / 2), `building ${b.id}`).toBe(false);
     }
+    // Lake rectangle grown by the road's half width: sample each road every 5 m.
     for (const r of LAYOUT.roads) {
-      const d = pointSegmentDistance(lake, r.a, r.b);
-      expect(d, `road ${r.id}`).toBeGreaterThan(Math.min(lake.w, lake.d) / 2);
+      const n = Math.ceil(Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) / 5);
+      for (let i = 0; i <= n; i++) {
+        const x = r.a.x + ((r.b.x - r.a.x) * i) / n;
+        const z = r.a.z + ((r.b.z - r.a.z) * i) / n;
+        expect(inLake(x, z, r.width / 2), `road ${r.id}`).toBe(false);
+      }
+    }
+    for (const s of LAYOUT.slots) {
+      expect(inLake(s.x, s.z, 1), `slot ${s.kind}`).toBe(false);
+    }
+  });
+
+  it('keeps the 반포 islands clear of every bridge deck', () => {
+    const l = mark('banpo-floating');
+    for (const br of LAYOUT.bridges) {
+      const n = Math.ceil(Math.hypot(br.b.x - br.a.x, br.b.z - br.a.z) / 4);
+      for (let i = 0; i <= n; i++) {
+        const p = {
+          x: br.a.x + ((br.b.x - br.a.x) * i) / n,
+          z: br.a.z + ((br.b.z - br.a.z) * i) / n,
+        };
+        const q = toLocal(p.x - l.x, p.z - l.z, l.rotY);
+        const out = Math.max(Math.abs(q.x) - l.w / 2, Math.abs(q.z) - l.d / 2);
+        expect(out, br.id).toBeGreaterThan(br.width / 2 + 5);
+      }
     }
   });
 
   it('uses Hangul or neutral names: no hanja, no brands', () => {
     for (const l of LAYOUT.landmarks) {
       expect(l.name, l.id).not.toMatch(/\p{Script=Han}/u);
-      expect(l.name, l.id).not.toMatch(/롯데|코엑스|세빛|두타|LOTTE|COEX/iu);
+      expect(l.name, l.id).not.toMatch(/롯데|코엑스|세빛|두타|삼성|LOTTE|COEX|SAMSUNG/iu);
     }
   });
 });

@@ -38,7 +38,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   // 동대문: the long curved silver hall by the old gate.
   {
     id: 'dongdaemun-plaza',
-    name: '동대문 디자인 광장',
+    name: '동대문 곡면 광장',
     kind: 'curvedHall',
     at: { x: 255, z: -712 },
     w: 120,
@@ -84,7 +84,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   // 종로: the tall office tower whose crown is an open ring.
   {
     id: 'jongno-tower',
-    name: '종로 타워',
+    name: '종로 링타워',
     kind: 'ringTower',
     at: { x: -100, z: -650 },
     w: 34,
@@ -95,8 +95,8 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   // 삼성: the low, long convention centre at 테헤란로's east end.
   {
-    id: 'samseong-convention',
-    name: '삼성 컨벤션센터',
+    id: 'yeongdong-hall',
+    name: '영동 전시장',
     kind: 'convention',
     at: { x: 990, z: 545 },
     w: 140,
@@ -133,7 +133,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'banpo-floating',
     name: '반포 수상섬',
     kind: 'floatingIslands',
-    at: { x: 140, z: 440 },
+    at: { x: 25, z: 440 },
     w: 80,
     d: 30,
     h: 14,
