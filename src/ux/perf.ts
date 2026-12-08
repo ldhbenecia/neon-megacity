@@ -56,7 +56,15 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     env.quality === 'ci'
       ? null
       : // Never constructed as manual: `quality.auto` gates it, so the picker can turn it back on.
-        new QualityController(env.quality, window.devicePixelRatio || 1, false);
+        new QualityController(
+          env.quality,
+          window.devicePixelRatio || 1,
+          false,
+          undefined,
+          // The screen, not the window: a narrow window on a large screen (iPad split view) keeps
+          // the large screen's caps.
+          window.screen.width * window.screen.height,
+        );
   const startDpr = controller ? controller.state.dpr : LOW_DPR;
   renderer.setPixelRatio(startDpr);
 

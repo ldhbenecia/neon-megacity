@@ -423,11 +423,30 @@ a Mac, low on touch devices; unreadable → medium. A pick in the panel (자동 
 
 **Controller** (`QualityController`, automatic mode only). Median frame time over 2 s (a median:
 a few long frames must not move the tier); the first 60 frames are skipped; a 2 s boot probe
-steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps high 1.5, medium 1, low 0.75,
-never above the device ratio), then the next tier, after 2 s above 20 ms. Up: after 8 s below
-18.2 ms (55 fps: a 60 Hz display never reports less than 16.7 ms), up to high; a step up that
-makes the median slow within 6 s is undone once and climbing stops for the session. At most one
-step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps below), then the next tier,
+after 2 s above 20 ms. Up: after 8 s below 18.2 ms (55 fps: a 60 Hz display never reports less
+than 16.7 ms), up to high; a step up that makes the median slow within 6 s is undone once and
+climbing stops for the session. At most one step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+
+**DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
+anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
+at most 2 and never above the device ratio: a 390×844 phone gets low 1.5, medium 2, high 2. Before
+this a phone (Safari's "Apple GPU" + touch → low) drew 292×633 pixels on a 1170×2532 screen.
+Phone emulation on the M4 (390×844, DPR 3, night, unthrottled, frame ms p50 / p95):
+
+| view, tier     | before: DPR, pixels | after: DPR, pixels | frame before → after  |
+| -------------- | ------------------- | ------------------ | --------------------- |
+| overview, low  | 0.75, 0.18 Mpx      | 1.5, 0.74 Mpx      | 2.8 / 4.5 → 2.8 / 4.1 |
+| overview, med. | 1, 0.33 Mpx         | 2, 1.32 Mpx        | 2.9 / 5.1 → 3.0 / 5.2 |
+| preset 6, low  | 0.75, 0.18 Mpx      | 1.5, 0.74 Mpx      | 2.5 / 3.0 → 2.6 / 3.1 |
+| preset 6, med. | 1, 0.33 Mpx         | 2, 1.32 Mpx        | 2.7 / 3.8 → 2.8 / 3.5 |
+
+The phone's low tier now draws as many pixels as the laptop's low tier (1200×675, 0.81 Mpx). The M4
+is not a phone GPU: on the laptop page, pixel cost is about 0.75 ms per Mpx (low 0.81 Mpx 5.2 ms,
+high 3.24 Mpx 7.0 ms, overview), so the extra 0.56 Mpx of the phone's low tier costs ~0.4 ms there
+and a few ms on a GPU several times slower. If that is too much, the controller steps DPR back
+down to 0.75. Bloom follows (its target is the CSS size × min(DPR, 1) × 0.5 at medium and low),
+so its first mip on the phone at low grows from 73 to 97 px across and loses most of its blocks.
 
 **Runtime rule.** No knob may change a material's program variant at runtime (the #31 / #42
 stalls): use intensity, visibility, instance counts, distances or render-target sizes. Light
@@ -436,7 +455,7 @@ stays compiled at boot (#141 hides instances, not the mesh). Every tier boots wi
 
 | knob (module, PR)                      | high                                                                                                                             | medium      | low                     |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------- |
-| DPR cap (ux, #87)                      | min(dpr, 1.5)                                                                                                                    | 1           | 0.75                    |
+| DPR cap on 1440×900+ (ux, #87)         | min(dpr, 1.5)                                                                                                                    | 1           | 0.75                    |
 | sun shadow map (lighting, #148)        | 2048²                                                                                                                            | 1024²       | 1024² kept, intensity 0 |
 | shadow refresh, minimum gap (lighting) | 1 s                                                                                                                              | 2 s         | none                    |
 | bloom blur mips (atmosphere, #148)     | 5                                                                                                                                | 4           | 3                       |
