@@ -185,3 +185,10 @@ Local e2e, `npm run shots` and `npm run perf` each serve `dist/` on a per-worktr
 hash to the same port the server fails to start: set `E2E_PORT`, `SHOTS_PORT` or `PERF_PORT`.
 
 `vite.config.ts` uses `base: process.env.BASE_PATH ?? './'`, so dev, preview, e2e and screenshots run with a relative base.
+
+## ux folder layout
+
+- `src/ux/index.ts` wires the rig, HUD, perf and the lazy UI chunk (`ui.ts`); pure decisions sit in tested functions (`startPose` in `presets.ts`, `QualityController` in `quality.ts`, `cardInfo.ts`), `?stats` hooks in `statsHooks.ts`.
+- The camera rig keeps modes and input events in `cameraRig.ts`; self-contained parts are factories next to it: `rigPicker.ts` (pointer rays, picking), `rigZoom.ts` (cursor-anchored log zoom), `rigWheel.ts` (wheel and Safari pinch), `rigCinematic.ts`, `rigKeys.ts` (move keys).
+- The control panel (`controls.ts`) wires sections from `panelWeather.ts`, `panelTimeline.ts`, `panelChips.ts`, `panelQuality.ts`; listeners go through `listen()` in `dom.ts`, which collects their removal for `dispose()`.
+- `src/main.ts` keeps `boot()` as the stage sequence; renderer, view, initial env, warm-up and the frame loop are named functions beside it. `scripts/cli.ts` holds what `shots` and `perf` share (argument parsing, label, build, preview server).
