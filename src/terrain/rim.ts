@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
+import { smoothstep } from '../city/math';
 import { RIDGE_COLORS } from '../core/palette';
 import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
 import { MAP_HALF_X, MAP_HALF_Z } from './shape';
@@ -29,8 +30,7 @@ export function rimBand(ridge: Pick<Ridge, 'radius'>): { start: number; end: num
 
 /** 0 inside, 1 at the near ridge: smoothstep over rimBand, as the shader does. */
 export function rimWeight(r: number, band: { start: number; end: number }): number {
-  const t = Math.min(1, Math.max(0, (r - band.start) / (band.end - band.start)));
-  return t * t * (3 - 2 * t);
+  return smoothstep(band.start, band.end, r);
 }
 
 export interface Rim {

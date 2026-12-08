@@ -103,6 +103,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   env.fillFactor = 0;
   const skyFill = new THREE.Color(0, 0, 0);
   const skyFillRgb: [number, number, number] = [0, 0, 0];
+  const zenithRgb: [number, number, number] = [0, 0, 0];
   env.skyFill = skyFill;
   const lastShadowSun = new THREE.Vector3(0, -1, 0);
   let lastShadowFrame: ShadowFrame | null = null;
@@ -169,11 +170,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     setSrgb(env.horizonColor, pal.horizonColor);
     setSrgb(env.skyColor, pal.skyColor);
     setSrgb(horizonAnti, pal.horizonAntiSun);
-    const zenith = env.skyColor;
-    fillColorAt(env.sunElevation, [zenith.r, zenith.g, zenith.b], NIGHT_FILL_AMBIENT, fillRgb);
-    fillColor.setRGB(fillRgb[0], fillRgb[1], fillRgb[2]);
-    skyFillAt(env.sunElevation, [zenith.r, zenith.g, zenith.b], DAY_SKY_FILL, skyFillRgb);
-    skyFill.setRGB(skyFillRgb[0], skyFillRgb[1], skyFillRgb[2]);
+    env.skyColor.toArray(zenithRgb);
+    fillColor.fromArray(fillColorAt(env.sunElevation, zenithRgb, NIGHT_FILL_AMBIENT, fillRgb));
+    skyFill.fromArray(skyFillAt(env.sunElevation, zenithRgb, DAY_SKY_FILL, skyFillRgb));
     env.neonGain = pal.neonGain;
     env.windowLitRatio = pal.windowLitRatio;
 
@@ -207,16 +206,16 @@ export function init(ctx: Ctx): CityModuleInstance {
     renderer.toneMappingExposure = pal.toneMappingExposure * settings.exposureTrim * env.powerOn;
 
     const u = sky.uniforms;
-    setSrgb(u.uZenith.value, pal.skyColor);
-    setSrgb(u.uHorizon.value, pal.horizonColor);
+    u.uZenith.value.copy(env.skyColor);
+    u.uHorizon.value.copy(env.horizonColor);
     u.uHorizonAnti.value.copy(horizonAnti);
     setSrgb(u.uGlow.value, pal.cityGlow, pal.cityGlowIntensity);
     setSrgb(u.uGround.value, pal.fogColor);
     u.uSunDir.value.copy(env.sunDirection);
-    setSrgb(u.uSunColor.value, pal.sunColor);
+    u.uSunColor.value.copy(key.color);
     u.uSunVis.value = THREE.MathUtils.clamp((env.sunElevation + 0.03) / 0.06, 0, 1);
     u.uMoonDir.value.copy(moonDir);
-    setSrgb(u.uMoonColor.value, pal.sunColor);
+    u.uMoonColor.value.copy(key.color);
     u.uMoonVis.value = env.nightFactor * THREE.MathUtils.clamp(moonDir.y / 0.05, 0, 1);
 
     const k = envKeyAt(t);

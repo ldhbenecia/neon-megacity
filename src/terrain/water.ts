@@ -72,7 +72,7 @@ const WATER_NORMAL = /* glsl */ `
 // water must be the colored city light in the environment map. Both changes fade in with uNight,
 // and the cap scales the highlight by its brightest channel so its hue stays.
 /** Share of the horizon color the river's body gives back by day (linear). */
-export const WATER_DAY_BODY = 0.05;
+const WATER_DAY_BODY = 0.05;
 
 const WATER_LIGHT = /* glsl */ `
 #include <lights_fragment_end>
@@ -119,7 +119,7 @@ const WATER_LIGHT = /* glsl */ `
 export interface Water {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   /** `night`: env.nightFactor; `zenith`, `horizon`: env.skyColor, env.horizonColor (linear). */
-  update(elapsed: number, night: number, zenith?: THREE.Color, horizon?: THREE.Color): void;
+  update(elapsed: number, night: number, zenith: THREE.Color, horizon: THREE.Color): void;
   dispose(): void;
 }
 
@@ -168,7 +168,7 @@ function appendFan(pos: number[], idx: number[], poly: readonly Vec2[]): void {
   }
 }
 
-export function buildWaterGeometry(): THREE.BufferGeometry {
+function buildWaterGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   const c = channelSlices();
@@ -240,8 +240,8 @@ export function createWater(ripples = true, rim?: Rim): Water {
     mesh,
     update(elapsed, night, zenith, horizon) {
       uNight.value = night;
-      if (zenith) uZenith.value.copy(zenith);
-      if (horizon) uHorizon.value.copy(horizon);
+      uZenith.value.copy(zenith);
+      uHorizon.value.copy(horizon);
       if (ripples) uTime.value = elapsed;
     },
     dispose() {

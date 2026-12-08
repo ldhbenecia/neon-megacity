@@ -2,9 +2,9 @@ import { allTiers, buildingTop } from '../city/queries';
 import type { BuildingSpec, Tier } from '../city/types';
 import { DAWN, DAY, NIGHT, PALETTE_KEYS, SUNSET, type PaletteKey, type RGB } from '../core/palette';
 
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-const smooth = (x: number): number => x * x * (3 - 2 * x);
-const smoothstep = (a: number, b: number, x: number): number => smooth(clamp01((x - a) / (b - a)));
+import { clamp, smoothstep } from '../city/math';
+
+const clamp01 = (x: number): number => clamp(x, 0, 1);
 
 export const CLOUD_LAYERS = { lowY: 650, highY: 1400 } as const;
 
@@ -20,7 +20,7 @@ export function wrapTime(t: number, period: number): number {
   return ((t % period) + period) % period;
 }
 
-export const FOG = {
+const FOG = {
   rainDensityGain: 0.5,
   rainBrighten: 0.12,
 } as const;
@@ -70,7 +70,7 @@ export const WETNESS = {
   rainThreshold: 0.05,
 } as const;
 
-export function isRaining(rain: number): boolean {
+function isRaining(rain: number): boolean {
   return rain >= WETNESS.rainThreshold;
 }
 
@@ -86,7 +86,7 @@ export function stepWetness(wetness: number, rain: number, dt: number): number {
 }
 
 /** Seconds for `env.rain` to cover ~95% of the gap to `env.rainTarget`. */
-export const RAIN_EASE_SECONDS = 4;
+const RAIN_EASE_SECONDS = 4;
 
 export function stepRain(rain: number, target: number, dt: number): number {
   const k = 1 - Math.exp((-3 * dt) / RAIN_EASE_SECONDS);
@@ -141,7 +141,7 @@ export function searchlightLevelAt(timeOfDay: number): number {
   while (i < PALETTE_KEYS.length - 2 && t >= (PALETTE_KEYS[i + 1] as { t: number }).t) i++;
   const a = PALETTE_KEYS[i] as { t: number; key: PaletteKey };
   const b = PALETTE_KEYS[i + 1] as { t: number; key: PaletteKey };
-  const w = b.t > a.t ? smooth(clamp01((t - a.t) / (b.t - a.t))) : 0;
+  const w = b.t > a.t ? smoothstep(a.t, b.t, t) : 0;
   const la = SEARCHLIGHT_LEVEL.get(a.key) ?? 0;
   const lb = SEARCHLIGHT_LEVEL.get(b.key) ?? 0;
   return la + (lb - la) * w;
@@ -254,8 +254,7 @@ export function rainPoolFor(tier: number): number {
 
 /** Lens drop amount: none in light and moderate rain, building up only in a downpour. */
 export function lensDropsFor(rain: number): number {
-  const t = Math.min(1, Math.max(0, (rain - 0.6) / 0.35));
-  return t * t * (3 - 2 * t);
+  return smoothstep(0.6, 0.95, rain);
 }
 
 /** Bloom blur mips drawn: 5, 4, 3. Fewer passes, same programs. */

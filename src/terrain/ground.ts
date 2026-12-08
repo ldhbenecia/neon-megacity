@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clamp } from '../city/math';
 import { LAYOUT, MOUNTAIN_RANGES, RIVER, isForest, terrainHeight, type Vec2 } from '../city/layout';
 import { TERRAIN_COLORS as TC } from '../core/palette';
 import {
@@ -33,11 +34,11 @@ import {
 // Cells dropped here must stay within bankReach(), or gaps open along the banks.
 const KEEP_DISTANCE = 6;
 /** Largest cell edge on the in-map mountains (m); the base grid is split until it is below. */
-export const MOUNTAIN_CELL = 8;
+const MOUNTAIN_CELL = 8;
 
 const c = (hex: number): THREE.Color => new THREE.Color().setHex(hex);
 
-export function groundPalette(): Record<
+function groundPalette(): Record<
   'urban' | 'hill' | 'wood' | 'forest' | 'rock' | ChannelPart,
   THREE.Color
 > {
@@ -73,7 +74,7 @@ function groundColor(
   );
   const n = noise2(x / 90, z / 90) * 0.65 + noise2(x / 23, z / 23) * 0.35;
   const forest = forestAt(y);
-  const wood = Math.max(outside, forest, hill * Math.min(1, Math.max(0, (n - 0.45) * 4)));
+  const wood = Math.max(outside, forest, hill * clamp((n - 0.45) * 4, 0, 1));
   out.copy(pal.urban).lerp(pal.hill, hill).lerp(pal.wood, wood).lerp(pal.forest, forest);
   // Crowns (high canopy) lighter, the gaps between stands darker.
   out.multiplyScalar((0.85 + 0.3 * n) * (1 - forest * 0.45 + forest * 0.9 * canopy));
@@ -83,7 +84,7 @@ function groundColor(
 const FOREST_START = 4;
 
 function forestAt(y: number): number {
-  return Math.min(1, Math.max(0, (y - FOREST_START) / 20));
+  return clamp((y - FOREST_START) / 20, 0, 1);
 }
 
 /** Height of tree crowns over forest ground (m); visual only, never negative. */
@@ -186,11 +187,9 @@ function canopyLift(
 ): number {
   const f = forestAt(y);
   if (f <= 0) return 0;
-  const inside = Math.min(1, Math.max(0, (mask(x, z) - 0.5) * 2));
+  const inside = clamp((mask(x, z) - 0.5) * 2, 0, 1);
   if (inside <= 0) return 0;
-  const keep = mast
-    ? Math.min(1, Math.max(0, (Math.hypot(x - mast.x, z - mast.z) - SUMMIT_FLAT) / 20))
-    : 1;
+  const keep = mast ? clamp((Math.hypot(x - mast.x, z - mast.z) - SUMMIT_FLAT) / 20, 0, 1) : 1;
   return CANOPY * f * inside * keep * canopy;
 }
 
@@ -222,8 +221,9 @@ export function buildGround(): THREE.BufferGeometry {
   const mast = mastAt();
   const vertex = (x: number, z: number): number => {
     const v = groundVertex(x, z);
-    const stands = v.y > 4 ? noise2(v.x / 14 + 31, v.z / 14 + 7) : 0;
-    const canopy = v.y > 4 ? stands * 0.7 + noise2(v.x / 5 + 3, v.z / 5 + 11) * 0.3 : 0;
+    const forested = v.y > FOREST_START;
+    const stands = forested ? noise2(v.x / 14 + 31, v.z / 14 + 7) : 0;
+    const canopy = forested ? stands * 0.7 + noise2(v.x / 5 + 3, v.z / 5 + 11) * 0.3 : 0;
     groundColor(x, v.y, z, canopy, pal, tmp);
     // The lift follows the stand-scale term only: the 5 m term on 8 m cells tilts steep slopes.
     pos.push(v.x, v.y + canopyLift(v.x, v.y, v.z, stands, mask, mast), v.z);
@@ -421,7 +421,7 @@ function tintRock(g: THREE.BufferGeometry, pal: Palette): void {
   for (let i = 0; i < pos.count; i++) {
     const f = forestAt(pos.getY(i));
     if (f <= 0) continue;
-    const steep = Math.min(1, Math.max(0, (1 - nor.getY(i) - 0.12) / 0.2));
+    const steep = clamp((1 - nor.getY(i) - 0.12) / 0.2, 0, 1);
     if (steep <= 0) continue;
     c.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(pal.rock, steep * f * 0.8);
     col.setXYZ(i, c.r, c.g, c.b);

@@ -19,7 +19,7 @@ export const SUN_PATH = {
 } as const;
 
 // Kept low on purpose so the moon shows above the ridges in the hero cameras.
-export const MOON_PATH = {
+const MOON_PATH = {
   rise: 0.79,
   span: 0.46,
   maxElevation: 28 * DEG,
@@ -149,12 +149,15 @@ export function advanceTime(
 
 export type EnvKey = 'night' | 'dawn' | 'day' | 'sunset';
 
-const KEY_NAMES = new Map<PaletteKey, EnvKey>([
-  [NIGHT, 'night'],
-  [DAWN, 'dawn'],
-  [DAY, 'day'],
-  [SUNSET, 'sunset'],
-]);
+export const ENV_KEY_PALETTE: Readonly<Record<EnvKey, PaletteKey>> = {
+  night: NIGHT,
+  dawn: DAWN,
+  day: DAY,
+  sunset: SUNSET,
+};
+const KEY_NAMES = new Map(
+  Object.entries(ENV_KEY_PALETTE).map(([env, pal]) => [pal, env as EnvKey] as const),
+);
 
 // Switches where paletteAt's smoothstep weight crosses 0.5.
 export function envKeyAt(timeOfDay: number): EnvKey {

@@ -11,7 +11,7 @@ import { createRng } from '../core/random';
 import type { Ctx } from '../core/types';
 import { TIME_WRAP, wrapTime } from './logic';
 
-export const STARS = {
+const STARS = {
   count: 1500,
   minElevationDeg: 25,
   // Must stay inside camera.far.

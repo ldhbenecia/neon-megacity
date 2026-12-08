@@ -20,7 +20,7 @@ import type { Ctx } from '../core/types';
 import { CLOUD_LAYERS, TIME_WRAP, wrapTime } from './logic';
 import { tileableFbm } from './noise';
 
-export const CLOUDS = {
+const CLOUDS = {
   lowY: CLOUD_LAYERS.lowY,
   highY: CLOUD_LAYERS.highY,
   size: 16000,

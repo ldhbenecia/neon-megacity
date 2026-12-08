@@ -7,7 +7,6 @@ import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
 import { createClouds } from './clouds';
 import { installFogChunks } from './fogChunks';
 import {
-  CLOUD_LAYERS,
   computeFog,
   mapFogScale,
   fogBrightness,
@@ -61,23 +60,20 @@ export function init(ctx: Ctx): CityModuleInstance {
   const stars = createStars(ctx);
   const clouds = createClouds(ctx, searchlights.spots, searchlights.colors);
   const rain = low ? null : createRain(ctx);
+  const post = createPost(ctx);
   // ux alone decides the tier (env.quality, ctx.onQuality); atmosphere only applies its knobs.
-  let floorTier = low ? 0 : userTier(env.quality);
-  let tier = -1;
+  let tier = low ? 0 : userTier(env.quality);
+  const applyClouds = (): void => clouds.setVisible(settings.clouds && skyExtrasFor(tier));
   const applyTier = (): void => {
-    const t = floorTier;
-    clouds.setVisible(settings.clouds && skyExtrasFor(t));
-    if (t === tier) return;
-    tier = t;
-    post?.setTier(t);
-    rain?.setTier(t);
+    applyClouds();
+    post?.setTier(tier);
+    rain?.setTier(tier);
   };
   const offQuality = ctx.onQuality((q) => {
     if (low) return;
-    floorTier = userTier(q);
+    tier = userTier(q);
     applyTier();
   });
-  const post = createPost(ctx);
   const previousRender = ctx.render;
   if (post) ctx.render = () => post.render();
   // main's compile stage calls this instead of renderer.compile: the HDR target needs
@@ -98,10 +94,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.add(settings, 'bloomScale', 0, 3, 0.01).name('Bloom ×');
   folder.add(settings, 'lens').name('Lens FX');
   folder.add(settings, 'lensDrops').name('Lens drops');
-  folder
-    .add(settings, 'clouds')
-    .name('Clouds')
-    .onChange(() => applyTier());
+  folder.add(settings, 'clouds').name('Clouds').onChange(applyClouds);
   folder.add(settings, 'searchlights').name('Searchlights');
   folder.add(settings, 'stars').name('Stars');
   folder.close();
@@ -179,7 +172,6 @@ export function init(ctx: Ctx): CityModuleInstance {
         elapsed,
         settings.searchlights && skyExtrasFor(tier) ? searchlightLevelAt(env.timeOfDay) : 0,
         fogK,
-        CLOUD_LAYERS.lowY,
       );
 
       cloudInputs.rain = r;

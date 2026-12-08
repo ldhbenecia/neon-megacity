@@ -1,17 +1,10 @@
 // Bakes happen at init only (4 keys), never per frame; lighting owns scene.environment.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DAWN, DAY, NEON, NIGHT, SUNSET, type NeonName, type PaletteKey } from '../core/palette';
+import { NEON, type NeonName, type PaletteKey } from '../core/palette';
 import { weighted } from '../city/archetypes';
 import { createRng } from '../core/random';
-import type { EnvKey } from './sun';
-
-const KEY_PALETTE: Record<EnvKey, PaletteKey> = {
-  night: NIGHT,
-  dawn: DAWN,
-  day: DAY,
-  sunset: SUNSET,
-};
+import { ENV_KEY_PALETTE, type EnvKey } from './sun';
 
 const PANEL_MIX: readonly (readonly [NeonName, number])[] = [
   ['neonRed', 0.2],
@@ -33,7 +26,7 @@ const BRIDGE_MIX: readonly (readonly [NeonName, number])[] = [
   ['windowWarm', 0.35],
   ['neonAmber', 0.25],
 ];
-const ENV_KEY_LIST: readonly EnvKey[] = ['night', 'dawn', 'day', 'sunset'];
+const ENV_KEY_LIST = Object.keys(ENV_KEY_PALETTE) as EnvKey[];
 const DOME_RADIUS = 100;
 const PANEL_RADIUS = 60;
 
@@ -147,7 +140,7 @@ export function createEnvMaps(renderer: THREE.WebGLRenderer, size = 256): EnvMap
   const cache = new Map<EnvKey, THREE.WebGLRenderTarget>();
 
   function bake(keyName: EnvKey): THREE.WebGLRenderTarget {
-    const key = KEY_PALETTE[keyName];
+    const key = ENV_KEY_PALETTE[keyName];
     const scene = new THREE.Scene();
     const domeGeo = new THREE.SphereGeometry(DOME_RADIUS, 32, 16);
     const domeMat = new THREE.ShaderMaterial({

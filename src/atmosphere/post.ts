@@ -232,12 +232,6 @@ export function createPost(ctx: Ctx): Post | null {
   const baseFactors = [...(uniform(composite, 'bloomFactors').value as number[])];
   let mips = bloom.nMips;
   let staleMips = false;
-  const applyMips = (): void => {
-    mips = bloomMipsFor(tier);
-    const f = uniform(composite, 'bloomFactors').value as number[];
-    for (let i = 0; i < f.length; i++) f[i] = i < mips ? (baseFactors[i] ?? 0) : 0;
-    staleMips = true;
-  };
 
   const finalUniforms = {
     tScene: { value: sceneTarget.texture },
@@ -266,15 +260,6 @@ export function createPost(ctx: Ctx): Post | null {
   let outColorSpace: string | null = null;
   let outToneMapping: ToneMapping | null = null;
 
-  const exposure = finalUniforms.toneMappingExposure;
-  const time = finalUniforms.uTime;
-  const aberration = finalUniforms.uAberration;
-  const vignette = finalUniforms.uVignette;
-  const grain = finalUniforms.uGrain;
-  const aspect = finalUniforms.uAspect;
-  const drops = finalUniforms.uDrops;
-  const bloomOnU = finalUniforms.uBloomOn;
-
   function resize(): void {
     const w = cssSize.x;
     const h = cssSize.y;
@@ -286,7 +271,7 @@ export function createPost(ctx: Ctx): Post | null {
     bloom.setSize(Math.max(2, Math.round(w * s)), Math.max(2, Math.round(h * s)));
     // Resized targets come back with undefined contents: clear the skipped mips again.
     staleMips = true;
-    aspect.value = w / Math.max(1, h);
+    finalUniforms.uAspect.value = w / Math.max(1, h);
   }
 
   function syncPixelRatio(): void {
@@ -421,7 +406,7 @@ export function createPost(ctx: Ctx): Post | null {
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
       if (bloomOn) renderBloom();
-      exposure.value = renderer.toneMappingExposure;
+      finalUniforms.toneMappingExposure.value = renderer.toneMappingExposure;
       renderer.setRenderTarget(null);
       finalQuad.render(renderer);
     },
@@ -430,18 +415,21 @@ export function createPost(ctx: Ctx): Post | null {
       bloom.radius = s.radius;
       bloom.threshold = s.threshold;
       bloomOn = s.strength > 0.005;
-      bloomOnU.value = bloomOn ? 1 : 0;
-      time.value = wrapTime(elapsed, TIME_WRAP.lens);
-      aberration.value = s.lens ? LENS.aberration : 0;
-      vignette.value = s.lens ? LENS.vignette : 0;
-      grain.value = s.lens ? LENS.grain : 0;
-      drops.value = s.drops;
+      const u = finalUniforms;
+      u.uBloomOn.value = bloomOn ? 1 : 0;
+      u.uTime.value = wrapTime(elapsed, TIME_WRAP.lens);
+      u.uAberration.value = s.lens ? LENS.aberration : 0;
+      u.uVignette.value = s.lens ? LENS.vignette : 0;
+      u.uGrain.value = s.lens ? LENS.grain : 0;
+      u.uDrops.value = s.drops;
     },
     setTier(t) {
       if (t === tier) return;
       tier = t;
-      applyMips();
-      resize();
+      mips = bloomMipsFor(tier);
+      const f = uniform(composite, 'bloomFactors').value as number[];
+      for (let i = 0; i < f.length; i++) f[i] = i < mips ? (baseFactors[i] ?? 0) : 0;
+      resize(); // resize가 staleMips를 세워 건너뛴 mip을 다시 지운다
     },
     dispose() {
       disposed = true;

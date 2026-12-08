@@ -1,5 +1,5 @@
 /** Upper bound for HDR values entering bloom and the final pass. */
-export const HDR_CAP = 64;
+const HDR_CAP = 64;
 
 // One NaN pixel spreads through the bloom mips into large black blocks. NaN fails every
 // comparison, and v != v folds away under fast math (ANGLE on Metal), so a channel is kept when
