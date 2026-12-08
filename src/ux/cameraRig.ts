@@ -28,6 +28,7 @@ import { createRigCinematic } from './rigCinematic';
 import { MOVE_KEYS, isHudButton, isTyping, keyboardStep } from './rigKeys';
 import { createRigPicker, toV3 } from './rigPicker';
 import { createRigZoom } from './rigZoom';
+import { attachWheelZoom } from './rigWheel';
 
 export interface RigDebug {
   mode: RigMode;
@@ -66,15 +67,6 @@ const CLICK_PX = 4;
 const TAP_PX = 6;
 const TAP_MS = 250;
 const DOUBLE_TAP_MS = 320;
-/** Safari's non-standard GestureEvent (not in lib.dom). */
-interface GestureLike {
-  scale?: number;
-  clientX?: number;
-  clientY?: number;
-}
-/** log-zoom per wheel pixel: a mouse notch (100 px) is ~1.27x. */
-const WHEEL_GAIN = 0.0022;
-const PINCH_GAIN = 0.012;
 const MIN_DISTANCE = CAMERA_LIMITS.minDistance;
 const _v = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
@@ -387,26 +379,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (flight) flight.duration = 0.8;
   };
 
-  const onWheel = (e: WheelEvent): void => {
-    if (e.target !== canvas) return;
-    // Capture phase on window: OrbitControls' own (undamped) wheel zoom never sees it.
-    e.preventDefault();
-    e.stopPropagation();
-    markInput();
-    cancelFlight();
-    steered();
-    const px = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
-    // Trackpad pinch arrives as ctrlKey wheel with deltaY of 1-5 per event, so it needs a far
-    // higher gain than a mouse notch (deltaY ~100) or two-finger scroll to feel like a pinch.
-    // Ctrl + a real mouse wheel (line mode or a ~100 px notch) keeps the wheel gain.
-    const pinch = e.ctrlKey && e.deltaMode === 0 && Math.abs(e.deltaY) < 50;
-    // Some Safari versions send ctrl+wheel alongside gesture* for one pinch: count it once.
-    if (pinch && gestureActive) return;
-    const gain = pinch ? PINCH_GAIN : WHEEL_GAIN;
-    const amount = clamp(-e.deltaY * px * gain * controls.zoomSpeed, -0.6, 0.6);
-    zoomBy(amount, e.clientX, e.clientY);
-  };
-
   const zoomBy = (amount: number, clientX: number, clientY: number): void => {
     if (mode === 'fly') {
       camera.getWorldDirection(_v);
@@ -415,37 +387,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     }
     zoom.request(amount, clientX, clientY, elapsed);
   };
-  // Safari reports trackpad pinch as gesture* events (scale since gesturestart). Page zoom is
-  // blocked everywhere in the app; only a pinch that starts on the canvas zooms the camera.
-  let gestureScale = 1;
-  let gestureActive = false;
-  let gestureOnCanvas = false;
-  let gestureAt = { x: 0, y: 0 };
-  const onGestureStart = (e: Event): void => {
-    e.preventDefault();
-    gestureActive = true;
-    gestureOnCanvas = e.target === canvas;
-    gestureScale = 1;
-    if (!gestureOnCanvas) return;
-    const g = e as GestureLike;
-    gestureAt = { x: g.clientX ?? canvas.clientWidth / 2, y: g.clientY ?? canvas.clientHeight / 2 };
-    markInput();
-    cancelFlight();
-    steered();
-  };
-  const onGestureChange = (e: Event): void => {
-    e.preventDefault();
-    const scale = (e as GestureLike).scale ?? 1;
-    if (!gestureOnCanvas || !(scale > 0)) return;
-    zoomBy(clamp(Math.log(scale / gestureScale), -0.6, 0.6), gestureAt.x, gestureAt.y);
-    gestureScale = scale;
-  };
-  const onGestureEnd = (e: Event): void => {
-    e.preventDefault();
-    gestureActive = false;
-    gestureOnCanvas = false;
-  };
-
   const look = (dx: number, dy: number): void => {
     yaw -= dx * LOOK_SENSITIVITY;
     pitch = clamp(pitch - dy * LOOK_SENSITIVITY, -1.45, 1.45);
@@ -542,10 +483,16 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     }
   };
 
-  window.addEventListener('wheel', onWheel, { capture: true, passive: false });
-  document.addEventListener('gesturestart', onGestureStart, { passive: false });
-  document.addEventListener('gesturechange', onGestureChange, { passive: false });
-  document.addEventListener('gestureend', onGestureEnd, { passive: false });
+  const detachWheel = attachWheelZoom(
+    canvas,
+    () => controls.zoomSpeed,
+    () => {
+      markInput();
+      cancelFlight();
+      steered();
+    },
+    zoomBy,
+  );
   window.addEventListener('keydown', onKeyDownCapture, { capture: true });
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -723,10 +670,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     },
     buildingPoint: () => picker.buildingPoint(),
     dispose() {
-      window.removeEventListener('wheel', onWheel, { capture: true });
-      document.removeEventListener('gesturestart', onGestureStart);
-      document.removeEventListener('gesturechange', onGestureChange);
-      document.removeEventListener('gestureend', onGestureEnd);
+      detachWheel();
       window.removeEventListener('keydown', onKeyDownCapture, { capture: true });
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
