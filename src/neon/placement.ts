@@ -10,7 +10,7 @@ import {
   type DistrictKind,
   type Layout,
   type Tier,
-  surfaceHeight,
+  roadSurfaceY,
 } from '../city/layout';
 import type { Catalog } from './catalog';
 import { CARGO_CROWN } from './content';
@@ -1112,7 +1112,7 @@ function placeBanners(c: Ctx, rng: Rng): void {
       const z = r.a.z + dir.z * t;
       const w = Math.min(r.width * 0.9 + 1, BANNER_MAX_W);
       const h = rng.range(0.8, 1.1);
-      const y0 = surfaceHeight(x, z) + rng.range(6, 8);
+      const y0 = roadSurfaceY(x, z, r) + rng.range(6, 8);
       const nearBlade = blades.some((f) => {
         const along = (f.x - x) * dir.x + (f.z - z) * dir.z;
         const off = (f.x - x) * across.x + (f.z - z) * across.z;
