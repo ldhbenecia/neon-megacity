@@ -1,3 +1,4 @@
+import { VALUE_NOISE_GLSL } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import { TERRAIN_COLORS } from '../core/palette';
 import type { Rim } from './rim';
@@ -6,22 +7,11 @@ import { buildWaterGeometry } from './waterGeometry';
 const WATER_PARS = /* glsl */ `
 uniform float uTime;
 varying vec2 vWaterXZ;
-float wHash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float wNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), u.x),
-             mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+${VALUE_NOISE_GLSL}
 vec2 wGrad(vec2 p) {
   float e = 0.15;
-  float c = wNoise(p);
-  return vec2(wNoise(p + vec2(e, 0.0)) - c, wNoise(p + vec2(0.0, e)) - c) / e;
+  float c = vnoise(p);
+  return vec2(vnoise(p + vec2(e, 0.0)) - c, vnoise(p + vec2(0.0, e)) - c) / e;
 }
 `;
 

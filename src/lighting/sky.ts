@@ -1,4 +1,5 @@
 // 달 원반은 여기 하나뿐. 별은 atmosphere가 그 위에 그린다.
+import { VALUE_NOISE_GLSL } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import { HORIZON_SIDE_GLSL } from './horizonGlsl';
 
@@ -26,18 +27,7 @@ uniform float uMoonVis;
 uniform float uLinearOut;
 varying vec3 vDir;
 ${HORIZON_SIDE_GLSL}
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
-             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+${VALUE_NOISE_GLSL}
 
 void main() {
   vec3 dir = normalize(vDir);

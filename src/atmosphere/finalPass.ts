@@ -9,7 +9,7 @@ import {
   type ToneMapping,
 } from 'three';
 import { TIME_WRAP } from './time';
-import { HASH_GLSL } from './noise';
+import { HASH12_GLSL } from '../core/shaders/glsl';
 import { HDR_SAFE_GLSL } from './hdrGuard';
 
 export const FINAL_VERTEX = /* glsl */ `
@@ -38,7 +38,7 @@ uniform float uNanView;
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
 varying vec2 vUv;
-${HASH_GLSL}
+${HASH12_GLSL}
 ${HDR_SAFE_GLSL}
 
 // 셀당 물방울 하나, 셀 밖으로 안 나간다(이웃 조회 없음). 격자 두 개로 줄 맞춤을 피한다

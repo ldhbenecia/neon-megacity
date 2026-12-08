@@ -1,9 +1,9 @@
+import { HASH12_GLSL, glslFloat } from '../core/shaders/glsl';
 import { NEON, WINDOW_MIX } from '../core/palette';
 import { BRICK_GRAZE, FACADE_DAY, NIGHT_FILL } from './colors';
 
-const glsl = (v: number): string => v.toFixed(4);
-
-const vec3 = (c: readonly [number, number, number]): string => `vec3(${c.map(glsl).join(', ')})`;
+const vec3 = (c: readonly [number, number, number]): string =>
+  `vec3(${c.map((v) => glslFloat(v)).join(', ')})`;
 
 export const VERT_PARS = /* glsl */ `
 attribute vec2 aFace;
@@ -33,11 +33,7 @@ uniform vec3 uWhite;
 uniform vec3 uDong;
 uniform vec3 uShop;
 
-float fhash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
+${HASH12_GLSL}
 float pulseI(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
 float fpulse(float x, float a, float b, float w) {
   w = max(w, 1e-4);
@@ -49,15 +45,15 @@ vec3 farDots(vec2 c, float s, float ratio, float density, float seed) {
   vec2 q = c / s;
   vec2 b = floor(q);
   vec2 w = fwidth(q);
-  float lit = step(fhash(b + seed * 29.0), ratio * 0.75 * density);
+  float lit = step(hash12(b + seed * 29.0), ratio * 0.75 * density);
   float dotM = fpulse(q.x, 0.3, 0.7, w.x) * fpulse(q.y, 0.3, 0.7, w.y);
-  vec3 col = mix(uWinColors[0], uWinColors[1], fhash(b + seed * 7.0 + 3.1));
+  vec3 col = mix(uWinColors[0], uWinColors[1], hash12(b + seed * 7.0 + 3.1));
   return col * (lit * dotM * 2.0);
 }
 
 vec4 roomLight(vec2 key, float office) {
-  float hC = fhash(key + 5.7);
-  float h2 = fhash(key + 11.3);
+  float hC = hash12(key + 5.7);
+  float h2 = hash12(key + 11.3);
   float warmT = ${WINDOW_MIX.windowWarm.toFixed(3)} - office * 0.25;
   float amberT = warmT + ${WINDOW_MIX.windowAmber.toFixed(3)};
   float coolT = amberT + ${WINDOW_MIX.windowCool.toFixed(3)} + office * 0.25;
@@ -88,9 +84,9 @@ vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
   float tz = (-R.z - p0.z) / d.z;
   float t = min(min(tx, ty), tz);
   vec3 h = p0 + d * t;
-  float hA = fhash(key + 31.7);
-  float hB = fhash(key + 47.3);
-  float hF = fhash(key + 59.1);
+  float hA = hash12(key + 31.7);
+  float hB = hash12(key + 47.3);
+  float hF = hash12(key + 59.1);
   vec3 wallC = mix(vec3(0.62, 0.56, 0.46), vec3(0.46, 0.52, 0.5), hA);
   vec3 floorC = mix(vec3(0.24, 0.15, 0.09), vec3(0.32, 0.3, 0.27), hB);
   vec3 col = wallC;
@@ -109,9 +105,9 @@ vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
   }
   float shade = 1.0 / (1.0 + dot(h - L, h - L) * 0.3);
   if (hF < 0.7) {
-    float fw0 = R.x * (0.1 + 0.3 * fhash(key + 61.0));
+    float fw0 = R.x * (0.1 + 0.3 * hash12(key + 61.0));
     float fw1 = min(R.x - 0.2, fw0 + R.x * (0.3 + 0.3 * hF));
-    float fz = R.z * (0.35 + 0.4 * fhash(key + 67.0));
+    float fz = R.z * (0.35 + 0.4 * hash12(key + 67.0));
     float fh = hF < 0.35 ? 0.75 : 0.95;
     float tb = boxHit(p0, d, vec3(fw0, 0.0, -fz - 0.9), vec3(fw1, fh, -fz));
     if (tb < t) {
@@ -147,7 +143,7 @@ export const FRAG_MAIN = /* glsl */ `
     float g = fParam;
     if (fShop > 0.5) {
       float bay = floor(f.x / 3.2);
-      float hb = fhash(vec2(bay, fSeed * 97.0));
+      float hb = hash12(vec2(bay, fSeed * 97.0));
       float bx = fract(f.x / 3.2);
       float mull = fpulse(f.x / 3.2, 0.03, 0.97, fwidth(f.x / 3.2));
       if (hb < 0.14) {
@@ -163,13 +159,13 @@ export const FRAG_MAIN = /* glsl */ `
         g *= 1.0 - shelves * 0.45 * fpulse(f.y / 0.45, 0.0, 0.18, fwidth(f.y / 0.45));
         float ux = f.x / 2.4;
         float uid = floor(ux);
-        float uh = fhash(vec2(uid, fSeed * 41.0));
+        float uh = hash12(vec2(uid, fSeed * 41.0));
         float objH = uh < 0.55 ? 0.95 : 1.5;
         float obj = step(0.3, uh) * fpulse(ux, 0.1, 0.9, fwidth(ux)) * step(f.y, objH);
         obj *= 1.0 - 0.6 * step(1.2, objH) * fpulse(f.y / 0.5, 0.0, 0.1, fwidth(f.y / 0.5));
-        float pc = (uid + 0.2 + 0.6 * fhash(vec2(uid, fSeed * 7.0 + 3.0))) * 2.4;
+        float pc = (uid + 0.2 + 0.6 * hash12(vec2(uid, fSeed * 7.0 + 3.0))) * 2.4;
         float dx = abs(f.x - pc);
-        float person = step(0.8, fhash(vec2(uid, fSeed * 13.0))) * (1.0 - step(0.3, uh));
+        float person = step(0.8, hash12(vec2(uid, fSeed * 13.0))) * (1.0 - step(0.3, uh));
         float head = 1.72 - dx * dx * 6.0 - f.y;
         float hw = fwidth(f.y);
         person *= (1.0 - smoothstep(0.16, 0.22, dx)) * smoothstep(-hw, hw, head);
@@ -240,7 +236,7 @@ export const FRAG_MAIN = /* glsl */ `
       cover = (1.0 - 2.0 * ax) * (by - ay);
       rect = vec4(ax, 1.0 - ax, ay, by);
       if (fParam > 0.0) {
-        present = step(fhash(id + fSeed * 31.0), fParam);
+        present = step(hash12(id + fSeed * 31.0), fParam);
         mask *= mix(present, 1.0, far);
         cover *= fParam;
       }
@@ -261,7 +257,7 @@ export const FRAG_MAIN = /* glsl */ `
         vec2 bw = fwidth(bc);
         float body = fpulse(bc.x, 0.05, 0.95, bw.x) * fpulse(bc.y, 0.12, 0.88, bw.y);
         body = mix(body, 0.82, smoothstep(0.25, 0.9, max(bw.x, bw.y)));
-        float bh = fhash(floor(bc) + fSeed * 17.0);
+        float bh = hash12(floor(bc) + fSeed * 17.0);
         fAlbedo *= mix(1.3, 0.82 + 0.3 * bh, body);
       }
     } else if (fType < 3.5) {
@@ -278,16 +274,16 @@ export const FRAG_MAIN = /* glsl */ `
       cover = (1.0 - 2.0 * ax) * (0.9 / chh);
       rect = vec4(ax, 1.0 - ax, 1.1 / chh, 2.0 / chh);
       float strip = fpulse(c.y, (chh - 0.42) / chh, (chh - 0.3) / chh, fw.y);
-      float segOn = step(fhash(vec2(floor(c.x / 2.0), id.y) + fSeed * 13.0), 0.85);
+      float segOn = step(hash12(vec2(floor(c.x / 2.0), id.y) + fSeed * 13.0), 0.85);
       corridor = strip * mix(segOn, 0.85, far);
     }
 
     vec2 key = unit + fSeed * vec2(113.1, 71.7);
-    float rowSel = fhash(vec2(id.y * 1.37, fSeed * 91.3));
+    float rowSel = hash12(vec2(id.y * 1.37, fSeed * 91.3));
     float lit = rowSel < 0.2
-      ? step(fhash(vec2(id.y * 1.7 + 3.1, fSeed * 53.1)), ratio)
-      : step(fhash(key), ratio);
-    float hT = fhash(key + 17.3);
+      ? step(hash12(vec2(id.y * 1.7 + 3.1, fSeed * 53.1)), ratio)
+      : step(hash12(key), ratio);
+    float hT = hash12(key + 17.3);
     if (hT < 0.002) lit = step(0.5, fract(uTime / (120.0 + 120000.0 * hT) + hT * 37.0));
 
     vec4 light = roomLight(key, office);
@@ -308,14 +304,14 @@ export const FRAG_MAIN = /* glsl */ `
       vec3 dl = vec3(dot(dv, tV), dot(dv, upV), dot(dv, nV));
       float roomW = roomCells * cw;
       float rx = roomCells > 1.5 ? fract(c.x / roomCells) * roomW : fr.x * cw;
-      vec3 R = vec3(roomW, chh, 3.5 + 4.0 * fhash(key + 23.1));
+      vec3 R = vec3(roomW, chh, 3.5 + 4.0 * hash12(key + 23.1));
       vec3 room = roomInterior(vec3(rx, fr.y * chh, 0.0), -dl, R, key, lightC, lit); // dv는 카메라 쪽
-      float hCur = fhash(key + 9.1);
+      float hCur = hash12(key + 9.1);
       if (hCur < 0.2) {
-        float level = 1.0 - (0.25 + 0.5 * fhash(key + 3.3));
+        float level = 1.0 - (0.25 + 0.5 * hash12(key + 3.3));
         float curtain = smoothstep(level - 0.02, level + 0.02, wy);
         float folds = 0.8 + 0.2 * sin(rx * 9.0 + hCur * 40.0);
-        vec3 cloth = mix(vec3(0.75, 0.68, 0.55), vec3(0.55, 0.6, 0.62), fhash(key + 71.0));
+        vec3 cloth = mix(vec3(0.75, 0.68, 0.55), vec3(0.55, 0.6, 0.62), hash12(key + 71.0));
         room = mix(room, cloth * folds * mix(vec3(0.006), lightC * 0.4, lit), curtain);
       }
       float mx = max(max(room.r, room.g), room.b);
@@ -341,16 +337,16 @@ export const FRAG_MAIN = /* glsl */ `
       fEmit = vec3(0.0);
       mask = 0.0;
       if (fShop > 0.5) {
-        float b = fhash(vec2(floor(f.x / 3.2), fSeed * 7.0));
+        float b = hash12(vec2(floor(f.x / 3.2), fSeed * 7.0));
         fEmit = uShop * (0.3 + 0.35 * b) * step(0.15, b) * dayDim * (1.0 - smoothstep(-1.2, -0.6, f.y));
       }
     }
     float day = 1.0 - uNight;
-    float matPick = fhash(vec2(fSeed * 53.0, 7.0));
+    float matPick = hash12(vec2(fSeed * 53.0, 7.0));
     float concrete = step(matPick, 0.4);
     float metal = step(0.4, matPick) * step(matPick, 0.7);
     float wallRough = mix(0.8, 0.35, metal * day);
-    fAlbedo *= 1.0 + day * (${glsl(FACADE_DAY.concreteGain)} * concrete + ${glsl(FACADE_DAY.metalGain)} * metal);
+    fAlbedo *= 1.0 + day * (${glslFloat(FACADE_DAY.concreteGain)} * concrete + ${glslFloat(FACADE_DAY.metalGain)} * metal);
     float gm = clamp(mask, 0.0, 1.0) * (1.0 - 0.5 * far);
     float fm = frame * gm * (1.0 - far);
     vec3 glass = mix(${vec3(FACADE_DAY.glassNight)}, ${vec3(FACADE_DAY.glassDay)}, day);
@@ -362,11 +358,11 @@ export const FRAG_MAIN = /* glsl */ `
     fMetal = mix(fMetal, 0.6, fm);
   }
   if (fType < 4.5 || fType > 6.5) { // 5 발광, 6 동 번호는 자체 발광이라 제외
-    float bounce = exp(-max(f.y + 4.0, 0.0) / ${glsl(NIGHT_FILL.bounceFalloff)});
+    float bounce = exp(-max(f.y + 4.0, 0.0) / ${glslFloat(NIGHT_FILL.bounceFalloff)});
     float brick = step(8.5, fType);
     fEmit += uFillColor * (1.0 - 0.6 * brick) + ${vec3(NIGHT_FILL.bounce)} * bounce * uNight;
     fEmit += fAlbedo * uSkyFill;
-    float graze = ${glsl(BRICK_GRAZE.floor)} + exp(-max(f.y + 4.0, 0.0) / ${glsl(BRICK_GRAZE.falloff)});
+    float graze = ${glslFloat(BRICK_GRAZE.floor)} + exp(-max(f.y + 4.0, 0.0) / ${glslFloat(BRICK_GRAZE.falloff)});
     fEmit += brick * fAlbedo * ${vec3(BRICK_GRAZE.color)} * graze * uNight;
   }
   diffuseColor.rgb = fAlbedo;
