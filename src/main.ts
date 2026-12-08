@@ -196,6 +196,7 @@ async function boot(): Promise<void> {
     try {
       modules.push([name, mod.init(ctx)]);
     } catch (err) {
+      ux.dispose(); // 늦게 도착한 UI 청크가 오류 화면 위에 컨트롤을 붙이지 않게
       loader.fail(name, err);
       throw err;
     }

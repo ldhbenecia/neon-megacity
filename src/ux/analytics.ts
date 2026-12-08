@@ -110,7 +110,7 @@ export function startAnalytics(
     search: location.search,
     webdriver: navigator.webdriver,
     doNotTrack: privacySignal(),
-    optedOut: readOptOut(storage()),
+    optedOut: optedOut || readOptOut(storage()),
   };
   optedOut = ctx.optedOut;
   const on = Boolean(gaId) && shouldLoad(ctx);
