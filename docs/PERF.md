@@ -511,8 +511,8 @@ inside their modules (neon's 25.7 KB includes its GLSL and catalogue).
 | + buildings, infra lazy too                                     | ~225 KB      | diminishing returns: every stage waits for its own fetch |
 
 **Decision (manager, #88).** The 400 KB ceiling covers _all_ JS (every chunk, worker chunks
-included); the 260 KB target (since replaced by ~330 KB, see the update below) covers the _first_ chunk. three core (173.6 KB) is the floor, so the
-target is met by splitting, not trimming:
+included); the 260 KB target (since replaced by 350 KB, see the updates below) covers the _first_
+chunk. three core (173.6 KB) is the floor, so the target is met by splitting, not trimming:
 
 1. lil-gui only with `?debug` (dynamic import, stub panel otherwise): now, small PR.
 2. neon and atmosphere as lazy chunks, designed together with the boot Worker as one "async boot"
@@ -529,8 +529,17 @@ worker, see "Result: async boot"), so 260 KB would only be reachable by loading 
 `__city.ready`, which contradicts the boot goal. Initial JS is 342.1 KB on main 0d15df1 (app
 chunk 214.5 KB, the shared three + city chunk ~122 KB). Taking the layout generator out of the
 static graph (only the worker and the main-thread fallback import it; the app needs a few
-constants) measured 342.1 → 327.2 KB and is done by hangang-seoul. `npm run size` warns above
-330 KB and fails above 400 KB.
+constants) measured 342.1 → 327.2 KB and is done by hangang-seoul.
+
+**Update (manager, 2088 detail pass): target 350 KB, ceiling 400 KB.** After the generator split
+(334.6 KB in a per-merge rebuild), #163–#186 added 6.5 KB of features, none above 1.5 KB (#166
+banners 1.5, #172 zone labels 1.2, #182 map edge 0.9). Loading the worker fallback's terrain
+builders on demand measured 341.1 → 339.6 KB and was left out: it adds a chunk fetch at the moment
+the worker has already failed, and a failed or stalled fetch would then fail or hang the boot. The
+UI overlays are to load after the first frame (ux). Buildings, neon and infra grow with the 2088 detail pass, so the target moves to 350 KB:
+each such PR reports its initial JS, triangles, draw calls and frame time, and what the first
+frame does not need (holograms, drone shows, far detail) goes into lazy chunks. `npm run size`
+warns above 350 KB and fails above 400 KB.
 
 ## Asset budget (external files)
 
@@ -601,4 +610,4 @@ level (before the first frame) is caught in review, not by the script.
   and neon add programs.
 - **JS bundle.** lil-gui now loads only with `?debug` (#89): first chunk 298.7 → 291.9 KB gzip,
   lil-gui a 7.7 KB lazy chunk; without `?debug` modules get a chainable no-op stand-in. The 260
-  KB target was later replaced by ~330 KB (see "JS bundle", update).
+  KB target was later replaced by 350 KB (see "JS bundle", updates).

@@ -97,7 +97,7 @@ describe('landmarks (SEOUL.md 4.5)', () => {
   it('has the three landmark towers with their planned heights', () => {
     const h = Object.fromEntries(towers.map((l) => [l.id, l.h]));
     expect(h['yongsan-apex']).toBe(600);
-    expect(h['jamsil-blade']).toBe(500);
+    expect(h['jamsil-blade']).toBe(555);
     expect(h['yeouido-gold']).toBeGreaterThan(250);
   });
 

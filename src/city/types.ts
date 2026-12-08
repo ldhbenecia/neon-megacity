@@ -189,14 +189,53 @@ export interface SkyLane {
 }
 
 export type LandmarkId =
-  'namsan-mast' | 'jamsil-blade' | 'yongsan-apex' | 'yeouido-gold' | 'palace';
+  | 'namsan-mast'
+  | 'jamsil-blade'
+  | 'yongsan-apex'
+  | 'yeouido-gold'
+  | 'palace'
+  | 'yeouido-assembly'
+  | 'dongdaemun-plaza'
+  | 'heunginjimun'
+  | 'sungnyemun'
+  | 'seoul-station'
+  | 'jongno-tower'
+  | 'yeongdong-hall'
+  | 'sangam-stadium'
+  | 'jamsil-stadium'
+  | 'banpo-floating'
+  | 'seokchon-lake';
+
+/** Form a landmark is drawn with (buildings draws each kind; SEOUL.md 4.5). */
+export type LandmarkKind =
+  | 'mast'
+  | 'supertall'
+  | 'apex'
+  | 'steppedSlab'
+  | 'palace'
+  | 'domeHall'
+  | 'curvedHall'
+  | 'cityGate'
+  | 'stationHall'
+  | 'ringTower'
+  | 'convention'
+  | 'stadium'
+  | 'floatingIslands'
+  | 'lake';
 
 export interface Landmark {
   id: LandmarkId;
-  /** Building that carries the landmark, or null for non-building landmarks (mast, palace). */
+  /** Display name: real for historic sites, neutral and place-based for modern buildings. */
+  name: string;
+  kind: LandmarkKind;
+  /** Building that carries the landmark, or null for non-building landmarks (mast, palace, water). */
   buildingId: number | null;
   x: number;
   z: number;
+  /** Footprint (m) and its rotation; 0 for point landmarks. */
+  w: number;
+  d: number;
+  rotY: number;
   h: number;
 }
 
