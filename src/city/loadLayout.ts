@@ -49,8 +49,14 @@ export interface CityLoad {
  */
 export const WORKER_TIMEOUT_MS = 8000;
 export const BUILDINGS_AFTER_TERRAIN_MS = 1500;
+export const LAYOUT_TIMEOUT_MS = 20000; // 조용히 죽은 워커가 레이아웃도 안 보내면 메인 스레드에서 만든다
 
-function inWorker(seed: number, worker: LayoutWorker, timeoutMs: number): CityLoad {
+function inWorker(
+  seed: number,
+  worker: LayoutWorker,
+  timeoutMs: number,
+  layoutTimeoutMs: number,
+): CityLoad {
   let gotLayout: (l: Layout) => void = () => {};
   let gotTerrain: (t: TerrainPrebuilt | null) => void = () => {};
   let failLayout: (e: Error) => void = () => {};
@@ -84,6 +90,7 @@ function inWorker(seed: number, worker: LayoutWorker, timeoutMs: number): CityLo
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.kind === 'layout') {
+      clearTimeout(timer);
       gotLayout(m.layout);
       timer = setTimeout(() => {
         giveUp('terrain and buildings');
@@ -110,6 +117,9 @@ function inWorker(seed: number, worker: LayoutWorker, timeoutMs: number): CityLo
     fail(new Error('city worker: a message could not be deserialized'));
   };
   worker.postMessage({ seed });
+  timer = setTimeout(() => {
+    fail(new Error('city worker: no layout in time'));
+  }, layoutTimeoutMs);
   return { layout, terrain, buildings };
 }
 
@@ -123,12 +133,13 @@ export function loadCity(
   seed: number,
   createWorker: (() => LayoutWorker) | null = typeof Worker === 'undefined' ? null : cityWorker,
   timeoutMs = WORKER_TIMEOUT_MS,
+  layoutTimeoutMs = LAYOUT_TIMEOUT_MS,
 ): CityLoad {
   const none = { terrain: Promise.resolve(null), buildings: Promise.resolve(null) };
   if (!createWorker) return { layout: onMainThread(seed), ...none };
   let w: CityLoad;
   try {
-    w = inWorker(seed, createWorker(), timeoutMs);
+    w = inWorker(seed, createWorker(), timeoutMs, layoutTimeoutMs);
   } catch (err) {
     console.warn('[boot] city worker unavailable, generating the layout on the main thread', err);
     return { layout: onMainThread(seed), ...none };
