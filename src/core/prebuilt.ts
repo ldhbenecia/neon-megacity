@@ -1,11 +1,6 @@
-// Data a module would otherwise build in its init, made off the main thread at boot (src/boot.ts).
-// main.ts awaits a module's entry right before its init; the module takes it or builds as usual.
-// An entry is used only with the layout it was built from; a failed or missing one is null and
-// the module then builds it itself.
 import type { BuildingsPrebuilt, TerrainPrebuilt } from '../city/loadLayout';
 import type { Layout } from '../city/types';
 
-/** What the city worker can build, by module name. */
 export interface Prebuilt {
   terrain: TerrainPrebuilt;
   buildings: BuildingsPrebuilt;
@@ -30,12 +25,11 @@ export function providePrebuilt<K extends keyof Prebuilt>(
   );
 }
 
-/** Resolves once the module's entry (if any) has arrived or failed. */
 export function awaitPrebuilt(module: string): Promise<unknown> {
   return pending.get(module) ?? Promise.resolve();
 }
 
-/** The module's entry, once and only for `layout`: a second init builds by itself. */
+// 항목은 한 번만, 그 항목을 만든 레이아웃에만 준다. 두 번째 init은 직접 만든다
 export function takePrebuilt<K extends keyof Prebuilt>(
   module: K,
   layout: Layout,

@@ -1,12 +1,7 @@
-// Deterministic seeded PRNG (mulberry32) so every module sees the same city.
 export interface Rng {
-  /** Uniform in [0, 1). */
-  next(): number;
-  /** Uniform in [min, max). */
-  range(min: number, max: number): number;
-  /** Integer in [min, max] inclusive. */
-  int(min: number, max: number): number;
-  /** Uniformly chosen element. `arr` must be non-empty. */
+  next(): number; // [0, 1)
+  range(min: number, max: number): number; // [min, max)
+  int(min: number, max: number): number; // 정수, [min, max] 양 끝 포함
   pick<T>(arr: readonly T[]): T;
   chance(p: number): boolean;
 }

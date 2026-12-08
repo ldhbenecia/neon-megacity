@@ -1,16 +1,11 @@
-// City data for boot: the city worker generates the layout, then the terrain geometry; without a
-// worker (or when it fails) the layout is generated on the main thread and terrain builds its own
-// geometry in init, as before. Same functions either way (tests/load-layout.test.ts).
 import type { PackedGeometry } from '../core/packedGeometry';
 import type { Layout } from './types';
 
-/** Terrain geometry built in the worker (src/terrain/index.ts takes it through core/prebuilt). */
 export interface TerrainPrebuilt {
   ground: PackedGeometry;
   channel: PackedGeometry;
 }
 
-/** Road and sidewalk geometry and the puddle mask (src/buildings/index.ts). */
 export interface BuildingsPrebuilt {
   roads: PackedGeometry;
   walks: PackedGeometry;
@@ -22,7 +17,6 @@ export type CityMessage =
   | { kind: 'terrain'; terrain: TerrainPrebuilt }
   | { kind: 'buildings'; buildings: BuildingsPrebuilt };
 
-/** Minimal worker surface, so tests can inject a fake. */
 export interface LayoutWorker {
   onmessage: ((e: MessageEvent<CityMessage>) => void) | null;
   onerror: ((e: ErrorEvent) => void) | null;
@@ -37,19 +31,13 @@ export function cityWorker(): LayoutWorker {
 
 export interface CityLoad {
   layout: Promise<Layout>;
-  /** Null when the worker is missing or failed: terrain then builds in init. Never rejects. */
   terrain: Promise<TerrainPrebuilt | null>;
   buildings: Promise<BuildingsPrebuilt | null>;
 }
 
-/**
- * After the layout, how long the worker's geometry may take before the modules build it
- * themselves: a worker killed without an error event (memory pressure) must not leave the loader
- * waiting. After terrain, buildings gets a shorter deadline: its main-thread fallback is ~90 ms.
- */
-export const WORKER_TIMEOUT_MS = 8000;
-export const BUILDINGS_AFTER_TERRAIN_MS = 1500;
-export const LAYOUT_TIMEOUT_MS = 20000; // 조용히 죽은 워커가 레이아웃도 안 보내면 메인 스레드에서 만든다
+export const WORKER_TIMEOUT_MS = 8000; // 레이아웃 뒤 지오메트리 기한: 오류 없이 죽은 워커가 로더를 붙잡지 않게
+export const BUILDINGS_AFTER_TERRAIN_MS = 1500; // buildings의 메인 스레드 대체는 약 90 ms
+export const LAYOUT_TIMEOUT_MS = 20000; // 레이아웃도 안 오면 메인 스레드에서 만든다
 
 function inWorker(
   seed: number,
@@ -128,7 +116,6 @@ async function onMainThread(seed: number): Promise<Layout> {
   return generateLayout(seed);
 }
 
-/** `createWorker` is null where workers do not exist; it may also throw or the worker may fail. */
 export function loadCity(
   seed: number,
   createWorker: (() => LayoutWorker) | null = typeof Worker === 'undefined' ? null : cityWorker,
