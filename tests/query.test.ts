@@ -6,6 +6,7 @@ import {
   riverCenterDistance,
   riverWidthAt,
   surfaceHeight,
+  zoneAt,
 } from '../src/city/layout';
 import { pointSegmentDistance } from '../src/city/math';
 import { PerspectiveCamera, Vector3 } from 'three';
@@ -177,6 +178,15 @@ describe('CAMERA_PRESETS', () => {
 
   it('frames the street preset between buildings on both sides', () => {
     expect(streetFrontage(CAMERA_PRESETS.hongdae)).toBeGreaterThan(0);
+  });
+
+  it('orbits the Bugak view around the palace while still looking toward the Namsan mast', () => {
+    const { position: p, target: t } = CAMERA_PRESETS.bugak;
+    expect(['palace', 'jongno']).toContain(zoneAt(t[0], t[2]).id);
+    const mast = LAYOUT.landmarks.find((l) => l.id === 'namsan-mast')!;
+    const look = Math.atan2(t[0] - p[0], t[2] - p[2]);
+    expect(Math.abs(look - Math.atan2(mast.x - p[0], mast.z - p[2]))).toBeLessThan(1e-6);
+    expect(t[1]).toBeGreaterThan(surfaceHeight(t[0], t[2]));
   });
 
   it('keeps the topdown preset inside maxDistance', () => {
