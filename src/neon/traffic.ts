@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { clamp } from '../city/math';
 import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
-import { toInstanced } from './geom';
+import { mergeParts, toInstanced } from './geom';
 import { packPaths, type Path, type Vehicle } from './lanes';
 
 export const PATH_TEX_WIDTH = 512;
@@ -210,9 +210,7 @@ function bodyGeometry(flying: boolean): THREE.BufferGeometry {
         box(4, 0.6, 0.8, -0.4, -0.1, -1.8),
       ]
     : [box(4.4, 0.8, 1.9, 0, 0.6, 0), box(2.3, 0.6, 1.7, -0.3, 1.3, 0, true)];
-  const g = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  return g;
+  return mergeParts(parts);
 }
 
 function lightMaterial(shared: NeonUniforms, pathTex: THREE.DataTexture): THREE.ShaderMaterial {
@@ -372,7 +370,7 @@ export function buildTraffic(
     flying: flyers.length,
     trains: trains.length / TRAIN_CARS,
     setShare(share) {
-      target = Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 1;
+      target = Number.isFinite(share) ? clamp(share, 0, 1) : 1;
     },
     drawn() {
       return {

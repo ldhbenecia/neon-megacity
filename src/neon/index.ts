@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import {
-  buildingContaining,
   buildingFaces,
   deckHeightAt,
   highwayCurve,
@@ -54,6 +53,7 @@ import {
   bulbStrings,
   stringPoint,
   stringObstacles,
+  wallHit,
   type BulbString,
 } from './strings';
 import { buildTraffic } from './traffic';
@@ -94,7 +94,6 @@ function haloList(P: Placement): HaloInstance[] {
     });
   }
   for (const f of P.flats) {
-    if (f.wash) continue;
     if (f.kind !== 'vtext') continue;
     out.push({
       x: f.x,
@@ -505,40 +504,30 @@ export function init(ctx: Ctx): CityModuleInstance {
       drawCalls: countDrawables(group),
     };
   };
+  const signMeshes = [flats, tubeMesh, crossMesh, crossPoles, bannerCables, paint, screens, rings];
+  const applyVisibility = (): void => {
+    for (const m of signMeshes) m.visible = view.signs;
+    bulbMesh.visible = view.signs && !lowFx;
+    traffic.group.visible = view.traffic;
+    halos.visible = view.halos && !lowFx;
+    decals.visible = view.reflections && !lowFx;
+    holos.visible = view.holograms;
+    fountains.visible = view.fountains && !lowFx;
+  };
   const applyQuality = (q: Quality): void => {
     tier = userTier(q);
     lowFx = tier === 'low';
     lights.setBudget(LIGHT_BUDGETS[tier]);
-    halos.visible = view.halos && !lowFx;
-    decals.visible = view.reflections && !lowFx;
-    fountains.visible = view.fountains && !lowFx;
-    bulbMesh.visible = view.signs && !lowFx;
+    applyVisibility();
     bannerCables.count = lowFx ? bannerWireList.length : wires.length;
     traffic.setShare(TRAFFIC_SHARE[tier]);
     publish();
   };
   applyQuality(env.quality);
   const offQuality = ctx.onQuality(applyQuality);
-  folder.add(view, 'signs').onChange((v: boolean) => {
-    for (const m of [
-      flats,
-      tubeMesh,
-      crossMesh,
-      crossPoles,
-      bannerCables,
-      bulbMesh,
-      paint,
-      screens,
-      rings,
-    ])
-      m.visible = v;
-    bulbMesh.visible = v && !lowFx;
-  });
-  folder.add(view, 'traffic').onChange((v: boolean) => (traffic.group.visible = v));
-  folder.add(view, 'halos').onChange((v: boolean) => (halos.visible = v && !lowFx));
-  folder.add(view, 'reflections').onChange((v: boolean) => (decals.visible = v && !lowFx));
-  folder.add(view, 'holograms').onChange((v: boolean) => (holos.visible = v));
-  folder.add(view, 'fountains').onChange((v: boolean) => (fountains.visible = v && !lowFx));
+  for (const key of Object.keys(view) as (keyof typeof view)[]) {
+    folder.add(view, key).onChange(applyVisibility);
+  }
   folder.close();
 
   return {
@@ -598,16 +587,12 @@ function bannerWires(flats: readonly FlatSign[], L: Layout): { a: Vec3; b: Vec3 
     for (const side of [-1, 1]) {
       const ex = s.x + (tx * side * s.w) / 2;
       const ez = s.z + (tz * side * s.w) / 2;
-      let anchor: Vec3 | null = null;
-      for (let d = CABLE_STEP; d <= CABLE_MAX_REACH; d += CABLE_STEP) {
-        const x = ex + tx * side * d;
-        const z = ez + tz * side * d;
-        if (buildingContaining(L, x, y, z) !== null) {
-          anchor = { x: x - tx * side * CABLE_STEP, y, z: z - tz * side * CABLE_STEP };
-          break;
-        }
-      }
-      if (anchor) out.push({ a: { x: ex, y: s.y1, z: ez }, b: anchor });
+      const d = wallHit(L, ex, y, ez, tx * side, tz * side, CABLE_MAX_REACH, CABLE_STEP);
+      if (d === null) continue;
+      const x = ex + tx * side * d;
+      const z = ez + tz * side * d;
+      const anchor = { x: x - tx * side * CABLE_STEP, y, z: z - tz * side * CABLE_STEP };
+      out.push({ a: { x: ex, y: s.y1, z: ez }, b: anchor });
     }
   }
   return out;

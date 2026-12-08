@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Bridge, Highway, Road, SkyLane, Vec3 } from '../city/layout';
+import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
 
@@ -54,11 +55,7 @@ export function resample(pts: readonly Vec3[], n: number): { points: Vec3[]; len
 export function endFade(u: number, path: Pick<Path, 'closed' | 'fade' | 'length'>): number {
   if (path.closed || path.fade <= 0) return 1;
   const f = Math.min(0.45, path.fade / Math.max(path.length, 1e-6));
-  const s = (e0: number, e1: number, x: number): number => {
-    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-    return t * t * (3 - 2 * t);
-  };
-  return s(0, f, u) * s(1, 1 - f, u);
+  return smoothstep(0, f, u) * smoothstep(1, 1 - f, u);
 }
 
 /** Sample spacing (m) along roads that bend with the terrain, and the tolerance for a straight grade. */
@@ -236,6 +233,14 @@ export function laneSlots(
 }
 
 /** Ground vehicles on the whole map (art direction 6.2, v3 decision). */
+const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
+  ground: [30, 50],
+  flying: [110, 160],
+  rail: [55, 75],
+  bridge: [65, 100],
+  highway: [65, 100],
+};
+
 export const GROUND_CAP = 1200;
 
 export function vehicleStreams(
@@ -266,7 +271,6 @@ export function vehicleStreams(
   const carry = { main: 0, side: 0 };
   paths.forEach((p, pi) => {
     for (const slot of laneSlots(p, hw)) {
-      const dir = slot.dir;
       let count = perLane(p);
       const scale = p.kind !== 'ground' ? 1 : p.arterial ? mainScale : sideScale;
       if (scale < 1) {
@@ -276,15 +280,7 @@ export function vehicleStreams(
         count = Math.floor(carry[key]);
         carry[key] -= count;
       }
-      const kmh =
-        p.kind === 'ground'
-          ? rng.range(30, 50)
-          : p.kind === 'flying'
-            ? rng.range(110, 160)
-            : p.kind === 'rail'
-              ? rng.range(55, 75)
-              : rng.range(65, 100);
-      const speed = kmh / 3.6 / p.length;
+      const speed = rng.range(...SPEED_KMH[p.kind]) / 3.6 / p.length;
       const base = rng.next();
       const [amin, amax] = p.altitude ?? [80, 260];
       const lift = p.kind === 'flying' ? rng.range(amin, amax) - (p.points[0]?.y ?? 0) : 0;
@@ -294,7 +290,7 @@ export function vehicleStreams(
           path: pi,
           u0: (base + (k + rng.range(-0.3, 0.3)) / count + 1) % 1,
           speed,
-          dir,
+          dir: slot.dir,
           lane,
           lift: p.kind === 'flying' ? lift + rng.range(-3, 3) : 0,
           seed: rng.int(0, 1e6),

@@ -1,15 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MATERIAL, NEON } from '../core/palette';
-import { hdrColor } from './geom';
+import { hdrColor, mergeParts as merge } from './geom';
 import { buildEmissiveSolids, type SolidInstance } from './signs';
 import { LAMP, type Pool, type StreetPlan } from './streetPlan';
-
-function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const g = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  return g;
-}
 
 function lampBodyGeometry(): THREE.BufferGeometry {
   return merge([

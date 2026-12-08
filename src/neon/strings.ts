@@ -1,4 +1,5 @@
 import { buildingContaining, roadSurfaceY, surfaceHeight } from '../city/layout';
+import { pointSegmentDistance } from '../city/math';
 import type { Layout, Road, Vec3 } from '../city/types';
 import { createRng } from '../core/random';
 import { districtSigns, type FlatSign } from './placement';
@@ -31,13 +32,21 @@ export interface StringObstacle {
   r: number;
 }
 
-/** 2D distance from (px, pz) to the segment a..b. */
-function segDist(px: number, pz: number, a: Vec3, b: Vec3): number {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const l2 = dx * dx + dz * dz;
-  const t = l2 > 0 ? Math.min(1, Math.max(0, ((px - a.x) * dx + (pz - a.z) * dz) / l2)) : 0;
-  return Math.hypot(px - (a.x + dx * t), pz - (a.z + dz * t));
+/** Steps from (x, y, z) along (dx, dz) and returns the first distance inside a building, or null within reach. */
+export function wallHit(
+  L: Layout,
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dz: number,
+  reach: number,
+  step: number,
+): number | null {
+  for (let d = step; d <= reach; d += step) {
+    if (buildingContaining(L, x + dx * d, y, z + dz * d) !== null) return d;
+  }
+  return null;
 }
 
 export function stringBlocked(s: BulbString, obstacles: readonly StringObstacle[]): boolean {
@@ -47,7 +56,7 @@ export function stringBlocked(s: BulbString, obstacles: readonly StringObstacle[
     (o) =>
       o.y0 < hi + 0.3 &&
       o.y1 > lo - 0.3 &&
-      segDist(o.x, o.z, s.a, s.b) < o.r + STRING_OBSTACLE_CLEAR,
+      pointSegmentDistance(o, s.a, s.b) < o.r + STRING_OBSTACLE_CLEAR,
   );
 }
 
@@ -111,16 +120,11 @@ function stringAt(
   const cz = road.a.z + dir.z * t;
   const yy = roadSurfaceY(cx, cz, road) + y;
   const end = (side: number): Vec3 | null => {
-    for (let d = REACH_STEP; d <= reach; d += REACH_STEP) {
-      const x = cx + across.x * side * d;
-      const z = cz + across.z * side * d;
-      if (buildingContaining(L, x, yy, z) !== null) {
-        const back = d - REACH_STEP;
-        if (back < 1) return null;
-        return { x: cx + across.x * side * back, y: yy, z: cz + across.z * side * back };
-      }
-    }
-    return null;
+    const d = wallHit(L, cx, yy, cz, across.x * side, across.z * side, reach, REACH_STEP);
+    if (d === null) return null;
+    const back = d - REACH_STEP;
+    if (back < 1) return null;
+    return { x: cx + across.x * side * back, y: yy, z: cz + across.z * side * back };
   };
   const a = end(-1);
   const b = a && end(1);

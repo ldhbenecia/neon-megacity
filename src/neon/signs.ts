@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
 import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
-import { hdrColor, setInstanceAttributes, toInstanced } from './geom';
+import { hdrColor, mergeParts, setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
 import type { FlatSign } from './placement';
 
@@ -279,9 +278,7 @@ export function crossGeometry(): THREE.BufferGeometry {
     new THREE.BoxGeometry(t, h, t).translate(0, h / 2, 0),
     new THREE.BoxGeometry(0.55 * h, t, t).translate(0, h * 0.7, 0),
   ];
-  const g = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  return g;
+  return mergeParts(parts);
 }
 
 export interface HaloInstance {
