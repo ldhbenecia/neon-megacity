@@ -387,7 +387,7 @@ export function pushPiers(
     placed.push(s);
   }
   const ground = approachStations(f);
-  const isl = spanList(b, f).find((sp) => sp.island);
+  const isl = spanList(b, f, placed).find((sp) => sp.island);
   if (isl) {
     const k = Math.ceil((isl.s1 - isl.s0) / ISLAND_BAY);
     ground.push(...interior(isl.s0, isl.s1, k));
