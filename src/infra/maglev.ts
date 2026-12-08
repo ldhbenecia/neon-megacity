@@ -57,7 +57,7 @@ export function buildGuideway(
   }
   for (let s = Math.ceil((from + 2) / PEDESTAL_BAY) * PEDESTAL_BAY; s < to - 2; s += PEDESTAL_BAY) {
     const yy = y(s);
-    parts.detail.steel.beam(
+    parts.steel.beam(
       bridgePoint(f, s, t, yy),
       bridgePoint(f, s, t, yy + WEB.bottom + 0.05),
       0.9,
@@ -90,15 +90,34 @@ export function tubeLanes(
   return tracks.map((l) => ({ l, half: 2.4 }));
 }
 
-/** s ranges of tube segments over the water, clear of both abutments. */
-export function tubeSegments(f: BridgeFrame): [number, number][] {
+/** Shortest tube piece kept after cutting out an island or a station (m). */
+const MIN_TUBE = 12;
+
+/**
+ * s ranges of tube segments over the water, clear of both abutments and of `keepOut` (the stop
+ * island, a station): trains run open where they stop.
+ */
+export function tubeSegments(
+  f: BridgeFrame,
+  keepOut: readonly (readonly [number, number])[] = [],
+): [number, number][] {
   const out: [number, number][] = [];
   const end = f.spanHalf - 14;
-  const total = 2 * end;
-  const n = Math.max(0, Math.floor((total + TUBE_GAP) / (TUBE_SEG + TUBE_GAP)));
+  const n = Math.max(0, Math.floor((2 * end + TUBE_GAP) / (TUBE_SEG + TUBE_GAP)));
   const used = n * TUBE_SEG + (n - 1) * TUBE_GAP;
-  let s = -used / 2;
-  for (let i = 0; i < n; i++, s += TUBE_SEG + TUBE_GAP) out.push([s, s + TUBE_SEG]);
+  for (let i = 0; i < n; i++) {
+    const a = -used / 2 + i * (TUBE_SEG + TUBE_GAP);
+    let pieces: [number, number][] = [[a, a + TUBE_SEG]];
+    for (const [k0, k1] of keepOut) {
+      pieces = pieces.flatMap(([p0, p1]): [number, number][] => {
+        if (k1 <= p0 || k0 >= p1) return [[p0, p1]];
+        const left: [number, number][] = k0 > p0 ? [[p0, k0]] : [];
+        const right: [number, number][] = k1 < p1 ? [[k1, p1]] : [];
+        return [...left, ...right];
+      });
+    }
+    out.push(...pieces.filter(([p0, p1]) => p1 - p0 >= MIN_TUBE));
+  }
   return out;
 }
 
@@ -108,11 +127,12 @@ export function buildTubes(
   parts: BridgeParts,
   c: InfraColors,
   lanes: readonly { l: number; half: number }[],
+  segments: readonly (readonly [number, number])[],
   segFrames: (s0: number, s1: number) => Frame[],
   y: (s: number) => number,
 ): void {
   const rise = GUIDE_TOP + TUBE_RISE;
-  for (const [s0, s1] of tubeSegments(f)) {
+  for (const [s0, s1] of segments) {
     const frames = segFrames(s0, s1);
     for (const lane of lanes) {
       const pts = archPoints(lane.l, lane.half, rise);
@@ -120,10 +140,11 @@ export function buildTubes(
         .slice(0, -1)
         .map((a, i) => ({ a, b: pts[i + 1] as readonly [number, number], color: c.tubeGlass }));
       parts.tube.sweep(frames, shell);
-      for (let s = s0; s <= s1 + 1e-6; s += RING_BAY) {
-        const edge = s === s0 || s1 - s < RING_BAY;
+      const n = Math.floor((s1 - s0) / RING_BAY - 0.5);
+      const rings = [s0, ...Array.from({ length: n }, (_, k) => s0 + (k + 1) * RING_BAY), s1];
+      rings.forEach((at, i) => {
+        const edge = i === 0 || i === rings.length - 1;
         const mesh = edge ? parts.glow : parts.detail.glow;
-        const at = edge && s !== s0 ? s1 : s;
         const yy = y(at);
         for (let k = 0; k < pts.length - 1; k++) {
           const a = pts[k] as readonly [number, number];
@@ -137,7 +158,7 @@ export function buildTubes(
             f.u,
           );
         }
-      }
+      });
     }
   }
 }
@@ -152,6 +173,10 @@ export interface StationPlan {
   cores: number[];
   /** Core top above the platform deck when something (an upper deck) is overhead. */
   coreTop?: number;
+  /** Core footprint (m); smaller between tracks. */
+  coreSize?: number;
+  /** Core position along the bridge; defaults to the platform end. Mid span keeps it off piers. */
+  coreS?: number;
 }
 
 /**
@@ -251,14 +276,16 @@ export function buildStation(
   }
   const top = plan.coreTop ?? (cv ? cv.y : PLATFORM_TOP + 3.2) + 1.6;
   const bottom = RIVER.waterY - 1 - deckY;
-  const s = s1 - 4;
+  const s = plan.coreS ?? s1 - 4;
+  const size = plan.coreSize ?? 3.4;
+  const edge = size / 2 + 0.05;
   for (const l of plan.cores) {
-    parts.steel.beam(P(s, l, bottom), P(s, l, top), 3.4, 3.4, c.coreGlass, f.v);
-    const out = l + (l < 0 ? -1.75 : 1.75);
+    parts.steel.beam(P(s, l, bottom), P(s, l, top), size, size, c.coreGlass, f.v);
+    const out = l + (l < 0 ? -edge : edge);
     for (const sgn of [-1, 1] as const) {
       parts.glow.beam(
-        P(s + sgn * 1.75, out, bottom + 2),
-        P(s + sgn * 1.75, out, top),
+        P(s + sgn * edge, out, bottom + 2),
+        P(s + sgn * edge, out, top),
         0.12,
         0.12,
         c.coreLine,

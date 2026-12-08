@@ -105,10 +105,10 @@ function farEmissiveBasic(params: THREE.MeshBasicMaterialParameters): THREE.Mesh
 /** Glass tubes: additive fresnel rim, bright at grazing angles, almost clear face on. */
 const TUBE_VERTEX = /* glsl */ `
 #include <project_vertex>
-vTubeN = normalize( normalMatrix * normal );
+vTubeN = normalMatrix * normal;
 vTubeV = -mvPosition.xyz;`;
 const TUBE_FRAGMENT = /* glsl */ `
-float tubeRim = 1.0 - abs( dot( normalize( vTubeN ), normalize( vTubeV ) ) );
+float tubeRim = 1.0 - abs( dot( vTubeN / max( length( vTubeN ), 1e-4 ), vTubeV / max( length( vTubeV ), 1e-4 ) ) );
 gl_FragColor.rgb *= 0.12 + 2.2 * tubeRim * tubeRim * tubeRim;
 #ifdef USE_FOG
   gl_FragColor.rgb = farEmissive( gl_FragColor.rgb, vFogDepth );
@@ -122,6 +122,8 @@ function tubeMaterial(): THREE.MeshBasicMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // Additive: order does not matter, so one pass instead of three's back-then-front pair.
+    forceSinglePass: true,
   });
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader

@@ -11,6 +11,7 @@ import {
   bridgePoint,
   bridgeShape,
   buildPierWashes,
+  islandRange,
   islandWashColor,
   deckYAt,
   lowerDeckY,
@@ -31,7 +32,9 @@ import {
   buildStation,
   buildTubes,
   stationS,
+  STATION_LEN,
   tubeLanes,
+  tubeSegments,
   type StationPlan,
 } from './maglev';
 import type { InfraParts } from './parts';
@@ -84,7 +87,7 @@ function buildDeck(
   y: (s: number) => number,
   railColor: RGB,
   use: DeckUse,
-  tubes = false,
+  tubeKeepOut: readonly (readonly [number, number])[] | false = false,
 ): void {
   const pts = deckPath(f, from, to, y);
   const frames = framesAlong(pts);
@@ -118,9 +121,10 @@ function buildDeck(
     parts.concrete.sweep(frames, openBoxEdges(-b, b, -0.02, BED_TOP, c.underside));
   }
   for (const t of tracks) buildGuideway(f, parts, c, frames, t, from, to, y);
-  if (tubes) {
+  if (tubeKeepOut) {
     const lanes = tubeLanes(tracks, use.tracks === 'center');
-    buildTubes(f, parts, c, lanes, (s0, s1) => framesAlong(deckPath(f, s0, s1, y)), y);
+    const segments = tubeSegments(f, tubeKeepOut);
+    buildTubes(f, parts, c, lanes, segments, (s0, s1) => framesAlong(deckPath(f, s0, s1, y)), y);
   }
   if (use.tracks === 'all') return;
   // Lane paint (bridges: no median barrier, double yellow center line). A center subway bed
@@ -407,10 +411,6 @@ const BUILDERS: Record<BridgeShape, BridgeBuilder> = {
 };
 
 /**
- * `roads` (the layout's ground roads) and `highways`: what river and approach piers keep clear of.
- * `withDetail` false skips the fine parts entirely (quality 'ci').
- */
-/**
  * One station per maglev line: 한강철교 under a roof over its trusses with side platforms and lift
  * cores outside the deck, 청담대교 on its lower deck with an island platform. 동호대교's two
  * tracks run too close together for a platform.
@@ -443,11 +443,27 @@ export function stationPlan(
       s,
       platforms: [{ l: mid, half: 1.2 }],
       cores: [mid],
-      coreTop: b.deckY - DECK_THICKNESS - 0.3 - lowerDeckAt(b, f, low, s),
+      coreSize: 2.4,
+      coreS: s,
+      coreTop: deckYAt(b, f, s) - DECK_THICKNESS - 0.3 - lowerDeckAt(b, f, low, s),
     },
   };
 }
 
+/** Where tubes stop on the upper deck: the stop island and an upper deck station (with its roof). */
+export function tubeKeepOut(b: Bridge, f: BridgeFrame): [number, number][] {
+  const out: [number, number][] = [];
+  const isl = islandRange(b, f);
+  if (isl) out.push([isl.s0, isl.s1]);
+  const st = railOnly(b) ? stationPlan(b, f) : undefined;
+  if (st) out.push([st.plan.s - STATION_LEN / 2 - 3, st.plan.s + STATION_LEN / 2 + 3]);
+  return out;
+}
+
+/**
+ * `roads` (the layout's ground roads) and `highways`: what river and approach piers keep clear of.
+ * `withDetail` false skips the fine parts entirely (quality 'ci').
+ */
 export function buildBridge(
   b: Bridge,
   out: InfraParts,
@@ -466,7 +482,7 @@ export function buildBridge(
   const lowY = lowerDeckY(b);
   const deckY = (s: number): number => deckYAt(b, f, s);
   const rail = shape === 'arch' || shape === 'tiedArch' ? c.archSteel : c.steel;
-  buildDeck(f, parts, c, f.landA, f.landB, deckY, rail, upperUse(b), true);
+  buildDeck(f, parts, c, f.landA, f.landB, deckY, rail, upperUse(b), tubeKeepOut(b, f));
   buildAbutments(
     b,
     f,
