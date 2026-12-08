@@ -35,13 +35,10 @@ import {
   isoRow,
   type StripSlice,
 } from '../src/terrain/shape';
-import {
-  buildChannel,
-  buildGround,
-  forestMask,
-  shadeValleys,
-  valleyShade,
-} from '../src/terrain/ground';
+import { buildChannel } from '../src/terrain/channel';
+import { buildGround } from '../src/terrain/ground';
+import { forestMask } from '../src/terrain/forest';
+import { shadeValleys, valleyShade } from '../src/terrain/groundColor';
 import { RIM_BAND, rimBand, rimWallColor, rimWallFog, rimWeight } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
 
