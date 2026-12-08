@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PeakForm, Ridge } from '../src/city/types';
 import { describe, expect, it } from 'vitest';
 import {
   CITY,
@@ -26,6 +27,7 @@ import {
   SIDE_REACH,
   sideDistance,
   noise2,
+  ridgeAngles,
   ridgePeaks,
   ridgeProfile,
   riverSliceXs,
@@ -42,6 +44,7 @@ import {
   shadeValleys,
   valleyShade,
 } from '../src/terrain/ground';
+import { FORM_REACH } from '../src/terrain/peakForms';
 import { RIM_BAND, rimBand, rimWallFog, rimWeight } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
 
@@ -487,14 +490,48 @@ describe('ground grid', () => {
 });
 
 describe('ridges', () => {
-  it('render profile stays within ±12% of the layout ridgeHeight', () => {
+  const offset = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const inForm = (r: Ridge, a: number): boolean =>
+    r.peaks.some((p) => p.form && Math.abs(offset(a, p.angle)) < p.width * FORM_REACH);
+
+  it('render profile stays within ±12% of the layout ridgeHeight away from formed peaks', () => {
     for (const r of LAYOUT.ridges) {
       for (let i = 0; i < 360; i++) {
         const a = (i / 360) * Math.PI * 2;
+        if (inForm(r, a)) continue;
         const h = ridgeHeight(r, a);
         expect(Math.abs(ridgeProfile(r, a) - h)).toBeLessThanOrEqual(h * 0.12 + 1e-9);
       }
       expect(ridgeProfile(r, 0)).toBeCloseTo(ridgeProfile(r, Math.PI * 2), 6);
+    }
+  });
+
+  it('draws 북한산, 도봉산 and 수락산 as different silhouettes, sampled densely', () => {
+    const summits = (form: PeakForm): number => {
+      const r = LAYOUT.ridges.find((q) => q.peaks.some((p) => p.form === form))!;
+      const p = r.peaks.find((q) => q.form === form)!;
+      const hs: number[] = [];
+      for (let i = -300; i <= 300; i++) hs.push(ridgeProfile(r, p.angle + (i / 300) * p.width));
+      expect(Math.max(...hs)).toBeGreaterThan(p.height * 0.9);
+      expect(Math.max(...hs)).toBeLessThan(p.height * 1.1);
+      // Summits: the highest point within ±0.12 half widths, above the massif.
+      let n = 0;
+      for (let i = 36; i < hs.length - 36; i++) {
+        const h = hs[i]!;
+        if (h > p.height * 0.6 && hs.slice(i - 36, i + 37).every((x) => x <= h)) n++;
+      }
+      return n;
+    };
+    expect(summits('bukhan')).toBe(3);
+    expect(summits('dobong')).toBeGreaterThanOrEqual(6);
+    expect(summits('surak')).toBeLessThanOrEqual(2);
+    for (const r of LAYOUT.ridges) {
+      const angles = ridgeAngles(r);
+      expect(angles[0]).toBe(0);
+      expect(angles[angles.length - 1]).toBeCloseTo(Math.PI * 2, 12);
+      for (let i = 1; i < angles.length; i++) expect(angles[i]!).toBeGreaterThan(angles[i - 1]!);
+      if (r.peaks.some((p) => p.form)) expect(angles.length).toBeGreaterThan(r.segments * 1.5);
+      else expect(angles.length).toBe(r.segments + 1);
     }
   });
 

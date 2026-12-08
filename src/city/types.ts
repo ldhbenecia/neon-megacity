@@ -267,12 +267,16 @@ export interface Highway {
   corridorHalf: number;
 }
 
+/** Silhouette terrain draws for a named peak (terrain/peakForms.ts); absent: a smooth bump. */
+export type PeakForm = 'bukhan' | 'dobong' | 'surak';
+
 export interface RidgePeak {
   /** Bearing from the map center, radians (rotY convention). */
   angle: number;
   height: number;
   /** Angular half width (radians). */
   width: number;
+  form?: PeakForm;
 }
 
 export interface Ridge {
