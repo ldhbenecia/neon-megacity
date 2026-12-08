@@ -5,7 +5,7 @@ import { postEnabled } from './core/gl';
 import { awaitPrebuilt } from './core/prebuilt';
 import { NIGHT } from './core/palette';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraFar, parseQuery } from './core/query';
-import type { CityModule, CityModuleInstance, CompileHook, Ctx, Quality } from './core/types';
+import type { CityModule, CityModuleInstance, CompileHook, Ctx, Env, Quality } from './core/types';
 import * as lighting from './lighting/index';
 import * as terrain from './terrain/index';
 import * as buildings from './buildings/index';
@@ -14,7 +14,7 @@ import * as neon from './neon/index';
 import * as atmosphere from './atmosphere/index';
 import { startAnalytics, track } from './ux/analytics';
 import { createGui } from './ux/gui';
-import { createLoader, initUx, nextFrame, parseUxQuery } from './ux/index';
+import { createLoader, initUx, nextFrame, parseUxQuery, type Ux } from './ux/index';
 import { QUALITY_STORAGE_KEY, storedTier, tierFromRenderer } from './ux/quality';
 
 /** Without ?time= the visit opens just before sunset (18:14) and runs into the night. */
@@ -70,6 +70,113 @@ function createRenderer(): THREE.WebGLRenderer {
   return make(true);
 }
 
+function createView(renderer: THREE.WebGLRenderer): {
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+} {
+  const camera = new THREE.PerspectiveCamera(
+    CAMERA_FOV,
+    window.innerWidth / window.innerHeight,
+    0.5,
+    Math.max(8000, cameraFar()),
+  );
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.minDistance = CAMERA_LIMITS.minDistance;
+  controls.maxDistance = CAMERA_LIMITS.maxDistance;
+  controls.maxPolarAngle = CAMERA_LIMITS.maxPolarAngle;
+  controls.screenSpacePanning = false;
+  return { camera, controls };
+}
+
+function initialEnv(): Env {
+  return {
+    timeOfDay: query.time ?? START_TIME,
+    timeLocked: query.time !== undefined,
+    quality,
+    sunDirection: new THREE.Vector3(0, -1, 0),
+    sunElevation: -1,
+    dayFactor: 0,
+    nightFactor: 1,
+    horizonColor: new THREE.Color(NIGHT.horizonColor),
+    skyColor: new THREE.Color(NIGHT.skyColor),
+    neonGain: NIGHT.neonGain,
+    windowLitRatio: NIGHT.windowLitRatio,
+    rain: query.rain ?? 0.35,
+    rainTarget: query.rain ?? 0.35,
+    wetness: 0.55,
+    fogColor: new THREE.Color(NIGHT.fogColor),
+    fogDensity: NIGHT.fogDensity,
+    // Dark until the loader hands over (9.3); ux ramps it to 1.
+    powerOn: 0,
+    selectedBuilding: null,
+  };
+}
+
+// The post chain (atmosphere) renders into an HDR target, a different program variant than the
+// canvas: when it publishes `scene.userData.compile`, that warms up exactly what will be drawn.
+// Awaited so parallel shader linking (KHR_parallel_shader_compile, SwiftShader) finishes here and
+// not inside the first frame. A failed warm-up is not fatal (programs then link on first use)
+// but logs an error so e2e collectErrors fails on it.
+async function warmUp(
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  renderer: THREE.WebGLRenderer,
+): Promise<void> {
+  try {
+    const compileScene = (scene.userData as { compile?: CompileHook }).compile;
+    if (compileScene) await compileScene();
+    else await renderer.compileAsync(scene, camera);
+  } catch (err) {
+    console.error('shader warm-up failed; programs will link on first draw', err);
+  }
+}
+
+function createFrameLoop(
+  ctx: Ctx,
+  modules: readonly (readonly [name: string, instance: CityModuleInstance])[],
+  ux: Ux,
+): (timestamp?: number) => void {
+  const timer = new THREE.Timer();
+  timer.connect(document);
+  // cpu: moving average of each module's update() in ms, read by `npm run perf`.
+  const cpu: Record<string, number> = {};
+  const cityState: NonNullable<Window['__city']> = {
+    ready: true,
+    frames: 0,
+    powered: false,
+    ui: 'loading',
+    cpu,
+    lod0Pending: 0,
+  };
+  let bootGone = false;
+  return (timestamp?: number): void => {
+    timer.update(timestamp);
+    const raw = timer.getDelta();
+    const dt = Math.min(raw, 0.1);
+    const t = timer.getElapsed();
+
+    ux.frameStart();
+    ux.beforeUpdate(dt, t);
+    for (const [name, m] of modules) {
+      const start = performance.now();
+      m.update?.(dt, t);
+      cpu[name] = (cpu[name] ?? 0) * 0.95 + (performance.now() - start) * 0.05;
+    }
+    ux.afterUpdate(dt, t);
+    ctx.render();
+    ux.frameEnd(raw);
+
+    cityState.frames++;
+    // The boot overlay is removed once and never comes back: stop querying after that.
+    bootGone ||= !document.getElementById('boot');
+    cityState.powered = ux.powered && bootGone;
+    cityState.ui = ux.uiState;
+    cityState.lod0Pending = ctx.buildings?.lod0Pending() ?? 0;
+    window.__city = cityState;
+  };
+}
+
 async function boot(): Promise<void> {
   loader.stage('setup', BOOT_WEIGHTS.setup);
   await nextFrame();
@@ -95,19 +202,7 @@ async function boot(): Promise<void> {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(
-    CAMERA_FOV,
-    window.innerWidth / window.innerHeight,
-    0.5,
-    Math.max(8000, cameraFar()),
-  );
-
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.minDistance = CAMERA_LIMITS.minDistance;
-  controls.maxDistance = CAMERA_LIMITS.maxDistance;
-  controls.maxPolarAngle = CAMERA_LIMITS.maxPolarAngle;
-  controls.screenSpacePanning = false;
+  const { camera, controls } = createView(renderer);
 
   // lil-gui is the developer panel: only with ?debug (and never with ?nogui), loaded on demand.
   // Regular users get the ux controls (time scrubber, weather, camera) and a no-op stand-in.
@@ -138,27 +233,7 @@ async function boot(): Promise<void> {
     CITY,
     LAYOUT,
     debug: { nan: uxQuery.nan },
-    env: {
-      timeOfDay: query.time ?? START_TIME,
-      timeLocked: query.time !== undefined,
-      quality,
-      sunDirection: new THREE.Vector3(0, -1, 0),
-      sunElevation: -1,
-      dayFactor: 0,
-      nightFactor: 1,
-      horizonColor: new THREE.Color(NIGHT.horizonColor),
-      skyColor: new THREE.Color(NIGHT.skyColor),
-      neonGain: NIGHT.neonGain,
-      windowLitRatio: NIGHT.windowLitRatio,
-      rain: query.rain ?? 0.35,
-      rainTarget: query.rain ?? 0.35,
-      wetness: 0.55,
-      fogColor: new THREE.Color(NIGHT.fogColor),
-      fogDensity: NIGHT.fogDensity,
-      // Dark until the loader hands over (9.3); ux ramps it to 1.
-      powerOn: 0,
-      selectedBuilding: null,
-    },
+    env: initialEnv(),
     render: () => renderer.render(scene, camera),
     requestShadowUpdate: () => {
       renderer.shadowMap.needsUpdate = true;
@@ -204,59 +279,11 @@ async function boot(): Promise<void> {
 
   loader.stage('compile', BOOT_WEIGHTS.compile);
   await nextFrame();
-  // The post chain (atmosphere) renders into an HDR target, a different program variant than the
-  // canvas: when it publishes `scene.userData.compile`, that warms up exactly what will be drawn.
-  // Awaited so parallel shader linking (KHR_parallel_shader_compile, SwiftShader) finishes here and
-  // not inside the first frame. A failed warm-up is not fatal (programs then link on first use)
-  // but logs an error so e2e collectErrors fails on it.
-  try {
-    const compileScene = (scene.userData as { compile?: CompileHook }).compile;
-    if (compileScene) await compileScene();
-    else await renderer.compileAsync(scene, camera);
-  } catch (err) {
-    console.error('shader warm-up failed; programs will link on first draw', err);
-  }
+  await warmUp(scene, camera, renderer);
 
   loader.stage('first-frame', BOOT_WEIGHTS.firstFrame);
 
-  const timer = new THREE.Timer();
-  timer.connect(document);
-  // cpu: moving average of each module's update() in ms, read by `npm run perf`.
-  const cpu: Record<string, number> = {};
-  const cityState: NonNullable<Window['__city']> = {
-    ready: true,
-    frames: 0,
-    powered: false,
-    ui: 'loading',
-    cpu,
-    lod0Pending: 0,
-  };
-  let bootGone = false;
-  const frame = (timestamp?: number): void => {
-    timer.update(timestamp);
-    const raw = timer.getDelta();
-    const dt = Math.min(raw, 0.1);
-    const t = timer.getElapsed();
-
-    ux.frameStart();
-    ux.beforeUpdate(dt, t);
-    for (const [name, m] of modules) {
-      const start = performance.now();
-      m.update?.(dt, t);
-      cpu[name] = (cpu[name] ?? 0) * 0.95 + (performance.now() - start) * 0.05;
-    }
-    ux.afterUpdate(dt, t);
-    ctx.render();
-    ux.frameEnd(raw);
-
-    cityState.frames++;
-    // The boot overlay is removed once and never comes back: stop querying after that.
-    bootGone ||= !document.getElementById('boot');
-    cityState.powered = ux.powered && bootGone;
-    cityState.ui = ux.uiState;
-    cityState.lod0Pending = ctx.buildings?.lod0Pending() ?? 0;
-    window.__city = cityState;
-  };
+  const frame = createFrameLoop(ctx, modules, ux);
   // Modules registered resize handlers during init: sync them to the current size once.
   resize();
   frame();
