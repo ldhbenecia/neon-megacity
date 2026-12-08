@@ -7,16 +7,10 @@ import { GridHash, segmentBounds } from '../spatial';
 import type { BuildingSpec, SkyLane, Vec2 } from '../types';
 import { MEGA } from './megaPlan';
 
-/** Horizontal reach (m) and vertical margin (m) a sky lane keeps from buildings. */
-export const SKY_LANE_CLEAR = 60;
-export const SKY_LANE_MARGIN = 30;
+export const SKY_LANE_CLEAR = 60; // m, 이 수평 거리 안 건물보다 높이 난다
+export const SKY_LANE_MARGIN = 30; // m
 const SKY_LANE_STEP = 10;
 
-/**
- * Flying-traffic routes (SEOUL.md 7.5): rings around the 용산, 여의도 and 테헤란로 towers and a
- * long route over the river. Each band starts above every building within SKY_LANE_CLEAR m of
- * the lane, so drones never fly through a tower.
- */
 export function makeSkyLanes(buildings: readonly BuildingSpec[], hash: GridHash): SkyLane[] {
   const ring = (c: Vec2, r: number, n = 16): Vec2[] =>
     Array.from({ length: n }, (_, i) => {
@@ -38,7 +32,6 @@ export function makeSkyLanes(buildings: readonly BuildingSpec[], hash: GridHash)
   return defs.map((d) => {
     const samples = laneSamples(d.points, d.closed);
     let top = 0;
-    // Neighbouring samples query overlapping boxes; a building already counted is skipped.
     const counted = new Set<number>();
     for (let i = 0; i < samples.length - 1; i++) {
       const a = samples[i] as Vec2;
@@ -57,7 +50,6 @@ export function makeSkyLanes(buildings: readonly BuildingSpec[], hash: GridHash)
   });
 }
 
-/** The flown path: centripetal Catmull-Rom through the control points, ~SKY_LANE_STEP m apart. */
 function laneSamples(points: readonly Vec2[], closed: boolean): Vec2[] {
   const curve = new CatmullRomCurve3(
     points.map((p) => new Vector3(p.x, 0, p.z)),
@@ -65,7 +57,7 @@ function laneSamples(points: readonly Vec2[], closed: boolean): Vec2[] {
     'centripetal',
   );
   const n = Math.max(8, Math.ceil(curve.getLength() / SKY_LANE_STEP));
-  // getSpacedPoints repeats the first point at the end of a closed curve.
+  // 닫힌 곡선이면 getSpacedPoints가 첫 점을 끝에 한 번 더 넣는다
   return curve.getSpacedPoints(n).map((v) => ({ x: v.x, z: v.z }));
 }
 

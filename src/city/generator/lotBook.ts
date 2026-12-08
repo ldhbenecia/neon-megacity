@@ -13,26 +13,15 @@ export interface Lot {
   obb: Obb;
   zone: DistrictZone;
   blockId: number;
-  /** Set on tower-field lots of a megacore: fixed height and tier (0 = landmark). */
-  tower?: { h: number; tier: number };
-  /** Set on 테헤란로 media-slab lots. */
+  tower?: { h: number; tier: number }; // 메가코어 타워: 고정 높이와 단(0 = 랜드마크)
   media?: boolean;
-  /** Set on bank-row apartment lots: clear gap (m) to the next row toward the land. */
-  rowGap?: number;
-  /**
-   * Set on bank-row apartment lots: unbroken run of neighbouring slabs (new per row, and again
-   * after a rejected slab), so a named complex never spans a row change or a gap.
-   */
-  aptRun?: number;
-  /** Set on bank-row apartment lots: order within the run (a skipped number is a gap). */
-  aptSeq?: number;
-  /** Set on palace lots: which 경복궁 building (its name and form follow). */
+  rowGap?: number; // m, 땅 쪽 다음 줄까지 빈 간격
+  aptRun?: number; // 끊기지 않은 슬래브 묶음. 단지가 줄 바뀜이나 틈을 넘지 않게 한다
+  aptSeq?: number; // 묶음 안 순서. 빠진 번호는 틈
   palace?: PalaceBuilding;
-  /** Set on landmark lots (landmarks.ts): the landmark this building is. */
   landmark?: LandmarkDef;
 }
 
-/** Lots and blocks placed so far, and the rules a new lot must pass. */
 export class LotBook {
   readonly lots: Lot[] = [];
   readonly blocks: Block[] = [];
@@ -56,12 +45,11 @@ export class LotBook {
     if (this.keepout.some((k) => k !== own && obbOverlap(o, k, 4))) return false;
     if (this.obstacles.blocked(o)) return false;
     for (const id of this.hash.query(obbBounds(o))) {
-      if (obbOverlap((this.lots[id] as Lot).obb, o, -1e-6)) return false; // touching lots are fine
+      if (obbOverlap((this.lots[id] as Lot).obb, o, -1e-6)) return false; // 맞닿는 것은 허용
     }
     return true;
   }
 
-  /** Local rectangle (u0..u1, v0..v1) around block center c is free of obstacles. */
   clear(c: Vec2, r: LocalRect, rotY: number): boolean {
     const mid = toWorld((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, rotY);
     const o: Obb = {
@@ -71,7 +59,6 @@ export class LotBook {
       hd: (r.v1 - r.v0) / 2,
       rotY,
     };
-    // A block's alleys run inside this rectangle, so it must not reach a landmark site either.
     return !this.obstacles.blocked(o) && !this.keepout.some((k) => obbOverlap(o, k, 0));
   }
 
@@ -80,7 +67,6 @@ export class LotBook {
     this.lots.push(lot);
   }
 
-  /** A lot that is a block of its own; the block takes `dims` (default: the lot's rectangle). */
   addSingle(
     zone: DistrictZone,
     obb: Obb,

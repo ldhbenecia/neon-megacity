@@ -15,7 +15,6 @@ import {
 
 const ROAD_STEP = 4;
 
-/** Clip a grid line (local u or v = `fixed`, t0..t1 along the other axis) to the zone. */
 function clipLine(
   zone: DistrictZone,
   fixed: number,
@@ -31,12 +30,10 @@ function clipLine(
   const at = (t: number): Vec2 =>
     along === 'v' ? gridToWorld(zone, fixed, t) : gridToWorld(zone, t, fixed);
   const n = Math.ceil((t1 - t0) / ROAD_STEP);
-  // Across-road offset to the two edges (the grid line's normal, half the road plus 1 m).
   const d0 = at(t0);
   const d1 = at(t0 + 1);
   const side = { x: -(d1.z - d0.z) * half, z: (d1.x - d0.x) * half };
-  // Edges are checked only where the centerline already stands on raised ground: on the plain
-  // (feet at most 15 % steep) a road half width away cannot reach forest or 6 m.
+  // 평지에서는 반폭 밖이 숲이나 6 m에 닿을 수 없어, 중심선이 높은 땅일 때만 양쪽 가장자리를 본다
   const edgesOk = (p: Vec2): boolean =>
     buildableGround(zone, p.x, p.z) &&
     (!onRange(p.x, p.z) ||
@@ -63,10 +60,6 @@ function clipLine(
   return runs;
 }
 
-/**
- * True where a road of half width `half` at (x, z) would pass under a bridge approach with less
- * than MIN_ROAD_CLEARANCE (assuming the thickest allowed deck). Roads stop short of those spots.
- */
 function underLowDeck(bridges: readonly Bridge[], x: number, z: number, half: number): boolean {
   for (const br of bridges) {
     const reach = br.width / 2 + 2 * half;
@@ -82,8 +75,6 @@ function underLowDeck(bridges: readonly Bridge[], x: number, z: number, half: nu
     ) {
       continue;
     }
-    // The road strip spans ±half around (x, z); check its centre and both edges along the
-    // bridge axis, where the approach deck is lowest on the landing side.
     const ax = br.landB.x - br.landA.x;
     const az = br.landB.z - br.landA.z;
     const len = Math.hypot(ax, az);
@@ -105,10 +96,6 @@ export function buildRoads(
   const push = (kind: RoadKind, a: Vec2, b: Vec2, width: number, zone: DistrictZone): void => {
     roads.push({ id: roads.length, kind, a, b, width, district: zone.kind, zoneId: zone.id });
   };
-  /**
-   * Arterial a→b, cut where it would pass under a low approach of a bridge other than `own`
-   * (named roads and avenues that start at a landing continue that bridge's deck).
-   */
   const clipped = (a: Vec2, b: Vec2, width: number, own: (br: Bridge) => boolean): void => {
     const others = bridges.filter((br) => !own(br));
     const half = width / 2 + 1;
@@ -135,7 +122,6 @@ export function buildRoads(
     for (let i = 0; i < nr.points.length - 1; i++) {
       const a = nr.points[i] as Vec2;
       const b = nr.points[i + 1] as Vec2;
-      // Only the segment that starts or ends at a landing continues that bridge's deck.
       const own = (br: Bridge): boolean =>
         [a, b].some((e) => [br.landA, br.landB].some((l) => Math.hypot(l.x - e.x, l.z - e.z) < 1));
       clipped(a, b, nr.width, own);
@@ -143,8 +129,6 @@ export function buildRoads(
   }
   for (const zone of ZONES) {
     if (!hasGrid(zone)) continue;
-    // Riverside apartment strips are laid out as slab rows along the bank (bankRows), and the
-    // palace court as halls on its axis (palaceHalls), not as grids.
     if (zone.kind === 'apartment' && zoneBank(zone.id)) continue;
     if (zone.kind === 'palace') continue;
     const rng = zoneRng(seed, `roads:${zone.id}`);
@@ -152,14 +136,12 @@ export function buildRoads(
     const P = zone.roadPitch;
     const Q = zone.roadPitchV;
     const hill = zone.kind === 'hillside';
-    // Lines of constant u run along v (for hillside: uphill, roughly north-south).
     for (let i = Math.floor(u0 / P); i <= Math.ceil(u1 / P); i++) {
       for (const { a, b } of clipLine(zone, i * P, 'v', v0, v1, bridges, keepout)) {
         if (!hill) {
           push(zone.roadKind, a, b, zone.roadWidth, zone);
           continue;
         }
-        // Split uphill alleys per block; ~9% become stairs (계단).
         const la = toLocal(a.x - zone.origin.x, a.z - zone.origin.z, zone.gridAngle).z;
         const lb = toLocal(b.x - zone.origin.x, b.z - zone.origin.z, zone.gridAngle).z;
         const lo = Math.min(la, lb);
@@ -187,9 +169,8 @@ export function buildRoads(
       }
     }
   }
-  // Road bridge approach avenues continue 90 m into the districts on both banks.
   for (const br of bridges) {
-    if (br.motif === 'railTruss') continue; // rail only: no road continues
+    if (br.motif === 'railTruss') continue;
     for (const [land, abut] of [
       [br.landA, br.a],
       [br.landB, br.b],

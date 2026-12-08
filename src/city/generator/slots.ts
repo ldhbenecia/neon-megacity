@@ -17,7 +17,6 @@ import type { LotsResult } from './lots';
 
 const SIGN_STREETS = new Set<DistrictZone['kind']>(['sangga', 'nightlife', 'oldtown']);
 
-/** Street slots (ART_DIRECTION 6.2). */
 export function buildSlots(
   seed: number,
   roads: readonly Road[],
@@ -37,7 +36,6 @@ export function buildSlots(
       if (obbOverlap(footprints[id] as Obb, probe)) return false;
     }
     if (inKeepout(keepout, p.x, p.z, 1)) return false;
-    // Park strips (둔치) are fine; open water, 샛강 included, forest and the mountain feet are not.
     return (
       Math.abs(p.x) < HALF_X &&
       Math.abs(p.z) < HALF_Z &&
@@ -49,7 +47,6 @@ export function buildSlots(
     if (!free(p)) return;
     slots.push({ kind, x: p.x, z: p.z, y: surfaceHeight(p.x, p.z), rotY, seed: rng.int(0, 1e9) });
   };
-  /** Point on a road at parameter t, `offset` from its center line (side ±1). */
   const along = (r: Road, t: number, side: number, offset: number): Vec2 => {
     const dx = r.b.x - r.a.x;
     const dz = r.b.z - r.a.z;
@@ -96,12 +93,10 @@ export function buildSlots(
       add('busStop', along(r, 0.5, 1, curb + 0.6), yaw);
     }
   }
-  // 포장마차: riverside park strips and a few sangga alleys.
   for (const side of [-1, 1] as const) {
     for (let x = -HALF_X + 40; x <= HALF_X - 40; x += 75) {
       if (!rng.chance(0.75)) continue;
       const f = riverFrame(x);
-      // Middle of the park strip (둔치).
       const p = bankPoint(x, side, -parkWidthAt(x) / 2);
       if (onBridge(bridges, p, 8)) continue;
       add('pojangmacha', p, Math.atan2(-f.along.z, f.along.x));

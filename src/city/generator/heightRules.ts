@@ -5,17 +5,6 @@ import { TALL_GROUND, TALL_H, terrainHeight } from '../river';
 import type { DistrictZone } from '../types';
 import { type Draft, slenderCap } from './drafts';
 
-/**
- * Height rules inside a block (ART_DIRECTION 2.2), applied in this order:
- * 1. ratio: tallest / lowest ≥ 3. The tallest is pinned and one "low" building is pushed to
- *    ≤ tallest / 3.
- * 2. neighbours: two footprints closer than NEIGHBOUR_GAP differ by more than 10 %. Non-megatower
- *    buildings other than the tallest are re-drawn: the low one inside [4.2, tallest / 3],
- *    the rest inside [4.2, min(cap, tallest)]. The tallest stays the max and the low one stays
- *    ≤ tallest / 3, so step 1 can never be undone. Pairs of megatowers are exempt (their heights
- *    are fixed landmarks).
- * Caps (the zone's `heights.tallMax`) hold for every non-megatower at the end.
- */
 const RATIO_KINDS = new Set<DistrictZone['kind']>([
   'core',
   'megacore',
@@ -25,10 +14,8 @@ const RATIO_KINDS = new Set<DistrictZone['kind']>([
   'nightlife',
 ]);
 const MIN_STOREY = 4.2;
-/** Footprints closer than this (m) count as neighbours for the ±10 % rule. */
-export const NEIGHBOUR_GAP = 4;
+export const NEIGHBOUR_GAP = 4; // m, 이보다 가까운 발자국끼리 높이가 10 % 넘게 달라야 한다
 
-/** World footprint of a draft (same math as buildSpecs). */
 export function draftObb(d: Draft): Obb {
   const off = toWorld(d.ox, d.oz, d.lot.obb.rotY);
   return {
@@ -40,11 +27,11 @@ export function draftObb(d: Draft): Obb {
   };
 }
 
-/** True when two heights violate the ±10 % neighbour rule. */
 export function tooSimilar(a: number, b: number): boolean {
   return Math.abs(a - b) <= 0.1 * Math.max(a, b);
 }
 
+// ART_DIRECTION 2.2: 블록 안 최고/최저 ≥ 3, 이웃끼리 ±10 % 이상 차이. 메가타워(corp) 높이는 고정
 export function applyBlockHeightRules(drafts: Draft[], rng: Rng): void {
   const byBlock = new Map<number, Draft[]>();
   for (const d of drafts) {
@@ -54,7 +41,6 @@ export function applyBlockHeightRules(drafts: Draft[], rng: Rng): void {
     else byBlock.set(d.lot.blockId, [d]);
   }
   for (const list of byBlock.values()) {
-    // Only megatowers (corp) may reach MEGA_MIN_H; everything stays within MAX_SLENDER.
     const capOf = (d: Draft): number =>
       d.corp
         ? Infinity
@@ -67,20 +53,17 @@ export function applyBlockHeightRules(drafts: Draft[], rng: Rng): void {
     for (const d of list) d.h = Math.min(d.h, capOf(d));
     if (list.length < 2) continue;
 
-    // 1. Ratio rule.
     const top = list.reduce((x, y) => (y.h > x.h ? y : x));
     const low = list.filter((d) => !d.corp && d !== top);
     if (low.length === 0) continue;
-    // A single-storey shop (4.2 m) is the floor, so the tallest must reach at least 12.6 m.
+    // 1층 상가(4.2 m)가 바닥이라 최고층은 12.6 m 이상
     if (top.h < 3 * MIN_STOREY) top.h = Math.min(3 * MIN_STOREY + 1.5, capOf(top));
     const lowest = low.reduce((x, y) => (y.h < x.h ? y : x));
     if (top.h / lowest.h < 3) {
       lowest.h = Math.max(MIN_STOREY, (top.h / 3) * rng.range(0.6, 0.95));
-      // Short sangga blocks get a 1–2 storey shop; tall blocks get a low podium building.
       if (lowest.archetype !== 'sangga' && lowest.h < 30) lowest.archetype = 'officeSlab';
     }
 
-    // 2. Neighbour rule on spatially touching lots.
     const nbrs = list.map((a) =>
       list.filter((b) => b !== a && obbOverlap(draftObb(a), draftObb(b), NEIGHBOUR_GAP)),
     );
@@ -94,7 +77,6 @@ export function applyBlockHeightRules(drafts: Draft[], rng: Rng): void {
         const lo = MIN_STOREY;
         const hi = d === lowest ? top.h / 3 : Math.min(capOf(d), top.h);
         for (let k = 0; k < 32; k++) {
-          // Stay close to the original draw first, then anywhere in range.
           const h = k < 16 ? clamp(d.h * rng.range(0.55, 1.5), lo, hi) : rng.range(lo, hi);
           if (!around.some((n) => tooSimilar(n.h, h))) {
             d.h = h;

@@ -6,17 +6,14 @@ import type { Lot } from './lotBook';
 export const SANGGA_ALLEY = 5;
 
 interface LotCell {
-  /** Grid index inside the block. */
   i: number;
   j: number;
-  /** Center and size in the block's local frame. */
   u: number;
   v: number;
   w: number;
   d: number;
 }
 
-/** Local lot rectangles (center u, v and size) inside a block centered at 0. */
 export function lotGrid(
   kind: DistrictZone['kind'] | 'coreDense',
   bw: number,
@@ -52,12 +49,10 @@ export function lotGrid(
     case 'sangga':
       return cells(3, 2, SANGGA_ALLEY);
     case 'apartment':
-      // One slab row per ~90 m of depth so rows keep 0.8–1.0 × height apart (ART_DIRECTION 4.2).
-      return cells(Math.max(1, Math.floor(bw / 85)), Math.max(1, Math.floor(bd / 90)));
+      return cells(Math.max(1, Math.floor(bw / 85)), Math.max(1, Math.floor(bd / 90))); // 줄 간격 0.8~1.0 × 높이
     case 'hillside':
-      // 별계단동 is the densest quarter: 4 × 4 lots of ~11 m per 45 m block.
       return cells(4, 4);
-    default: // core / megacore (megatower lots), industrial
+    default:
       return cells(2, 2);
   }
 }
@@ -69,10 +64,6 @@ export interface LocalRect {
   v1: number;
 }
 
-/**
- * Largest index rectangle of accepted cells whose covering rectangle passes `ok`
- * (ties: first found, i.e. lowest indices). Returns its cells.
- */
 export function bestLotRect(
   grid: readonly LotCell[],
   accepted: ReadonlyMap<string, unknown>,
@@ -112,7 +103,6 @@ export function bestLotRect(
   return best;
 }
 
-/** Set a block's rectangle to the union of its lots (all share the block rotation). */
 export function fitBlockToLots(block: Block, own: readonly Lot[]): void {
   let u0 = Infinity;
   let u1 = -Infinity;

@@ -7,7 +7,6 @@ import type { DistrictZone, Vec2 } from '../types';
 export const zoneRng = (seed: number, key: string): Rng =>
   createRng((seed ^ hashString(key)) >>> 0);
 
-/** Obstacle capsule (segment + half width) that lots must not touch. */
 interface Capsule {
   a: Vec2;
   b: Vec2;
@@ -30,7 +29,6 @@ export class Obstacles {
   }
 }
 
-/** Local (u, v) in a zone's grid frame → world. */
 export function gridToWorld(zone: DistrictZone, u: number, v: number): Vec2 {
   const o = toWorld(u, v, zone.gridAngle);
   return { x: zone.origin.x + o.x, z: zone.origin.z + o.z };
@@ -51,40 +49,27 @@ export function gridRange(zone: DistrictZone): { u0: number; u1: number; v0: num
   return { u0, u1, v0, v1 };
 }
 
-/** Highest ground (m) a zone other than the hillside village builds or lays streets on. */
-export const FLAT_GROUND = 6;
+export const FLAT_GROUND = 6; // m, hillside 밖 구역이 짓거나 길을 내는 최고 지면
 
-/**
- * Ground a zone may build on or run a street across: never forest, and above FLAT_GROUND only in
- * the hillside village (이태원·해방촌). The mountain feet stay green and empty (the terrain paints
- * forest from about this height), and no streetlight or car ends up on a slope.
- */
-/** Inside some mountain range's box (elsewhere the ground is the flat plain). */
 export const onRange = (x: number, z: number): boolean =>
   MOUNTAIN_RANGES.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
 
+// 산자락은 숲으로 비워 둔다: 숲이 아니고, hillside가 아니면 FLAT_GROUND 이하만
 export function buildableGround(zone: DistrictZone, x: number, z: number): boolean {
-  // Off every mountain range the ground is the plain: no terrain samples needed.
   if (!onRange(x, z)) return true;
   const h = terrainHeight(x, z);
-  // isForest is false on flat ground (h 0): skip its slope samples there.
   if (h <= 0) return true;
   if (zone.kind !== 'hillside' && h > FLAT_GROUND) return false;
   return !isForest(x, z);
 }
 
-/** Depth (m) of the open band south of the palace wall: 광화문's forecourt along 세종대로. */
-export const PALACE_FRONT_DEPTH = 40;
+export const PALACE_FRONT_DEPTH = 40; // m, 광화문 앞 세종대로 쪽 빈 띠
 export const inKeepout = (keepout: readonly Obb[], x: number, z: number, pad: number): boolean =>
   keepout.some((k) => {
     const l = toLocal(x - k.x, z - k.z, k.rotY);
     return Math.abs(l.x) <= k.hw + pad && Math.abs(l.z) <= k.hd + pad;
   });
 
-/**
- * Side midpoints of a lot are low enough (height only; corners and centre cover forest): a long
- * lot along a mountain foot can rise between its corners.
- */
 export function sidesFlat(corners: readonly Vec2[], zone: DistrictZone): boolean {
   if (zone.kind === 'hillside') return true;
   for (let i = 0; i < 4; i++) {
@@ -105,7 +90,6 @@ export const PALACE_FRONT: Obb = {
   rotY: 0,
 };
 
-/** Zones that get a road grid and lots. */
 export function hasGrid(zone: DistrictZone): boolean {
   return zone.kind !== 'riverside' && zone.kind !== 'park' && zone.roadPitch > 0;
 }

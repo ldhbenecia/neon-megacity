@@ -17,7 +17,6 @@ import type {
 import { Obstacles, FLAT_GROUND, buildableGround, sidesFlat, PALACE_FRONT } from './ground';
 import type { Lot } from './lotBook';
 
-/** Kind and name of the tower-field landmarks (the rest come from landmarks.ts). */
 export const landmarkName = (lot: Lot, fiction: string): string => lot.landmark?.name ?? fiction;
 
 export const TOWER_LANDMARKS: Partial<Record<LandmarkId, { kind: LandmarkKind; name: string }>> = {
@@ -50,7 +49,6 @@ export function makeLandmarks(
       h: b.h,
     });
   }
-  // Landmarks that are not buildings: water features (landmarks.ts), the mast and the palace.
   for (const d of LANDMARK_DEFS) {
     if (d.fallback) continue;
     const at = sites.get(d.id) ?? { x: d.at.x, z: d.at.z };
@@ -100,14 +98,6 @@ export function makeLandmarks(
   return out;
 }
 
-/**
- * Sites of the landmarks with a footprint (landmarks.ts), chosen before the grid streets so the
- * streets can go around them: the first spot spiralling out from each target (rings of 10 m up
- * to 150 m) that stays inside one built zone (not the riverside park or the palace; the lake may
- * sit anywhere on land), on buildable ground away from water, and clear of the named arterials,
- * highways, bridges, the palace forecourt and the other sites.
- */
-/** A 5 × 3 sample of the footprint is flat, dry, unwooded ground (the lake's water patch). */
 function interiorOpen(o: Obb): boolean {
   for (let i = 0; i < 5; i++) {
     for (let k = 0; k < 3; k++) {
@@ -141,7 +131,6 @@ export function landmarkSites(
   for (const b of bridges) {
     fixed.add(b.landA, b.landB, b.width / 2 + 3);
     if (b.motif === 'railTruss') continue;
-    // The approach avenues buildRoads lays 90 m on from each landing.
     for (const [land, abut] of [
       [b.landA, b.a],
       [b.landB, b.b],
@@ -156,7 +145,6 @@ export function landmarkSites(
       );
     }
   }
-  // The same river and 샛강 capsules the lots meet later (generateLayout).
   const c = RIVER.samples;
   for (let i = 0; i < c.length - 1; i++) {
     const a = c[i] as Vec2;

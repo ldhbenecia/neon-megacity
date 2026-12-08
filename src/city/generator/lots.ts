@@ -22,7 +22,6 @@ export interface LotsResult {
   alleys: { a: Vec2; b: Vec2; zone: DistrictZone }[];
 }
 
-/** A zone's road-grid blocks: per block the largest clear rectangle of lots (lotGrid). */
 function gridLots(book: LotBook, zone: DistrictZone, rng: Rng): void {
   const { u0, u1, v0, v1 } = gridRange(zone);
   const P = zone.roadPitch;
@@ -46,7 +45,6 @@ function gridLots(book: LotBook, zone: DistrictZone, rng: Rng): void {
         buildingIds: [],
       };
       const before = book.lots.length;
-      // Megacore: the tower field took the big sites; the grid fills in with podium lots.
       const dense = zone.kind === 'megacore';
       const grid = lotGrid(dense ? 'coreDense' : zone.kind, bw - 2 * walk, bd - 2 * walk, rng);
       const cand = new Map<string, Obb>();
@@ -61,17 +59,13 @@ function gridLots(book: LotBook, zone: DistrictZone, rng: Rng): void {
         };
         if (book.accept(obb, zone)) cand.set(`${g.i},${g.j}`, obb);
       }
-      // Keep the largest rectangle of surviving lots whose bounding rectangle is itself clear,
-      // so the block never spans a corridor or the river where lots were removed.
       for (const g of bestLotRect(grid, cand, (r) => book.clear(c, r, zone.gridAngle))) {
         const obb = cand.get(`${g.i},${g.j}`) as Obb;
         book.addLot({ obb, zone, blockId: block.id });
       }
       if (book.lots.length > before) {
-        // Shrink the block to the lots that survived (corridors / river may have removed some).
         fitBlockToLots(block, book.lots.slice(before));
         book.blocks.push(block);
-        // Mid-block alley, only along the lots that survived and only between two rows.
         const fit = toLocal(block.x - c.x, block.z - c.z, zone.gridAngle);
         const alleyed = zone.kind === 'sangga' || zone.kind === 'nightlife';
         if (alleyed && Math.abs(fit.z) + SANGGA_ALLEY / 2 < block.d / 2) {
@@ -101,7 +95,6 @@ export function buildLots(
     const rng = zoneRng(seed, `lots:${zone.id}`);
     const mega = MEGA[zone.id];
     if (mega) {
-      // The tower field lays out the whole cluster (towers first, then podiums between them).
       towerField(book, zone, mega, zoneRng(seed, `towers:${zone.id}`));
       continue;
     }

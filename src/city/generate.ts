@@ -1,6 +1,3 @@
-// Layout v3 generator (ART_DIRECTION 2.6 pipeline, Seoul zones from docs/SEOUL.md 4):
-// named arterials + zones → rotated road grids clipped by zone / river / corridors → blocks → lots →
-// archetype draw → tiers → tags → street slots. Pure and deterministic per seed.
 import { ZONES } from './districts';
 import { makeNamedRoads } from './named';
 import { EXTENT_X, EXTENT_Z, RIVER_CLEARANCE } from './constants';
@@ -117,7 +114,6 @@ export function generateLayout(seed = 2077): Layout {
   roads.forEach((r) => roadHash.insert(r.id, segmentBounds(r.a, r.b, r.width / 2)));
   const buildings = buildSpecs(seed, lots, blocks, roads, roadHash);
   const usedBlocks = blocks.filter((b) => b.buildingIds.length > 0);
-  // Re-number blocks densely and point buildings at the new ids.
   usedBlocks.forEach((b, i) => {
     for (const id of b.buildingIds) (buildings[id] as BuildingSpec).blockId = i;
     b.id = i;
@@ -152,7 +148,6 @@ export function generateLayout(seed = 2077): Layout {
     namedRoads,
     landmarks: makeLandmarks(buildings, sites),
     skyLanes: makeSkyLanes(buildings, buildingHash(buildings)),
-    // Stairs end at the wall foot; the wall opens for streets only.
     palaceWalls: palaceWalls(roads.filter((r) => r.kind !== 'stair')),
     palacePonds: palacePonds(),
   };

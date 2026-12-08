@@ -10,14 +10,12 @@ import { type Draft, draftsFor } from './drafts';
 import { draftObb, applyBlockHeightRules } from './heightRules';
 import { landmarkName, TOWER_LANDMARKS } from './landmarks';
 
-/** Local side whose outward normal points most along the world direction (dx, dz). */
 function sideToward(dx: number, dz: number, rotY: number): Side {
   const l = toLocal(dx, dz, rotY);
   if (Math.abs(l.x) > Math.abs(l.z)) return l.x > 0 ? 'px' : 'nx';
   return l.z > 0 ? 'pz' : 'nz';
 }
 
-/** Side facing the nearest road within `radius`, or null when there is none. */
 function nearestRoadSide(
   roads: readonly Road[],
   roadHash: GridHash,
@@ -38,14 +36,12 @@ function nearestRoadSide(
     const dist = Math.hypot(x - cx, z - cz);
     if (dist < best) {
       best = dist;
-      // Direction from the building to the closest point on the road.
       dir = { x: cx - x, z: cz - z };
     }
   }
   return dir ? sideToward(dir.x, dir.z, rotY) : null;
 }
 
-/** Street front: pavilions face the river, everything else the nearest real road. */
 function frontSide(
   d: Draft,
   roads: readonly Road[],
@@ -67,7 +63,6 @@ function frontSide(
 
 const STOREFRONT_KINDS = new Set<DistrictZone['kind']>(['core', 'megacore', 'midtown', 'corridor']);
 
-/** Apartment slabs per named complex (단지). */
 const COMPLEX_SIZE = 4;
 
 export function buildSpecs(
@@ -98,7 +93,6 @@ export function buildSpecs(
     const [floorH, groundFloorH0] = FLOOR_H[d.archetype];
     const piloti = d.archetype === 'apartmentSlab' && rng.chance(0.3);
     const groundFloorH = piloti ? 5 : groundFloorH0;
-    // Piloti slabs keep their floor count: a 5 m open ground floor plus 2.8 m floors.
     if (piloti) d.h = 5 + (Math.round(d.h / floorH) - 1) * floorH;
     const m: Massing = { x, z, w: d.w, d: d.d, h: d.h, rotY, baseY, archetype: d.archetype };
     const tr = computeTiers(m, rng, lot.zone.kind);
@@ -113,12 +107,11 @@ export function buildSpecs(
         d.archetype === 'showroomBox' ||
         (STOREFRONT_KINDS.has(lot.zone.kind) && rng.chance(0.4)) ||
         (d.archetype === 'hillHouse' && rng.chance(0.1)),
-      // Every non-palace lot draws its fictional name, so a landmark keeps the shared stream as is.
+      // 궁궐 외 모든 필지가 이름을 뽑는다: 랜드마크도 난수 흐름을 똑같이 소비해야 시드 결과가 유지된다
       name: lot.palace?.name ?? landmarkName(lot, fictionalName(rng, d.archetype, lot.zone)),
       ...(lot.palace ? { palacePart: lot.palace.part, palaceId: lot.palace.id } : {}),
     };
     if (lot.zone.kind === 'campus' && !lot.landmark) {
-      // fictionalName의 무작위 번호는 겹치므로 순번으로 바꾼다(난수 소비는 그대로 둬 시드 결과 유지)
       const n = (campusNo.get(lot.zone.id) ?? 0) + 1;
       campusNo.set(lot.zone.id, n);
       tags.name = `${lot.zone.name} ${n}동`;
@@ -131,12 +124,10 @@ export function buildSpecs(
       tags.name = (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
     }
     if (d.archetype === 'apartmentSlab') {
-      // Neighbouring slabs of one run form complexes of up to COMPLEX_SIZE, numbered per strip:
-      // 반포 1단지 101~104동, 반포 2단지 ... A new row or a gap starts a new complex.
+      // 같은 묶음의 이웃 슬래브를 COMPLEX_SIZE개씩 단지로: 반포 1단지 101~104동, 반포 2단지 …
       const prev = aptState.get(lot.zone.id);
       const run = lot.aptRun ?? -lot.blockId - 1;
       const seq = lot.aptSeq ?? 0;
-      // A slab drawn as something else (a 상가) leaves a gap in the sequence: new complex.
       const fresh = !prev || prev.run !== run || prev.seq !== seq - 1 || prev.dongs >= COMPLEX_SIZE;
       const cur = fresh
         ? { run, seq, n: (prev?.n ?? 0) + 1, dongs: 1 }
@@ -171,7 +162,6 @@ export function buildSpecs(
       tags,
     };
     if (d.archetype === 'mediaSlab') {
-      // The screen is the long side facing 테헤란로 itself, not whatever street is nearest.
       const t = closestSegmentT({ x, z }, TEHERAN[0], TEHERAN[1]);
       const qx = TEHERAN[0].x + (TEHERAN[1].x - TEHERAN[0].x) * t;
       const qz = TEHERAN[0].z + (TEHERAN[1].z - TEHERAN[0].z) * t;

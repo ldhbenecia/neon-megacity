@@ -4,29 +4,20 @@ import type { Landmark, Vec2 } from '../types';
 
 interface TowerTier {
   count: number;
-  /** Height range (m); the towers nearest the peak get the top of the range. */
   h: readonly [number, number];
-  /** Footprint side range (m); always at least h / MAX_SLENDER. */
   size: readonly [number, number];
 }
 
 export interface MegaPlan {
   peak: Vec2;
-  /** Tiers placed outward from the peak, tallest first. The first tier is the landmark. */
   tiers: readonly TowerTier[];
   landmark: Landmark['id'];
-  /**
-   * Open ground around the landmark so it stands alone: within `r` of it no other tower is taller
-   * than `maxH`, and on the `low` side (a unit direction from the landmark) none taller than
-   * `low.maxH`.
-   */
+  // 랜드마크 반경 r 안에서 maxH 초과 금지, low.dir 쪽 반평면은 low.maxH 초과 금지
   clearing?: { r: number; maxH: number; low?: { dir: Vec2; maxH: number } };
 }
 
-/** Tallest allowed height / footprint width (√(w·d)) for any building. */
-export const MAX_SLENDER = 10;
+export const MAX_SLENDER = 10; // 높이 / √(w·d) 상한
 
-/** Tower clusters per megacore zone: one apex, then stepped tiers (SEOUL.md 4.5, 7.5). */
 export const MEGA: Record<string, MegaPlan> = {
   yongsan: {
     peak: SKYLINE_PEAK,
@@ -57,12 +48,10 @@ export const MEGA: Record<string, MegaPlan> = {
       { count: 16, h: [40, 110], size: [26, 40] },
     ],
     landmark: 'jamsil-blade',
-    // 석촌호수 lies south of the tower: that side stays low.
-    clearing: { r: 280, maxH: 250, low: { dir: { x: 0, z: 1 }, maxH: 110 } },
+    clearing: { r: 280, maxH: 250, low: { dir: { x: 0, z: 1 }, maxH: 110 } }, // 남쪽 석촌호수 쪽은 낮게
   },
 };
 
-/** True when a tower of height h at (x, z) would crowd the plan's landmark at `apex`. */
 export function crowdsLandmark(
   plan: MegaPlan,
   apex: Vec2,
@@ -79,5 +68,4 @@ export function crowdsLandmark(
   return c.low !== undefined && h > c.low.maxH && dx * c.low.dir.x + dz * c.low.dir.z > 0;
 }
 
-/** Clear gap kept between megacore towers (m). */
-export const TOWER_GAP = 8;
+export const TOWER_GAP = 8; // m

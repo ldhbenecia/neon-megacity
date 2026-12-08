@@ -18,22 +18,16 @@ import type { Bridge, DistrictZone, LandmarkId, Vec2 } from '../types';
 import { type MegaPlan, MAX_SLENDER, crowdsLandmark, TOWER_GAP } from './megaPlan';
 import { LotBook } from './lotBook';
 
-/** Media slabs down 테헤란로, and their shortest screen (long side) in m. */
 export const MEDIA_SLABS = 8;
 
 const MEDIA_MIN_FACE = 40;
 
-/** Apartment slab depth, gap between slabs in a row, and distance between rows (m). */
 const SLAB_DEPTH = 14;
 
 const SLAB_GAP = 16;
 
 const ROW_PITCH = 72;
 
-/**
- * Landmark buildings (landmarks.ts) at the sites chosen before the streets (landmarkSites),
- * before any zone fills in. One-lot blocks.
- */
 export function placeLandmarks(book: LotBook, sites: ReadonlyMap<LandmarkId, Obb>): void {
   for (const def of LANDMARK_DEFS) {
     const obb = sites.get(def.id);
@@ -45,11 +39,6 @@ export function placeLandmarks(book: LotBook, sites: ReadonlyMap<LandmarkId, Obb
   }
 }
 
-/**
- * Megacore towers: candidate sites every 10 m, nearest the peak first; each tier claims the
- * closest sites where a footprint of its size fits (zone, water, obstacles, ≥ 8 m from other
- * towers). Every tower is a one-lot block.
- */
 export function towerField(book: LotBook, zone: DistrictZone, plan: MegaPlan, rng: Rng): void {
   let x0 = Infinity;
   let x1 = -Infinity;
@@ -70,9 +59,7 @@ export function towerField(book: LotBook, zone: DistrictZone, plan: MegaPlan, rn
   }
   sites.sort((a, b) => a.r - b.r);
   const placed: Obb[] = [];
-  // A site whose centre is under a placed tower can never host another; a site that rejected a
-  // footprint (accept) rejects any footprint containing it (same centre and rotation, both half
-  // extents at least as large), so those are skipped without testing.
+  // 놓인 타워 아래 자리, 같거나 작은 발자국에서 이미 실패한 자리는 다시 시험하지 않는다
   const dead = new Uint8Array(sites.length);
   const failW = new Float64Array(sites.length).fill(Infinity);
   const failD = new Float64Array(sites.length).fill(Infinity);
@@ -81,10 +68,8 @@ export function towerField(book: LotBook, zone: DistrictZone, plan: MegaPlan, rn
     const hs = Array.from({ length: tier.count }, () => rng.range(tier.h[0], tier.h[1])).sort(
       (a, b) => b - a,
     );
-    // Each height takes the nearest site where its footprint fits; a height that fits nowhere
-    // is skipped so the smaller ones after it still get their chance.
     for (const h of hs) {
-      // The draft insets the lot by 4 % and the depth may be 15 % short: size for that.
+      // 초안이 필지를 4 % 줄이고 깊이가 15 %까지 짧아질 수 있어 그만큼 크게 잡는다
       const side = Math.max(rng.range(tier.size[0], tier.size[1]), h / (MAX_SLENDER * 0.8));
       const depth = side * (t === 0 ? rng.range(0.95, 1) : rng.range(0.85, 1));
       for (let si = 0; si < sites.length; si++) {
@@ -120,11 +105,6 @@ export function towerField(book: LotBook, zone: DistrictZone, plan: MegaPlan, rn
   });
 }
 
-/**
- * Riverside apartment walls (SEOUL.md 4.2): slab rows parallel to the bank at true bank
- * distances, from just outside the riverside band inland. Rows are ROW_PITCH apart, so a slab
- * may be as tall as the clear gap / 0.8 (ART_DIRECTION 4.2). Every slab is a one-lot block.
- */
 export function bankRows(
   book: LotBook,
   zone: DistrictZone,
@@ -138,8 +118,6 @@ export function bankRows(
   for (let o = first; o + SLAB_DEPTH / 2 <= bank.o1; o += ROW_PITCH) {
     run++;
     seq = 0;
-    // Seed on the row as close to the middle of the strip (world x) as the normal offsets
-    // reach (they bunch up or spread out on bends), then trace both ways.
     const mid = (bank.x0 + bank.x1) / 2;
     let seed: Vec2 | null = null;
     for (let x = bank.x0; x <= bank.x1; x += 10) {
@@ -149,7 +127,6 @@ export function bankRows(
     }
     if (!seed) continue;
     const row = bankContour(seed, o, bank.x0, bank.x1);
-    // Place slabs by arc length along the row: slab, gap, slab, …
     let s0 = rng.range(0, SLAB_GAP);
     const arc = [0];
     for (let i = 1; i < row.length; i++) {
@@ -189,7 +166,6 @@ export function bankRows(
   }
 }
 
-/** 경복궁's buildings at their places in the plan (palace.ts); each is a one-lot block. */
 export function palaceHalls(book: LotBook, zone: DistrictZone): void {
   for (const b of PALACE_BUILDINGS) {
     const c = palaceCenter(b);
@@ -204,10 +180,6 @@ export function palaceHalls(book: LotBook, zone: DistrictZone): void {
   }
 }
 
-/**
- * 테헤란로's screen canyon (SEOUL.md 4.3): media slabs on both sides of the avenue, long side
- * along it, alternating sides west to east. Placed before the grid lots, which fill around them.
- */
 export function mediaRow(book: LotBook, zone: DistrictZone, rng: Rng): void {
   const [ta, tb] = TEHERAN;
   const len = Math.hypot(tb.x - ta.x, tb.z - ta.z);
@@ -215,16 +187,12 @@ export function mediaRow(book: LotBook, zone: DistrictZone, rng: Rng): void {
   const uz = (tb.z - ta.z) / len;
   const rotY = Math.atan2(-uz, ux);
   const depth = 24;
-  // Road half width (25 m) + sidewalk + half the slab depth.
-  const off = 25 + 6 + depth / 2;
+  const off = 25 + 6 + depth / 2; // 도로 반폭 + 인도 + 슬래브 반깊이
   let prefer = 1;
   let placed = 0;
-  // Along-avenue end of the last slab on each side; a new slab starts 12 m past it.
   const lastEnd = { [-1]: -Infinity, [1]: -Infinity } as Record<number, number>;
   for (let s0 = 30; s0 < len - 30 && placed < MEDIA_SLABS; s0 += 8) {
     const w = rng.range(MEDIA_MIN_FACE + 2, 56);
-    // Prefer the other side from the last slab (screens face each other across the avenue);
-    // fall back to the same side when that one is blocked here.
     let obb: Obb | null = null;
     let side = prefer;
     for (const sd of [prefer, -prefer]) {
@@ -245,14 +213,12 @@ export function mediaRow(book: LotBook, zone: DistrictZone, rng: Rng): void {
   }
 }
 
-// Riverside pavilions (매점, 펌프장): a thin row between the embankment and the highway corridor.
 export function riversidePavilions(book: LotBook, bridges: readonly Bridge[], rng: Rng): void {
   const riverside = zoneById('riverside');
   for (const side of [-1, 1] as const) {
     for (let x = -HALF_X + 50; x <= HALF_X - 50; x += 90) {
       if (!rng.chance(0.55)) continue;
       const f = riverFrame(x);
-      // Just outside the embankment, inside the band and short of the riverside highways.
       const p = bankPoint(x, side, 9.5);
       if (onBridge(bridges, p, 30)) continue;
       const rotY = Math.atan2(-f.along.z, f.along.x);
@@ -263,12 +229,7 @@ export function riversidePavilions(book: LotBook, bridges: readonly Bridge[], rn
   }
 }
 
-/**
- * Points every 4 m along the line `o` m beyond the bank, west to east, covering world x in
- * [x0, x1]. Steps follow the level set of riverSignedDistance (along the tangent, then a Newton
- * nudge back onto it), so the row stays even on the inside of a bend where normal offsets bunch
- * up. It is traced both ways from a seed in the middle of the range.
- */
+// 강까지 거리가 o인 등고선을 4 m 간격으로 따라간다(굽이 안쪽에서 법선 오프셋이 몰리지 않게)
 function bankContour(seed: Vec2, o: number, x0: number, x1: number): Vec2[] {
   const f = (x: number, z: number): number => riverSignedDistance(x, z);
   const trace = (east: boolean): Vec2[] => {

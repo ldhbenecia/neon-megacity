@@ -8,7 +8,6 @@ import type { Archetype, DistrictZone, Landmark, LandmarkId } from '../types';
 import { MAX_SLENDER, MEGA } from './megaPlan';
 import type { Lot } from './lotBook';
 
-/** Hillside lot occupancy: low slope + ridge floor (see draftsFor). */
 const HILL_OCCUPANCY_LOW = 0.8;
 const HILL_OCCUPANCY_TOP = 0.05;
 
@@ -18,17 +17,13 @@ export interface Draft {
   w: number;
   d: number;
   h: number;
-  /** Local offset of the footprint center inside the lot. */
   ox: number;
   oz: number;
-  /** Extra rotation (sangga / hillside jitter). */
   jitter: number;
-  /** Set only on megatowers. */
   corp?: string;
   landmark?: Landmark['id'];
 }
 
-/** Archetype of each landmark tower. */
 const LANDMARK_ARCHETYPE: Partial<Record<LandmarkId, Archetype>> = {
   'yongsan-apex': 'setbackTower',
   'jamsil-blade': 'taperTower',
@@ -37,14 +32,11 @@ const LANDMARK_ARCHETYPE: Partial<Record<LandmarkId, Archetype>> = {
   palace: 'palaceHall',
 };
 
-/** Height limit from MAX_SLENDER (with 2 % headroom) for a w × d footprint. */
 export function slenderCap(w: number, d: number): number {
   return MAX_SLENDER * 0.98 * Math.sqrt(w * d);
 }
 
-/** Lots this close to 테헤란로's centerline (m) front the avenue. */
 const AVENUE_REACH = 110;
-/** Hillside occupancy reaches its ridge floor at this terrain height (m). */
 const HILL_TOP = 120;
 
 const HIGHRISE_MIX: readonly (readonly [Archetype, number])[] = [
@@ -56,7 +48,6 @@ const HIGHRISE_MIX: readonly (readonly [Archetype, number])[] = [
   ['taperTower', 10],
 ];
 
-/** Low and mid-rise blocks between the megacore towers. */
 const PODIUM_MIX: readonly (readonly [Archetype, number])[] = [
   ['officeSlab', 40],
   ['setbackTower', 25],
@@ -89,7 +80,6 @@ function shuffle<T>(rng: Rng, arr: T[]): T[] {
   return arr;
 }
 
-/** Footprint for an archetype inside a lot of size lw × ld. */
 function footprint(rng: Rng, a: Archetype, lw: number, ld: number): { w: number; d: number } {
   const f = rng.range(0.78, 0.92);
   switch (a) {
@@ -110,8 +100,7 @@ function footprint(rng: Rng, a: Archetype, lw: number, ld: number): { w: number;
       return { w: clamp(lw * 0.92, 8, 25), d: clamp(ld * 0.92, 8, 25) };
     case 'hillHouse': {
       const s = rng.range(6, 10);
-      // 6–10 m houses; lots are ~11 m, so neighbours keep a 2–3 m+ alley between them.
-      return { w: Math.min(s * rng.range(0.9, 1.1), lw * 0.8), d: Math.min(s, ld * 0.8) };
+      return { w: Math.min(s * rng.range(0.9, 1.1), lw * 0.8), d: Math.min(s, ld * 0.8) }; // 필지 약 11 m: 이웃 사이 2~3 m 골목
     }
     case 'warehouse':
       return { w: lw * rng.range(0.6, 0.9), d: ld * rng.range(0.6, 0.9) };
@@ -132,13 +121,8 @@ function footprint(rng: Rng, a: Archetype, lw: number, ld: number): { w: number;
   }
 }
 
-/** Gap kept between a footprint and its lot edge (m). */
 const LOT_MARGIN = 0.05;
 
-/**
- * Scale (≤ 1) that makes a w × d rectangle rotated by `rot` and offset by (ox, oz) fit inside
- * a lw × ld lot with LOT_MARGIN on every side.
- */
 export function fitScale(
   w: number,
   d: number,
@@ -159,7 +143,6 @@ export function fitScale(
 
 export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[] {
   const drafts: Draft[] = [];
-  // Landmarks keep their own footprint and height whatever the zone builds around them.
   for (const lot of zoneLots) {
     const def = lot.landmark;
     if (!def?.fallback) continue;
@@ -189,13 +172,11 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
     const ox = jitterable ? rng.range(-1, 1) * Math.max(0, (lw - w) / 2 - 1) * 0.6 : 0;
     const oz = jitterable ? rng.range(-1, 1) * Math.max(0, (ld - d) / 2 - 1) * 0.6 : 0;
     const jitter = jitterable ? rng.range(-4, 4) * (Math.PI / 180) : 0;
-    // Shrink so the rotated, offset footprint stays strictly inside its lot.
     const s = fitScale(w, d, jitter, ox, oz, lw, ld);
     w *= s;
     d *= s;
     let hh = extra.corp ? h : Math.min(h, slenderCap(w, d));
-    // Tall buildings stand only on low ground (manager rule).
-    if (hh > TALL_H && terrainHeight(lot.obb.x, lot.obb.z) > TALL_GROUND) hh = TALL_H;
+    if (hh > TALL_H && terrainHeight(lot.obb.x, lot.obb.z) > TALL_GROUND) hh = TALL_H; // 높은 건물은 낮은 땅에만
     return { lot, archetype, w, d, h: hh, ox, oz, jitter, ...extra };
   };
 
@@ -239,17 +220,14 @@ function megacoreDrafts({ zone, lots, rng, drafts, make }: DraftCtx): void {
     const extra: Partial<Draft> = {};
     if (mega) extra.corp = CORPS[corp++ % CORPS.length];
     if (tw.tier === 0 && plan) extra.landmark = plan.landmark;
-    // Tower lots are sized for their tower: the footprint fills the lot.
     const w = lot.obb.hw * 2 * 0.96;
     const d = lot.obb.hd * 2 * 0.96;
     drafts.push({ lot, archetype: a, w, d, h: tw.h, ox: 0, oz: 0, jitter: 0, ...extra });
   }
   for (const lot of lots) {
     if (lot.tower) continue;
-    // Plazas and sunken squares between the towers.
     if (rng.chance(0.3)) continue;
     const a = weighted<Archetype>(rng, PODIUM_MIX);
-    // Podium and mid-rise blocks, lower away from the peak.
     const dist = Math.hypot(lot.obb.x - peak.x, lot.obb.z - peak.z);
     const fall = 1 - 0.5 * clamp(dist / 700, 0, 1);
     drafts.push(make(lot, a, rng.range(40, 110) * fall));
@@ -261,7 +239,6 @@ function corridorDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
   const onAvenue = (l: Lot): boolean => pointSegmentDistance(l.obb, ta, tb) < AVENUE_REACH;
   for (const lot of lots) {
     if (lot.media) {
-      // The lot is the slab: keep its full length so the screen spans it.
       const h = Math.min(rng.range(120, H.tallMax), slenderCap(lot.obb.hw * 2, lot.obb.hd * 2));
       drafts.push({
         lot,
@@ -309,7 +286,6 @@ function oldtownDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
         : a === 'sangga'
           ? Math.min(H.max, sanggaHeight(rng))
           : rng.range(18, H.max);
-    // At most one old 40–70 m office per block.
     if (a === 'lowOffice' && !tallBlocks.has(lot.blockId) && rng.chance(H.tallShare)) {
       tallBlocks.add(lot.blockId);
       h = rng.range(40, H.tallMax);
@@ -320,7 +296,6 @@ function oldtownDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
 
 function palaceDrafts({ lots, H, drafts }: DraftCtx): void {
   for (const lot of lots) {
-    // Hall lots are sized for their hall.
     const w = lot.obb.hw * 2 * 0.98;
     const d = lot.obb.hd * 2 * 0.98;
     const h = lot.tower?.h ?? H.min;
@@ -401,15 +376,12 @@ function apartmentDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
       drafts.push(make(lot, 'sangga', 4.2 + 3.3 * rng.int(1, 2)));
       continue;
     }
-    // Taller zones get taller slabs (SEOUL.md 4.2), but rows stay ≥ 0.8 × height apart:
-    // the lot depth minus the slab depth (≈ 13 m) is the gap to the next row.
-    const gap = lot.rowGap ?? lot.obb.hd * 2 - 13;
+    const gap = lot.rowGap ?? lot.obb.hd * 2 - 13; // 다음 줄까지 간격. 줄 간격 ≥ 0.8 × 높이(SEOUL.md 4.2)
     const fGap = Math.floor(gap / 0.8 / 2.8);
     const fTop = Math.min(Math.floor(H.tallMax / 2.8), fGap);
     const want = rng.chance(H.tallShare)
       ? Math.round(rng.int(fMin, fMax) * 1.2)
       : rng.int(fMin, fMax);
-    // Too shallow for a 5-storey slab at 0.8 × height: a low shopping block instead.
     if (fTop < 5) {
       drafts.push(make(lot, 'sangga', 4.2 + 3.3 * rng.int(1, 2)));
       continue;
@@ -420,7 +392,6 @@ function apartmentDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
 }
 
 function campusDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
-  // Low teaching blocks with lawns between them: about a third of the lots stay open.
   for (const lot of lots) {
     if (rng.chance(0.3)) continue;
     drafts.push(
@@ -442,7 +413,6 @@ function industrialDrafts({ lots, rng, drafts, make }: DraftCtx): void {
 
 function hillsideDrafts({ lots, rng, drafts, make }: DraftCtx): void {
   for (const lot of lots) {
-    // Packed at the foot of the slope (~85 % of lots built), thinning toward the ridge.
     const up = clamp(terrainHeight(lot.obb.x, lot.obb.z) / HILL_TOP, 0, 1);
     if (!rng.chance(HILL_OCCUPANCY_LOW * Math.pow(1 - up, 2.2) + HILL_OCCUPANCY_TOP)) continue;
     drafts.push(make(lot, 'hillHouse', 2.7 * rng.int(2, 4)));
