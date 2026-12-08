@@ -1,7 +1,5 @@
-// Usage: npm run size (after npm run build). ART_DIRECTION 11 JS budget, counted on the initial
-// load (scripts index.html references; lazy chunks such as a ?debug-only panel are reported but
-// not counted): target 350 KB gzip (warning; docs/PERF.md "JS bundle", update), ceiling 400 KB
-// gzip (fails). Also the external asset budget (scripts/assets.ts).
+// 사용법: npm run build 뒤 npm run size. 첫 로드 JS gzip 목표 350 KB(경고), 상한 400 KB(실패).
+// 지연 청크는 보고만 하고 세지 않는다. 외부 에셋 예산(scripts/assets.ts)도 검사한다.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ASSET_LIMIT_MB, ASSET_TARGET_MB, checkAssets, firstLoadText } from './assets';
@@ -9,15 +7,9 @@ import { bundleGzip } from './bundle';
 
 const TARGET_KB = 350;
 const LIMIT_KB = 400;
-/**
- * The city worker (layout generator, terrain and road geometry, three-lite) is ~54 KB; with a
- * broken three-lite alias it grows by ~8 KB, too little for a size limit to tell apart. The reliable sign is three's entry
- * module (Three.Core.js), whose import-time `__THREE__` registration survives tree-shaking; the
- * class modules three-lite uses do not contain it. Checked by building without the alias. The
- * size limit only catches large growth (e.g. a whole new module pulled into the worker).
- */
+// 워커(약 54 KB)는 three-lite 별칭이 깨져도 약 8 KB만 커져 크기 상한으로는 못 가른다.
 const WORKER_LIMIT_KB = 60;
-const THREE_CORE_MARKER = '__THREE__';
+const THREE_CORE_MARKER = '__THREE__'; // three 진입 모듈(Three.Core.js)에만 있고 트리 셰이킹에도 남는 표식
 
 let files;
 try {

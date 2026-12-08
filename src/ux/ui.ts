@@ -1,7 +1,4 @@
-// Loaded with import() after the first frame (see initUx): the control panel, its mini-map and the
-// zone labels are not needed to draw the city, so they stay out of the first-load bundle. The
-// panel frame, toggle and timeline are static in index.html; the preset and zone chips and the
-// zone label buttons are built here, inside the closed panel or above 600 m only.
+// initUx가 첫 프레임 뒤 import()로 불러온다. 도시를 그리는 데 필요 없어 첫 로드 번들에서 뺀다.
 import type { Ctx } from '../core/types';
 import type { CameraRig } from './cameraRig';
 import { createControls } from './controls';
@@ -18,24 +15,20 @@ export interface Ui {
 export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
   const controls = createControls(ctx, rig, hud, perf);
   const labelsRoot = document.getElementById('zone-labels');
-  const hudRoot = document.getElementById('hud');
   let zoneLabels: ReturnType<typeof createZoneLabels> | null = null;
   try {
     zoneLabels = labelsRoot
       ? createZoneLabels(labelsRoot, ctx.renderer.domElement, (id) => rig.goDistrict(id))
       : null;
   } catch (err) {
-    // Half-wired is worse than none: drop the controls' listeners before reporting the failure.
-    controls.dispose();
+    controls.dispose(); // 반쯤 연결된 채로 두지 않는다
     throw err;
   }
   return {
     update() {
       controls.update();
       if (zoneLabels) {
-        const mode = hudRoot?.dataset.mode;
-        const shown =
-          !hudRoot?.classList.contains('is-hidden') && mode !== 'fly' && mode !== 'cinematic';
+        const shown = hud.visible && rig.mode !== 'fly' && rig.mode !== 'cinematic';
         zoneLabels.update(ctx.camera, shown);
       }
     },

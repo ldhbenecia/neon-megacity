@@ -1,43 +1,29 @@
-// External asset budget (docs/PERF.md "Asset budget"), checked by scripts/bundle-size.ts.
-// Assets are the files under public/assets/ (Vite copies them to dist/assets/, next to the hashed
-// JS chunks, so they are told apart by their source folder).
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+// 외부 에셋 예산(docs/PERF.md). public/assets/ 아래만 센다: dist/assets/에서는 해시 청크와 섞인다.
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { walk } from './cli';
 import { extname, join, relative } from 'node:path';
 
-export const ASSET_TARGET_MB = 3;
-export const ASSET_LIMIT_MB = 6;
-/** One file above this is worth splitting (by LOD or area) so a view loads only what it shows. */
-export const ASSET_FILE_TARGET_MB = 1;
-/** Compressed formats (CLAUDE.md): glTF binary with meshopt or Draco, KTX2 or WebP/AVIF, WOFF2. */
+export const ASSET_TARGET_MB = 3; // 경고
+export const ASSET_LIMIT_MB = 6; // 실패
+export const ASSET_FILE_TARGET_MB = 1; // 넘으면 LOD나 구역으로 나눌 만하다
 export const ASSET_FORMATS = ['.glb', '.ktx2', '.webp', '.avif', '.woff2'];
 export const LICENSES_FILE = 'LICENSES.md';
 
 export interface AssetReport {
   files: { file: string; bytes: number }[];
   totalBytes: number;
-  /** Fail the build. */
-  errors: string[];
-  /** CI warnings. */
-  warnings: string[];
-}
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
-  );
+  errors: string[]; // 빌드 실패
+  warnings: string[]; // CI 경고
 }
 
 const MB = 1024 * 1024;
 
-/**
- * `assetsDir` is public/assets; `firstLoad` is the text of dist/index.html and the stylesheets it
- * links, which must not reference any asset (nothing is fetched before the first frame).
- */
+// firstLoad(index.html과 그 CSS)는 어떤 에셋도 참조하면 안 된다: 첫 프레임 전엔 아무것도 받지 않는다.
 export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
   const report: AssetReport = { files: [], totalBytes: 0, errors: [], warnings: [] };
   if (!existsSync(assetsDir)) return report;
   const licensesPath = join(assetsDir, LICENSES_FILE);
-  // Whole tokens (table cells, list items, code spans): "tree.glb" must not match "palmtree.glb".
+  // 토큰 단위로 비교: "tree.glb"가 "palmtree.glb"에 걸리면 안 된다.
   const licenses = new Set(
     (existsSync(licensesPath) ? readFileSync(licensesPath, 'utf8') : '').split(/[\s|`()[\],]+/),
   );
@@ -76,10 +62,9 @@ export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
   return report;
 }
 
-/** dist/index.html plus the stylesheets it links. */
 export function firstLoadText(distDir = 'dist'): string {
   const html = readFileSync(join(distDir, 'index.html'), 'utf8');
-  // Any base path (BASE_PATH=/neon-megacity/) is dropped: stylesheets live in dist/assets/.
+  // base 경로(BASE_PATH)는 버린다: CSS는 dist/assets/에 있다.
   const css = [...html.matchAll(/href="[^"]*?(assets\/[^"]+\.css)"/g)]
     .map((m) => join(distDir, m[1] ?? ''))
     .filter((p) => existsSync(p))

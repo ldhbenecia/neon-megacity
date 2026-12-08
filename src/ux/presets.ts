@@ -8,13 +8,14 @@ import {
 } from '../city/layout';
 import { CAMERA_LIMITS, cameraPreset, type CameraPreset } from '../core/query';
 import { cameraFloor, resolveCollision, targetFloor } from './collision';
-import { clamp, fitPolar, type Pose } from './motion';
+import { clamp } from '../city/math';
+import { fitPolar, type Pose } from './motion';
+import { poseInLimits, type UxQuery } from './query';
 
 export interface RigPreset extends Pose {
   key: number;
   name: string;
-  /** Stable `?cam=` key; statistics use it so renaming a preset does not split its counts. */
-  cam: CameraPreset;
+  cam: CameraPreset; // 통계 키: 프리셋 이름을 바꿔도 집계가 갈리지 않게
 }
 
 type Tuple = readonly [number, number, number];
@@ -33,7 +34,7 @@ export function safePose(L: Layout, pose: Pose): Pose {
   const t = fitted.target;
   const floor = targetFloor(t.x, t.z);
   if (t.y >= floor) return fitted;
-  // Lowering went underground: pull the target closer along the same bearing instead.
+  // 내리면 땅속이라 같은 방향으로 타깃을 당겨 온다.
   const dx = t.x - position.x;
   const dz = t.z - position.z;
   const horiz = Math.hypot(dx, dz);
@@ -43,7 +44,7 @@ export function safePose(L: Layout, pose: Pose): Pose {
   return { position, target: { x: position.x + dx * k, y: floor, z: position.z + dz * k } };
 }
 
-/** SEOUL.md 6: number keys 1-8 (cameraPreset names in brackets). */
+// SEOUL.md 6절의 숫자 키 1-8
 const SEOUL_PRESETS: readonly [string, CameraPreset][] = [
   ['한강과 용산', 'banpo'],
   ['여의도 상공', 'yeouido'],
@@ -68,18 +69,11 @@ export interface DistrictView extends Pose {
   id: string;
   name: string;
   kind: string;
-  /** North of the Han (강북) or south (강남), for grouping the zone list. */
   north: boolean;
 }
 
-/**
- * A view of each zone from its river side: target at the zone's centre lifted by a third of
- * the zone's tallest building, camera back toward the river by a distance that grows with the
- * zone's size, so the whole quarter and some water fit the frame.
- */
 export function districtView(L: Layout, zone: DistrictZone): DistrictView {
-  // Centre of the zone's own buildings: a polygon centroid can fall in an enclave (the palace
-  // inside 종로). Parks without buildings use the outline centroid.
+  // 다각형 중심은 고립 지역(종로 안 궁궐)에 떨어질 수 있어 구역 건물의 중심을 쓴다.
   const own = L.buildings.filter((b) => b.zoneId === zone.id);
   const pts = own.length >= 3 ? own : zone.polygon;
   let cx = 0;
@@ -89,7 +83,7 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
     cz += q.z / pts.length;
   }
   if (own.length >= 3) {
-    // Wrap-around filler zones (강북권) have their mean elsewhere: snap to their nearest building.
+    // 둘러싸는 모양의 채움 구역은 평균이 바깥에 떨어져 가장 가까운 건물로 붙인다.
     const mx = cx;
     const mz = cz;
     let bestD = Infinity;
@@ -116,7 +110,6 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
   for (const b of L.buildings)
     if (b.zoneId === zone.id) tallest = Math.max(tallest, b.h + b.spireH);
   const north = isNorthOfRiver(cx, cz);
-  // Toward the river: south for 강북 zones, north for 강남 zones.
   const dz = north ? 1 : -1;
   const size = Math.hypot(maxX - minX, maxZ - minZ);
   const back = clamp(size * 0.55, 260, 1100);
@@ -125,12 +118,10 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
     position: { x: cx, y: ty + back * 0.55 + tallest * 0.4, z: cz + dz * back },
     target: { x: cx, y: ty, z: cz },
   };
-  // A hill between camera and zone (Namsan in front of 종로): climb until the view clears it.
   for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
   return { id: zone.id, name: zone.name, kind: zone.kind, north, ...safePose(L, pose) };
 }
 
-/** True when no terrain rises within 3 m of the straight sight line from camera to target. */
 export function terrainClear({ position: p, target: t }: Pose): boolean {
   for (let i = 1; i < 32; i++) {
     const f = i / 32;
@@ -142,8 +133,6 @@ export function terrainClear({ position: p, target: t }: Pose): boolean {
 
 let districtCache: DistrictView[] | null = null;
 
-/** One view per named zone (the riverside band is reached through the bridge presets). */
-/** Zone kinds that stand out (chips, minimap): the quarters most visitors look for first. */
 export const MAJOR_KINDS: ReadonlySet<string> = new Set([
   'megacore',
   'corridor',
@@ -153,7 +142,6 @@ export const MAJOR_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 export function districtViews(): readonly DistrictView[] {
-  // Fill zones (강북권/강남권) are generic padding, not places anyone looks for. West to east.
   districtCache ??= LAYOUT.districts
     .filter((z) => z.kind !== 'riverside' && !z.id.startsWith('fill'))
     .map((z) => districtView(LAYOUT, z))
@@ -176,15 +164,11 @@ export function rigPreset(key: number): RigPreset {
   return list[clamp(Math.round(key), 1, list.length) - 1] as RigPreset;
 }
 
-/** SEOUL.md 6: 1 -> 3 -> 2 -> 7 -> 8 -> 4 -> 5 -> 6 -> 1. */
 export const CINEMATIC_ORDER = [1, 3, 2, 7, 8, 4, 5, 6] as const;
 
 export const DEFAULT_PRESET = 1;
 
-/**
- * 8.5 key frames: every preset plus a lifted midpoint between neighbours, so the loop swoops
- * over the rooftops instead of cutting through blocks (street-level presets included).
- */
+// 이웃 프리셋 사이에 들어 올린 중간점을 넣어 블록을 뚫지 않고 지붕 위로 지나간다.
 export function cinematicKeys(presets: readonly Pose[]): { positions: Vec3[]; targets: Vec3[] } {
   const positions: Vec3[] = [];
   const targets: Vec3[] = [];
@@ -204,4 +188,20 @@ export function cinematicKeys(presets: readonly Pose[]): { positions: Vec3[]; ta
     });
   });
   return { positions, targets };
+}
+
+// 시작 자세: ?pose > ?district > ?cam > ?preset > 기본 프리셋. 하나라도 주어지면 결정적(인트로 돌리 없음).
+export function startPose(
+  q: Pick<UxQuery, 'pose' | 'district' | 'preset'>,
+  cam: CameraPreset | undefined,
+): { initial: Pose; deterministic: boolean } {
+  // safePose는 타깃을 카메라 쪽으로 내릴 수 있다(예: 바로 위 타깃).
+  const pose = q.pose ? safePose(LAYOUT, q.pose) : undefined;
+  const custom = pose && poseInLimits(pose) ? pose : undefined;
+  const district = q.district ? districtViewById(q.district) : undefined;
+  const deterministic =
+    custom !== undefined || district !== undefined || cam !== undefined || q.preset !== undefined;
+  const initial =
+    custom ?? district ?? (cam ? camPose(cam) : rigPreset(q.preset ?? DEFAULT_PRESET));
+  return { initial, deterministic };
 }

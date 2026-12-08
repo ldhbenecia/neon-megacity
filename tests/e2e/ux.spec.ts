@@ -2,6 +2,7 @@ import { errors, expect, test, type Page } from '@playwright/test';
 import { cameraFloor, targetFloor } from '../../src/ux/collision';
 import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
+import { districtViews } from '../../src/ux/presets';
 import { app, collectErrors, waitForCity, waitFrames } from './helpers';
 
 type Cam = NonNullable<Window['__hangang']>;
@@ -251,7 +252,7 @@ test('?district= starts at a zone and the title names the zone in view', async (
   await waitForCity(page);
   await expect(page.locator('#hud-district')).toHaveText('종로·광화문');
   await page.click('#panel-toggle');
-  await expect(page.locator('#district-chips button')).toHaveCount(21);
+  await expect(page.locator('#district-chips button')).toHaveCount(districtViews().length);
   await expect(page.locator('#district-chips button[aria-current="true"]')).toHaveText(
     '종로·광화문',
   );

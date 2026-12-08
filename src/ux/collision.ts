@@ -15,11 +15,10 @@ import {
   type Vec3,
 } from '../city/layout';
 
-export const GROUND_CLEARANCE = 2;
-export const WATER_CLEARANCE = 3;
-export const WALL_MARGIN = 1.5;
-// A point pushed onto the margin boundary must count as outside despite rotation round-off.
-const EDGE_EPS = 1e-6;
+export const GROUND_CLEARANCE = 2; // m
+export const WATER_CLEARANCE = 3; // m
+export const WALL_MARGIN = 1.5; // m
+const EDGE_EPS = 1e-6; // 경계로 밀린 점이 회전 반올림 오차에도 바깥으로 판정되게
 
 export function cameraFloor(x: number, z: number): number {
   const s = surfaceHeight(x, z);
@@ -73,7 +72,6 @@ function hullOf(b: BuildingSpec): Box {
 function exitFrom(b: BuildingSpec, box: Box, p: Vec3, m: number): Vec3 | null {
   if (p.y <= box.y0 - m + EDGE_EPS || p.y >= box.y1 + m - EDGE_EPS) return null;
   const up = box.y1 + m - p.y;
-  // Walls only push sideways while the point is below the roof line; above it, only "up".
   if (box.cylinder) {
     const dx = p.x - box.x;
     const dz = p.z - box.z;
@@ -129,18 +127,12 @@ function settle(L: Layout, p: Vec3, m: number): { at: Vec3; moved: boolean; sett
   return { at: cur, moved, settled: false };
 }
 
-/**
- * Slides `p` to the nearest point outside every building volume plus `margin`. Where the margins
- * of blocks closer than 2 x margin overlap (rows of low sangga) nothing settles: a point already
- * outside every volume is then left where it is, and only a point that would stay inside a volume
- * (a camera that started inside one) is lifted over that building's roof. Applying the result
- * again returns null.
- */
+// 여백이 겹치는 좁은 건물 줄에선 수렴하지 않아 건물 안의 점만 지붕 위로 올린다. 결과에 다시 적용하면 null.
 export function resolveCollision(L: Layout, p: Vec3, margin = WALL_MARGIN): Vec3 | null {
   const r = settle(L, p, margin);
   if (r.settled) return r.moved ? r.at : null;
   if (buildingContaining(L, p.x, p.y, p.z) === null) return null;
-  // Rise straight up from where the camera was, not from wherever the oscillation stopped.
+  // 진동이 멈춘 곳이 아니라 원래 위치에서 수직으로 올린다.
   let at: Vec3 = { x: p.x, y: p.y, z: p.z };
   for (let i = 0; i < 4; i++) {
     const id = buildingContaining(L, at.x, at.y, at.z);
@@ -153,7 +145,7 @@ export function resolveCollision(L: Layout, p: Vec3, margin = WALL_MARGIN): Vec3
 
 const dist2 = (a: Vec3, b: Vec3): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
 
-// `dir` must be normalized: the returned t is in metres.
+// dir은 정규화해야 한다: 돌려주는 t의 단위가 m.
 export function raycastSurface(o: Vec3, dir: Vec3, maxT = 6000): number | null {
   const above = (t: number): number =>
     o.y + dir.y * t - surfaceHeight(o.x + dir.x * t, o.z + dir.z * t);
@@ -162,8 +154,7 @@ export function raycastSurface(o: Vec3, dir: Vec3, maxT = 6000): number | null {
   let t = 0;
   while (t < maxT) {
     const h = above(t);
-    // Rising rays above every hill never come back down.
-    if (dir.y >= 0 && o.y + dir.y * t > 200) return null;
+    if (dir.y >= 0 && o.y + dir.y * t > 200) return null; // 모든 언덕보다 높이 올라가는 광선
     if (h <= 0) {
       let lo = prev;
       let hi = t;

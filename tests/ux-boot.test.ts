@@ -11,7 +11,7 @@ import {
   buildingCard,
   buildingKindLabel,
   zoneLabel,
-} from '../src/ux/hud';
+} from '../src/ux/cardInfo';
 import {
   activeSegment,
   createProgress,

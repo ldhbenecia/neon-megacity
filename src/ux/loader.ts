@@ -47,7 +47,7 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
 
   const render = (): void => {
     const f = progressFraction(state, TOTAL_WEIGHT);
-    // transform-only so the CSS transition keeps moving while a sync init blocks the thread.
+    // transform만 써야 동기 init이 스레드를 막는 동안에도 CSS 전환이 움직인다.
     if (fill) fill.style.transform = `scaleX(${f})`;
     if (cursor) cursor.style.transform = `translateX(${activeSegment(f, SEGMENTS) * 100}%)`;
     if (pct) pct.textContent = formatPercent(f);
@@ -55,17 +55,21 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
     if (root) root.dataset.progress = String(Math.round(f * 100));
   };
 
+  const setLine = (li: HTMLElement, tag: 'OK' | '..' | 'ERR', text: string): void => {
+    li.dataset.tag = tag;
+    li.replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: `[${tag}]` }),
+      ` ${text}`,
+    );
+  };
   const line = (tag: 'OK' | '..' | 'ERR', text: string): HTMLElement | null => {
     if (!log) return null;
     const li = document.createElement('li');
-    li.dataset.tag = tag;
-    const b = document.createElement('b');
-    b.textContent = `[${tag}]`;
-    li.append(b, ` ${text}`);
+    setLine(li, tag, text);
     log.append(li);
     while (log.children.length > LOG_LINES) log.firstElementChild?.remove();
     log.classList.remove('push');
-    log.getBoundingClientRect(); // force a reflow so the animation restarts
+    log.getBoundingClientRect(); // 강제 리플로우로 애니메이션을 다시 시작한다
     log.classList.add('push');
     return li;
   };
@@ -75,11 +79,7 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
     if (!running || name === undefined) return;
     const done = STAGE_TEXT[name]?.[1] ?? `${name} 완료`;
     const extra = details.get(name);
-    running.dataset.tag = 'OK';
-    running.replaceChildren(
-      Object.assign(document.createElement('b'), { textContent: '[OK]' }),
-      ` ${extra ?? done}`,
-    );
+    setLine(running, 'OK', extra ?? done);
     running = null;
   };
 
@@ -87,8 +87,7 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
   return {
     stage(name, weight) {
       if (failed) return;
-      // Boot stage timings for `npm run perf` (performance.getEntriesByType('mark')).
-      performance.mark(`boot:${name}`);
+      performance.mark(`boot:${name}`); // `npm run perf`가 읽는다
       closeRunning();
       state = startStage(state, name, weight);
       running = line('..', STAGE_TEXT[name]?.[0] ?? `${name}…`);
@@ -112,18 +111,13 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
       root.remove();
     },
     fail(stage, err) {
-      // Reported once: a module failure is rethrown and reaches main's boot().catch too.
+      // 한 번만 보고: 모듈 실패는 다시 던져져 main의 boot().catch에도 닿는다.
       if (failed) return;
       failed = true;
       console.error(`[boot] ${stage} failed`, err);
       root?.classList.add('is-error');
-      // The running stage line becomes the error line: a failed stage never shows [OK].
       if (running) {
-        running.dataset.tag = 'ERR';
-        running.replaceChildren(
-          Object.assign(document.createElement('b'), { textContent: '[ERR]' }),
-          ` ${stage}`,
-        );
+        setLine(running, 'ERR', stage);
         running = null;
       } else {
         line('ERR', stage);
@@ -134,10 +128,7 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Two animation frames: lets the DOM paint the last loader update before blocking again.
- * A timeout backs it up so boot still finishes in a background tab (no rAF there).
- */
+// rAF 두 번으로 로더 갱신이 그려지게 한다. rAF가 없는 백그라운드 탭에서는 타임아웃이 대신한다.
 export function nextFrame(): Promise<void> {
   return new Promise((resolve) => {
     const t = setTimeout(resolve, 120);

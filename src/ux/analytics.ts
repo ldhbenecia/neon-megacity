@@ -1,23 +1,18 @@
-// Anonymous visit statistics (Google Analytics 4). Off unless the build sets VITE_GA_ID, and never
-// on localhost, previews, automation, ?debug/?notrack, Do Not Track or the panel opt-out.
+// GA4 방문 통계. 배포 사이트에서만 켜지며 좌표, 사람 식별자, 자유 텍스트는 보내지 않는다.
 
-/** Visitor opt-out, set from the control panel ("방문 통계 보내기"). */
 export const ANALYTICS_STORAGE_KEY = 'hangang.analytics';
 
-/** The deployed site; a copy of this build on another host must not report into the same id. */
-export const PAGES_HOST = 'ldhbenecia.github.io';
+export const PAGES_HOST = 'ldhbenecia.github.io'; // 다른 호스트의 사본이 같은 ID로 보고하지 않게
 
 export interface LoadContext {
   id: string | undefined;
   hostname: string;
   search: string;
   webdriver: boolean;
-  /** Do Not Track or Global Privacy Control. */
-  doNotTrack: boolean;
+  doNotTrack: boolean; // DNT 또는 GPC
   optedOut: boolean;
 }
 
-/** Only the deployed Pages site counts; previews, local servers and copies would skew the numbers. */
 export function shouldLoad(c: LoadContext): boolean {
   if (!c.id || !/^G-[A-Z0-9]{4,}$/.test(c.id)) return false;
   if (c.hostname !== PAGES_HOST) return false;
@@ -34,10 +29,7 @@ export function readOptOut(storage: Pick<Storage, 'getItem'> | null): boolean {
   }
 }
 
-/**
- * The only events and parameters ever sent. Values are names from the app (preset and zone names,
- * modes, coarse buckets), never coordinates, ids of people or free text.
- */
+// 보내는 이벤트와 매개변수의 전부. 값은 앱 안의 이름과 거친 구간뿐이다.
 const EVENTS = {
   boot_result: { result: ['ready', 'error'], ready_bucket: ['<2s', '2-5s', '5-10s', '>10s'] },
   quality_tier: { tier: ['high', 'medium', 'low'] },
@@ -48,7 +40,6 @@ const EVENTS = {
 
 export type AnalyticsEvent = keyof typeof EVENTS;
 
-/** Allow-listed copy of an event's parameters, or null when the event is not on the list. */
 export function cleanEvent(
   name: string,
   params: Record<string, string>,
@@ -59,7 +50,7 @@ export function cleanEvent(
   for (const [key, value] of Object.entries(params)) {
     if (!Object.hasOwn(spec, key) || typeof value !== 'string') continue;
     const allowed = spec[key];
-    // Open values are app labels (preset or zone names): short, no control characters.
+    // 열린 값은 앱 라벨(프리셋, 구역 이름)뿐: 짧고 제어 문자가 없어야 한다.
     if (allowed ? allowed.includes(value) : /^[^\p{C}]{1,40}$/u.test(value)) out[key] = value;
   }
   return out;
@@ -78,8 +69,7 @@ interface GaWindow {
 
 let id: string | null = null;
 let enabled = false;
-// The panel choice for this visit; storage may be blocked, so it is never re-read from there.
-let optedOut = false;
+let optedOut = false; // 이번 방문의 패널 선택. 저장소가 막힐 수 있어 다시 읽지 않는다
 const pending: [AnalyticsEvent, Record<string, string>][] = [];
 
 const win = (): GaWindow => window as unknown as GaWindow;
@@ -89,17 +79,13 @@ function send(name: AnalyticsEvent, params: Record<string, string>): void {
   if (clean) win().gtag?.('event', name, clean);
 }
 
-/** Records an event; dropped unless analytics started, queued until the tag is set up. */
 export function track(name: AnalyticsEvent, params: Record<string, string>): void {
   if (!enabled) return;
   if (id === null) pending.push([name, params]);
   else send(name, params);
 }
 
-/**
- * Called once the city is ready. Decides whether to measure at all and, if so, loads gtag.js when
- * the page is idle so the first frames never wait on it.
- */
+// 첫 프레임이 기다리지 않게 gtag.js는 유휴 시간에 불러온다.
 export function startAnalytics(
   boot: { result: 'ready' | 'error'; readyMs: number },
   gaId = buildId(),
@@ -119,23 +105,19 @@ export function startAnalytics(
   enabled = true;
   track('boot_result', { result: boot.result, ready_bucket: readyBucket(boot.readyMs) });
   const load = (): void => {
-    // Turned off in the panel before the idle callback ran: load nothing at all.
-    if (!enabled || optedOut) return;
+    if (!enabled || optedOut) return; // 유휴 콜백 전에 패널에서 껐으면 아무것도 불러오지 않는다
     const w = win();
-    // Google's disable flag has to be in place before the first gtag() call.
-    w[`ga-disable-${gaId}`] = false;
+    w[`ga-disable-${gaId}`] = false; // 첫 gtag() 호출보다 먼저 있어야 한다
     w.dataLayer = w.dataLayer ?? [];
-    // gtag.js reads arguments objects from dataLayer, not arrays.
     w.gtag = function gtag() {
       // eslint-disable-next-line prefer-rest-params
-      w.dataLayer?.push(arguments);
+      w.dataLayer?.push(arguments); // gtag.js는 배열이 아니라 arguments 객체를 읽는다
     };
     w.gtag('js', new Date());
     w.gtag('config', gaId, configParams(location));
     const s = document.createElement('script');
     s.async = true;
     s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
-    // A blocked or failed load only means no statistics.
     s.onerror = () => {
       enabled = false;
     };
@@ -147,10 +129,7 @@ export function startAnalytics(
   else setTimeout(load, 2000);
 }
 
-/**
- * gtag config: no ad features, and the page_view carries the page without its query or referrer
- * (?pose=, ?district= and the like would otherwise bypass the event allow-list).
- */
+// page_view에서 쿼리와 리퍼러를 뺀다: ?pose=, ?district= 등이 이벤트 허용 목록을 우회하지 않게.
 export function configParams(loc: Pick<Location, 'origin' | 'pathname'>): Record<string, unknown> {
   return {
     allow_google_signals: false,
@@ -160,31 +139,27 @@ export function configParams(loc: Pick<Location, 'origin' | 'pathname'>): Record
   };
 }
 
-/** The panel toggle: stored, and applied at once through Google's documented disable flag. */
 export function setAnalyticsOptOut(off: boolean, gaId = buildId()): void {
   try {
     storage()?.setItem(ANALYTICS_STORAGE_KEY, off ? 'off' : 'on');
   } catch {
-    // Storage blocked: the choice holds for this visit.
+    // 저장소가 막혀도 이번 방문에는 적용된다.
   }
   optedOut = off;
   if (gaId) win()[`ga-disable-${gaId}`] = off;
-  // Back on within the same visit: events flow again if the tag is already set up.
-  enabled = !off && id !== null;
+  enabled = !off && id !== null; // 다시 켜면 태그가 이미 있을 때만 이벤트가 흐른다
 }
 
-/** Do Not Track or Global Privacy Control: the visitor already said no. */
 export function privacySignal(): boolean {
   const n = navigator as Navigator & { globalPrivacyControl?: boolean };
   return n.doNotTrack === '1' || n.globalPrivacyControl === true;
 }
 
-/** Whether a measurement id was built in (the panel shows the toggle only then). */
 export function analyticsConfigured(): boolean {
   return Boolean(buildId());
 }
 
-/** Vite inlines this at build time; tests (no vite/client types) see undefined. */
+// Vite가 빌드 때 인라인한다. 테스트(vite/client 타입 없음)에서는 undefined.
 function buildId(): string | undefined {
   return (import.meta as { env?: { VITE_GA_ID?: string } }).env?.VITE_GA_ID;
 }
