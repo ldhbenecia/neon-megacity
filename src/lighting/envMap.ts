@@ -141,7 +141,7 @@ export interface EnvMaps {
 }
 
 export function createEnvMaps(renderer: THREE.WebGLRenderer, size = 256): EnvMaps {
-  // Created on demand and dropped once every key is baked (boot in full quality; the low tier bakes
+  // Created on demand and dropped once every key is baked (boot in full quality; the ci tier bakes
   // lazily and usually keeps it): its blur/convolution programs would otherwise stay compiled.
   let pmrem: THREE.PMREMGenerator | null = null;
   const cache = new Map<EnvKey, THREE.WebGLRenderTarget>();
