@@ -47,7 +47,7 @@ void main() {
 
   float up = max(h, 0.0);
   vec3 col = mix(horizon, uZenith, 1.0 - exp(-up * 3.2));
-  col += uGlow * exp(-up / 0.075);
+  col += uGlow * exp(-abs(h) / 0.075);
 
   float cs = max(dot(dir, uSunDir), 0.0);
   float horizonMask = smoothstep(-0.015, 0.01, h);
@@ -69,9 +69,9 @@ void main() {
     col += uMoonColor * (moon * 2.4 + halo) * uMoonVis * horizonMask;
   }
 
-  // Below the horizon the haze and the city glow hold for a few degrees: between the ridge rings
-  // the sky shows through, and it must read as fog with a low band of light, not as dark water.
-  col = mix(col, uGround, smoothstep(-0.1, -0.4, h));
+  // Between the ridge rings the sky below the horizon shows through: haze and glow fade with depth
+  // there, so the gaps read as mist sinking into the ground haze, neither flat water nor black.
+  col = mix(col, uGround, smoothstep(0.0, -0.3, h));
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
