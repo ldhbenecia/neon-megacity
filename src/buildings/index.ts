@@ -29,14 +29,8 @@ import {
   chunkIndex,
   type ChunkGrid,
 } from './params';
-import {
-  ROAD_Y,
-  SIDEWALK_H,
-  buildRoads,
-  buildSidewalks,
-  createWetMaterial,
-  puddleTexture,
-} from './roads';
+import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
+import { createWetMaterial, puddleTexture } from './wetSurface';
 import { alleyRetaining, stair, tree } from './street';
 
 function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
