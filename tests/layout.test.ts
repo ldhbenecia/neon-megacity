@@ -110,7 +110,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1387,
         "buildings": 5380,
-        "digest": "21b13b02",
+        "digest": "d3342d67",
         "roads": 1120,
         "slots": 3314,
       }
@@ -478,6 +478,7 @@ describe('layout v3: districts', () => {
       expect(b.archetype).toBe('lowOffice');
       expect(b.tags.name).toMatch(/^관악 캠퍼스 \d+동$/u);
     }
+    expect(new Set(campus.map((b) => b.tags.name)).size).toBe(campus.length);
     const sillim = B.filter((b) => b.zoneId === 'gwanak');
     expect(sillim.filter((b) => b.archetype === 'hillHouse').length).toBeGreaterThan(250);
   });

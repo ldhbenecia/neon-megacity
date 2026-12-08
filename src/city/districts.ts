@@ -1,9 +1,4 @@
-// District zones (layout v3, docs/SEOUL.md 4.2). `zoneAt` is the single classification
-// function every other piece of the layout uses. The riverside band (channel + 60 m) wins
-// first; every other zone belongs to one side of the river and the first zone containing the
-// point wins, so zone polygons may overlap and the fill zones cover whatever is left. Bank
-// strips are tested by distance from the bank (their offset polygons fold on the inner side of
-// a bend), so their `polygon` is only an outline.
+// zoneAt 분류: 강변 띠가 먼저, 그다음 정의 순서에서 처음 포함하는 구역(다각형은 겹쳐도 된다). 강둑 띠는 강까지 거리로 판정해 polygon은 윤곽일 뿐이다
 import { CALLS } from './calls';
 import { clamp, pointInPolygon, pointSegmentDistance } from './math';
 import {
@@ -24,15 +19,10 @@ import type { DistrictKind, DistrictZone, RoadKind, Vec2, ZoneHeights } from './
 
 const DEG = Math.PI / 180;
 
-/** Distance from the centerline to the outer edge of the riverside band at x. */
 export function riversideHalfAt(x: number): number {
   return riverWidthAt(x) / 2 + RIVER.bandWidth;
 }
 
-/**
- * z of the riverside band's outer edge on the vertical line at x, north (-1) or south (+1) of
- * the centerline: where riverSignedDistance first reaches the band width (exact on bends too).
- */
 export function bandEdgeZ(x: number, side: -1 | 1): number {
   const inBand = (z: number): boolean => riverSignedDistance(x, z) < RIVER.bandWidth;
   let lo = riverZ(x);
@@ -54,7 +44,6 @@ interface BankStrip {
   x1: number;
   o0: number;
   o1: number;
-  /** Ground nearer than this (m) to 테헤란로 is left to the avenue's frontage. */
   avenueClear?: number;
 }
 
@@ -65,7 +54,6 @@ interface ZoneDef {
   nameEn: string;
   side: Side;
   polygon: Vec2[];
-  /** Bank strip: x range of the point and its distance beyond the embankment (m). */
   bank?: BankStrip;
   gridAngle: number;
   origin: Vec2;
@@ -91,7 +79,6 @@ function circle(cx: number, cz: number, r: number, n = 32): Vec2[] {
   });
 }
 
-/** Strip along a bank between bank offsets o0..o1 (m outside the embankment), x0..x1. */
 function bankStrip(x0: number, x1: number, side: Side, o0: number, o1: number): Vec2[] {
   const s = side === 'north' ? -1 : 1;
   const n = Math.max(2, Math.ceil((x1 - x0) / 25) + 1);
@@ -106,10 +93,6 @@ function bankStrip(x0: number, x1: number, side: Side, o0: number, o1: number): 
   return [...inner, ...outer.reverse()];
 }
 
-/**
- * Band between offsets o0 < o1 (m) to the right of a→b (south of 테헤란로), extended by extA
- * before a and extB past b.
- */
 function sideBand(a: Vec2, b: Vec2, o0: number, o1: number, extA = 0, extB = extA): Vec2[] {
   const len = Math.hypot(b.x - a.x, b.z - a.z);
   const ux = (b.x - a.x) / len;
@@ -121,7 +104,6 @@ function sideBand(a: Vec2, b: Vec2, o0: number, o1: number, extA = 0, extB = ext
   return [p(a, -extA, o0), p(b, extB, o0), p(b, extB, o1), p(a, -extA, o1)];
 }
 
-/** Rectangle of half widths around segment a→b (a road corridor). */
 function corridor(a: Vec2, b: Vec2, half: number, ext = 0): Vec2[] {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
@@ -140,18 +122,15 @@ function corridor(a: Vec2, b: Vec2, half: number, ext = 0): Vec2[] {
   ];
 }
 
-/** Grid angle (rotY convention) that aligns a grid's local x with the river at x. */
 function riverAngle(x: number): number {
   const { along } = riverFrame(x);
   return Math.atan2(-along.z, along.x);
 }
 
-/** Grid angle that aligns local x with the direction a→b. */
 function angleOf(a: Vec2, b: Vec2): number {
   return Math.atan2(-(b.z - a.z), b.x - a.x);
 }
 
-/** 테헤란로 end points (강남역 → 삼성역, SEOUL.md 5.3). */
 export const TEHERAN: readonly [Vec2, Vec2] = [
   { x: 559, z: 592 },
   { x: 1073, z: 389 },
@@ -172,7 +151,6 @@ const yeouido = ISLANDS.find((i) => i.id === 'yeouido');
 if (!yeouido) throw new Error('yeouido island missing');
 
 const DEFS: ZoneDef[] = [
-  // --- north bank, specific zones first ---
   {
     id: 'namsan',
     kind: 'park',
@@ -192,11 +170,9 @@ const DEFS: ZoneDef[] = [
   {
     id: 'palace',
     kind: 'palace',
-    // The real place name; halls, gates and their names are invented (no real palace copied).
     name: '경복궁',
     nameEn: 'GYEONGBOKGUNG',
     side: 'north',
-    // Walled court at the foot of 북악; its halls are placed on the north–south axis (no grid).
     polygon: rect(PALACE_RECT.x0, PALACE_RECT.x1, PALACE_RECT.z0, PALACE_RECT.z1),
     gridAngle: 0,
     origin: { x: (PALACE_RECT.x0 + PALACE_RECT.x1) / 2, z: PALACE_RECT.z0 },
@@ -245,8 +221,7 @@ const DEFS: ZoneDef[] = [
     name: '이촌',
     nameEn: 'ICHON',
     side: 'north',
-    // East of the 용산 tower field (which needs the land up to x -110).
-    polygon: bankStrip(-110, 140, 'north', 0, 230),
+    polygon: bankStrip(-110, 140, 'north', 0, 230), // 용산 타워 군이 x -110까지 쓴다
     bank: { x0: -110, x1: 140, o0: 0, o1: 230 },
     gridAngle: riverAngle(-265),
     origin: riverOffset(-265, -(riverWidthAt(-265) / 2 + 60)),
@@ -279,8 +254,7 @@ const DEFS: ZoneDef[] = [
     name: '마포·공덕',
     nameEn: 'MAPO',
     side: 'north',
-    // Classified before 용산: 공덕 to the north and the 마포 riverside west of x -760; 용산's tower
-    // field takes the riverside east of it (SEOUL.md 4.2).
+    // 용산보다 먼저 분류: 북쪽 공덕과 x -760 서쪽 마포 강변. 그 동쪽 강변은 용산 타워 군 몫
     polygon: [
       { x: -900, z: -900 },
       { x: -560, z: -900 },
@@ -380,7 +354,6 @@ const DEFS: ZoneDef[] = [
     coverage: 0.5,
     litScale: 1,
   },
-  // --- 강북 districts beyond the river quarters (SEOUL.md 4.1); fill-north keeps the rest ---
   {
     id: 'seodaemun',
     kind: 'sangga',
@@ -445,7 +418,6 @@ const DEFS: ZoneDef[] = [
     coverage: 0.5,
     litScale: 1,
   },
-  // --- south bank ---
   {
     id: 'yeouido',
     kind: 'megacore',
@@ -455,7 +427,6 @@ const DEFS: ZoneDef[] = [
     polygon: yeouido.polygon,
     gridAngle: riverAngle(-930),
     origin: riverOffset(-1090, riverWidthAt(-1090) / 2 + 170),
-    // Coarse grid: the tower field lays out the island; the bridge ramps are its avenues.
     pitch: [420, 420],
     roadWidth: 24,
     roadKind: 'arterial',
@@ -487,7 +458,6 @@ const DEFS: ZoneDef[] = [
     nameEn: 'APGUJEONG',
     side: 'south',
     polygon: bankStrip(440, 1000, 'south', 0, 260),
-    // East of x ~800 the strip would reach 테헤란로; the avenue keeps its frontage there.
     bank: { x0: 440, x1: 1000, o0: 0, o1: 260, avenueClear: 80 },
     gridAngle: riverAngle(660),
     origin: riverOffset(660, riverWidthAt(660) / 2 + 60),
@@ -522,8 +492,6 @@ const DEFS: ZoneDef[] = [
     name: '압구정·청담',
     nameEn: 'CHEONGDAM',
     side: 'south',
-    // The river bends up to 테헤란로 east of 압구정, so the showroom streets sit behind the
-    // avenue's south frontage (gangnam keeps its 160 m corridor), east half of the avenue.
     polygon: sideBand(TEHERAN_MID, TEHERAN[1], 160, 380, 60, 0),
     gridAngle: angleOf(TEHERAN[0], TEHERAN[1]),
     origin: sideBand(TEHERAN_MID, TEHERAN[1], 160, 160)[0] as Vec2,
@@ -546,8 +514,7 @@ const DEFS: ZoneDef[] = [
     pitch: [90, 90],
     roadWidth: 14,
     roadKind: 'street',
-    // Tower row stays under MEGA_MIN_H (250): megatowers belong to the megacores.
-    heights: H(30, 80, 0.4, 245),
+    heights: H(30, 80, 0.4, 245), // MEGA_MIN_H(250) 미만: 메가타워는 메가코어 몫
     coverage: 0.45,
     litScale: 1,
   },
@@ -568,9 +535,7 @@ const DEFS: ZoneDef[] = [
     coverage: 0.25,
     litScale: 0.9,
   },
-  // --- 강남 districts west and south of 서초 (SEOUL.md 4.1) ---
   {
-    // The wooded slopes: no streets or lots, like 북악·인왕.
     id: 'gwanaksan',
     kind: 'park',
     name: '관악산',
@@ -764,12 +729,10 @@ const BANK_OF = new Map<string, BankStrip>(
   DEFS.flatMap((d) => (d.bank ? [[d.id, d.bank] as const] : [])),
 );
 
-/** Bank strip of a zone (x range and offsets beyond the embankment), if it is one. */
 export function zoneBank(id: string): Readonly<BankStrip> | undefined {
   return BANK_OF.get(id);
 }
 
-/** All zones, in classification order. The riverside band comes first. */
 export const ZONES: readonly DistrictZone[] = [
   riversideZone,
   ...DEFS.map((d): DistrictZone => ({
@@ -801,15 +764,11 @@ export function zoneById(id: string): DistrictZone {
   return z;
 }
 
-/** Side of the river a zone belongs to (null for the riverside band). */
 export function zoneSide(id: string): Side | null {
   return SIDE_OF.get(id) ?? null;
 }
 
-// Zone grid: cells of ZONE_CELL m whose four corners fall in one zone answer from
-// the cache; cells on a boundary ("mixed") and unvisited ones fall through to the exact test, so
-// results never change. Zone edges are polygons and bank-distance strips tens of metres across,
-// so a whole zone cannot hide inside a cell.
+// 16 m 셀의 네 모서리가 한 구역이면 캐시로 답하고, 경계 셀은 정확한 판정으로 넘긴다
 const ZONE_CELL = 16;
 const ZC_NX = Math.ceil((2 * HALF_X) / ZONE_CELL);
 const ZC_NZ = Math.ceil((2 * HALF_Z) / ZONE_CELL);
@@ -817,7 +776,6 @@ const UNKNOWN = -1;
 const MIXED = -2;
 let zoneGrid: Int16Array | null = null;
 
-/** Zone containing (x, z). Points outside the map are clamped onto it. */
 export function zoneAt(x: number, z: number): DistrictZone {
   const e = 1e-6;
   const px = clamp(x, -HALF_X + e, HALF_X - e);
@@ -828,7 +786,6 @@ export function zoneAt(x: number, z: number): DistrictZone {
   const idx = k * ZC_NX + i;
   let v = zoneGrid[idx] as number;
   if (v === UNKNOWN) {
-    // Corners are shared by four cells, so each is classified once.
     const c = cornerZone(i, k);
     let same = true;
     for (const [dx, dz] of CORNERS) {
@@ -868,17 +825,13 @@ function zoneExact(x: number, z: number): DistrictZone {
   CALLS.zoneExact++;
   const e = 1e-6;
   const p = { x: clamp(x, -HALF_X + e, HALF_X - e), z: clamp(z, -HALF_Z + e, HALF_Z - e) };
-  // The distance beyond the bank is only computed exactly when a threshold (band edge, bank
-  // strip offsets) falls inside its cheap bounds.
   const b = riverBeyondBounds(p.x, p.z);
   let exact: number | null = null;
   const beyond = (): number => {
     exact ??= riverSignedDistance(p.x, p.z);
     return exact;
   };
-  /** v ≤ t, deciding from the bounds when they do not straddle t. */
   const atMost = (t: number): boolean => (b.hi <= t ? true : b.lo > t ? false : beyond() <= t);
-  /** v < t, likewise. */
   const below = (t: number): boolean => (b.hi < t ? true : b.lo >= t ? false : beyond() < t);
   if (atMost(RIVER.bandWidth)) return riversideZone;
   const list = isNorthOfRiver(p.x, p.z) ? NORTH : SOUTH;
@@ -898,7 +851,6 @@ function zoneExact(x: number, z: number): DistrictZone {
       return zone;
     }
   }
-  // The fill zones cover the whole map, so this only happens exactly on their edge.
   return list[list.length - 1] as DistrictZone;
 }
 

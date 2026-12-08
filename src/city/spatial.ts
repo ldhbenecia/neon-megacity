@@ -1,4 +1,3 @@
-// Uniform-grid spatial hashes used while generating the layout and by the pure queries.
 import type { Vec2 } from './types';
 
 export const HASH_CELL = 64;
@@ -10,13 +9,11 @@ export interface Bounds {
   maxZ: number;
 }
 
-/** Grid of item indices keyed by 64 m cells. */
 export class GridHash {
   private readonly cells = new Map<number, number[]>();
   constructor(readonly cell = HASH_CELL) {}
 
   private key(ix: number, iz: number): number {
-    // Map is ±(a few thousand) m; offset keeps keys positive and unique.
     return (ix + 4096) * 8192 + (iz + 4096);
   }
 
@@ -32,7 +29,6 @@ export class GridHash {
     }
   }
 
-  /** Unique ids whose cells overlap `b`, in ascending order. */
   query(b: Bounds): number[] {
     const c = this.cell;
     const out = new Set<number>();

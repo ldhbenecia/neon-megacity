@@ -75,7 +75,7 @@ The only moon disc is drawn by lighting's sky dome; atmosphere draws stars (and 
 
 ## URL query hooks
 
-Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`.
+Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`. Camera presets and limits live in `src/core/cameraPoses.ts` (re-exported by `query.ts`).
 They exist for deterministic screenshots, e2e tests and debugging.
 
 | param         | effect                                                                            |
@@ -123,19 +123,26 @@ Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-1
 
 `src/city/` is the single source of truth (data types in `src/city/types.ts`, all re-exported by `src/city/layout.ts`):
 
-| data               | what                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| `LAYOUT.districts` | zone polygons partitioning the map (`zoneAt`, `districtAt`), each with its own rotated road grid |
-| `LAYOUT.river`     | 한강 centerline (33 points), channel 240 m incl. 40 m parks, water y -4                          |
-| `LAYOUT.bridges`   | Han bridges: abutments `a/b`, approach landings `landA/landB`, deck heights, kind, island        |
-| `LAYOUT.highways`  | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                          |
-| `LAYOUT.ridges`    | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                  |
-| `LAYOUT.roads`     | straight segments in any direction (`a`, `b`, `width`, `kind`)                                   |
-| `LAYOUT.buildings` | `BuildingSpec`: footprint, `rotY`, `baseY`, archetype, `tiers` (setbacks), tags                  |
-| `LAYOUT.slots`     | street prop slots (street lights, trees, sign poles, 포장마차, bus stops, stair lamps)           |
+| data               | what                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `LAYOUT.districts` | zone outlines; `zoneAt` / `districtAt` classify (riverside band first, then definition order), each zone with its own rotated road grid |
+| `LAYOUT.river`     | 한강 control points (x increasing), width and park width per point, 샛강, water y -4                                                    |
+| `LAYOUT.bridges`   | the real 한강 bridges: abutments `a/b`, approach landings `landA/landB`, deck heights                                                   |
+| `LAYOUT.highways`  | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                                                                 |
+| `LAYOUT.ridges`    | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                                                         |
+| `LAYOUT.roads`     | straight segments in any direction (`a`, `b`, `width`, `kind`)                                                                          |
+| `LAYOUT.buildings` | `BuildingSpec`: footprint, `rotY`, `baseY`, archetype, `tiers` (setbacks), tags                                                         |
+| `LAYOUT.slots`     | street prop slots (street lights, trees, sign poles, 포장마차, bus stops, stair lamps)                                                  |
 
 Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `buildingsInAabb`, `buildingContaining`,
 `raycastBuildings`, `buildingFaces`, `deckHeightAt`. Never place objects with hard-coded coordinates that bypass them.
+
+Files: `generate.ts` wires the generator steps (`generateLayout`, `makeRidges`), and `src/city/generator/` holds one step per file
+(`roads`, `lots` with `lotBook` / `lotGrid` / `singleLots`, `drafts`, `heightRules`, `specs`, `slots`, `skyLanes`, `landmarks`; shared
+ground rules in `ground.ts`, tower clusters in `megaPlan.ts`). Only `generate.ts` imports `generator/`; tests import its re-exports, and
+neither may enter the first-load graph (`tests/first-load-graph.test.ts`). `river.ts` is the 한강 and 샛강, `mountains.ts` the ranges and
+`terrainHeight` (re-exported by `river.ts`). Generator output is pinned by the snapshot in `tests/layout.test.ts`: a refactor keeps it, and
+a layout change updates it on purpose. Comments are short Korean notes on units, constraints and traps only.
 
 ## Ownership
 

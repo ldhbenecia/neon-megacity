@@ -1,5 +1,3 @@
-// Deterministic 1D value noise / fbm. Lattice values come from createRng so every
-// module (and every test) sees the same terrain and ridge profiles.
 import { createRng } from '../core/random';
 
 const LATTICE = 256;
@@ -21,10 +19,7 @@ function table(seed: number): Float64Array {
   return t;
 }
 
-/**
- * Smooth 1D value noise in [0, 1). With `period` > 0 the noise repeats every `period` units
- * (period must be an integer ≤ 256), which keeps ring profiles seamless.
- */
+// period > 0이면 그 주기로 반복한다. period는 256 이하의 정수
 export function noise1(x: number, seed: number, period = 0): number {
   if (period > LATTICE || !Number.isInteger(period)) {
     throw new RangeError(`noise1 period must be an integer ≤ ${LATTICE}, got ${period}`);
@@ -42,10 +37,7 @@ export function noise1(x: number, seed: number, period = 0): number {
   return a + (b - a) * s;
 }
 
-/**
- * Fractal sum of `octaves` noise layers, normalized to [0, 1).
- * With `period` > 0, `period * 2^(octaves - 1)` must stay ≤ 256 (noise1 throws otherwise).
- */
+// period × 2^(octaves - 1)이 256을 넘으면 noise1이 오류를 낸다
 export function fbm1(x: number, seed: number, octaves = 4, period = 0): number {
   let sum = 0;
   let amp = 0.5;
@@ -78,7 +70,6 @@ function perm(seed: number): Uint8Array {
   return p;
 }
 
-/** Smooth 2D value noise in [0, 1) (repeats every 256 units on both axes). */
 export function noise2(x: number, z: number, seed: number): number {
   const t = table(seed);
   const p = perm(seed);
@@ -96,10 +87,6 @@ export function noise2(x: number, z: number, seed: number): number {
   return a + (b - a) * sf + (c - a) * sg + (a - b - c + d) * sf * sg;
 }
 
-/**
- * Ridged 2D fbm in [0, 1]: each octave folds the noise around 0.5 so creases become sharp
- * crests (spurs) with rounded valleys between them.
- */
 export function ridged2(x: number, z: number, seed: number, octaves = 4): number {
   let sum = 0;
   let amp = 0.5;
