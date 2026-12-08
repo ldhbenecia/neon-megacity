@@ -68,20 +68,19 @@ function drawnRange(pts: readonly V3[]): [number, number] {
   return best;
 }
 
-/** Path samples of `hw` every `step` m. Shared per Highway object: do not mutate a highway after the first call. */
-export function hwPath(hw: Highway, step = RING_STEP): HwPath {
-  if (step !== RING_STEP) return makePath(hw, step);
+/** Path samples of `hw` every RING_STEP m. Shared per Highway object: do not mutate a highway after the first call. */
+export function hwPath(hw: Highway): HwPath {
   let path = pathCache.get(hw);
   if (!path) {
-    path = makePath(hw, step);
+    path = makePath(hw);
     pathCache.set(hw, path);
   }
   return path;
 }
 
-function makePath(hw: Highway, step: number): HwPath {
+function makePath(hw: Highway): HwPath {
   const curve = highwayCurve(hw);
-  const n = Math.max(2, Math.ceil(curve.getLength() / step));
+  const n = Math.max(2, Math.ceil(curve.getLength() / RING_STEP));
   const pts = curve.getSpacedPoints(n).map((v): V3 => [v.x, v.y, v.z]);
   let minX = Infinity;
   let maxX = -Infinity;

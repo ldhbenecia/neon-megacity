@@ -177,8 +177,8 @@ export function fins(g: GeoBuilder, b: Bld): void {
   }
 }
 
-export function roofMechanical(g: GeoBuilder, b: Bld, rng: Rng): void {
-  const { spec } = b;
+export function roofMechanical(g: GeoBuilder, b: Bld): void {
+  const { spec, rng } = b;
   const stacks = tierStacks(spec);
   const dark = plain(scaleHex(b.roof, 0.8), 0.7);
   const metal = plain(PROP.roofPlant, 0.5);

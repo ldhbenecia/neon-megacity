@@ -1,4 +1,3 @@
-import { type Rng } from '../core/random';
 import { NEON } from '../core/palette';
 import { terrainHeight } from '../city/layout';
 import type { BuildingSpec, Side, Tier } from '../city/types';
@@ -12,7 +11,7 @@ function frontFrame(
   spec: BuildingSpec,
   t: Tier,
   side: Side,
-): { along: P2; out: P2; half: number; width: number; mid: P2 } {
+): { along: P2; out: P2; width: number; mid: P2 } {
   const alongX = side === 'pz' || side === 'nz';
   const sgn = side === 'pz' || side === 'px' ? 1 : -1;
   const half = alongX ? t.d / 2 : t.w / 2;
@@ -20,7 +19,7 @@ function frontFrame(
   const out = toWorldP(0, 0, spec.rotY, alongX ? 0 : sgn, alongX ? sgn : 0);
   const tangent = { x: out.z, z: -out.x };
   const mid = { x: t.x + out.x * half, z: t.z + out.z * half };
-  return { along: tangent, out, half, width, mid };
+  return { along: tangent, out, width, mid };
 }
 
 function waterTank(
@@ -42,8 +41,8 @@ export const MAX_HALF_INT = 2048;
 
 const TANK_COLORS = PROP.tanks;
 
-export function sanggaProps(g: GeoBuilder, b: Bld, rng: Rng): void {
-  const { spec } = b;
+export function sanggaProps(g: GeoBuilder, b: Bld): void {
+  const { spec, rng } = b;
   const t = spec.tiers[0];
   if (!t) return;
   const y = t.y1;
@@ -151,8 +150,8 @@ function fireEscape(g: GeoBuilder, b: Bld, t: Tier): void {
   }
 }
 
-export function storefront(g: GeoBuilder, b: Bld, rng: Rng, side: Side): void {
-  const { spec } = b;
+export function storefront(g: GeoBuilder, b: Bld, side: Side): void {
+  const { spec, rng } = b;
   const t = spec.tiers[0];
   if (!t || t.shape === 'cylinder') return;
   const f = frontFrame(spec, t, side);
@@ -203,8 +202,8 @@ export function storefront(g: GeoBuilder, b: Bld, rng: Rng, side: Side): void {
   );
 }
 
-export function apartment(g: GeoBuilder, b: Bld, rng: Rng): void {
-  const { spec } = b;
+export function apartment(g: GeoBuilder, b: Bld): void {
+  const { spec, rng } = b;
   const t = spec.tiers[0];
   if (!t) return;
   const slab = plain(scaleHex(b.wall, 1.2), 0.8);

@@ -1,3 +1,4 @@
+import { frame } from './seoul';
 import { MATERIAL, NEON } from '../core/palette';
 import type { BuildingSpec } from '../city/types';
 import type { GeoBuilder, V3 } from './builder';
@@ -29,10 +30,7 @@ export function wedgeRoof(g: GeoBuilder, b: Bld): void {
   const hd = t.d / 2;
   const rise = Math.min(18, Math.min(t.w, t.d) * 0.45);
   const y = t.y1;
-  const P = (lx: number, ly: number, lz: number): V3 => {
-    const p = toWorldP(t.x, t.z, spec.rotY, lx, lz);
-    return [p.x, ly, p.z];
-  };
+  const P = frame(t.x, t.z, spec.rotY);
   const s = plain(scaleHex(b.wall, 1.1), 0.5);
   const glass = style(FACADE.curtain, b.wall, {
     cellW: 1.5,

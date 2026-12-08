@@ -124,16 +124,21 @@ export function apiFaces(
   spec: BuildingSpec,
   onStreet?: StreetTest,
 ): (BuildingFace & { blank: boolean; usable: boolean })[] {
+  const base = withBaseArchetype(spec);
+  const shops = shopSides(base, spec.archetype, onStreet);
   return buildingFaces(spec).map((f) => ({
     ...f,
-    blank: faceBlank(spec, f.side, onStreet),
+    blank: blankFace(base, shops, f.side),
     usable: !spec.tags.landmark,
   }));
 }
 
 export function faceBlank(raw: BuildingSpec, side: Side, onStreet?: StreetTest): boolean {
   const spec = withBaseArchetype(raw);
-  const shops = shopSides(spec, raw.archetype, onStreet);
+  return blankFace(spec, shopSides(spec, raw.archetype, onStreet), side);
+}
+
+function blankFace(spec: BaseSpec, shops: ReadonlySet<Side>, side: Side): boolean {
   // A media face is the giant screen's place (neon reads tags.mediaFace), not a sign wall.
   if (side === spec.tags.mediaFace) return false;
   if (spec.archetype === 'showroomBox' || shops.has(side)) return false;
@@ -276,31 +281,20 @@ function detail(b: Bld, g: GeoBuilder): void {
   }
   // Rooftop plant sits on a flat y1 and would poke through the sloped wedge glazing.
   const flatRoof = roofTopKind(spec) !== 'wedge';
-  switch (spec.archetype) {
-    case 'officeSlab':
-      fins(g, b);
-      if (flatRoof) roofMechanical(g, b, rng);
-      break;
-    case 'setbackTower':
-    case 'cylinderTower':
-    case 'bracedTower':
-    case 'cantileverTower':
-    case 'twinTower':
-      if (flatRoof) roofMechanical(g, b, rng);
-      if (spec.archetype === 'cylinderTower') helipad(g, b);
-      break;
+  const arch = spec.archetype;
+  if (arch === 'officeSlab') fins(g, b);
+  if (flatRoof && (b.tower || arch === 'officeSlab' || arch === 'mediaSlab')) roofMechanical(g, b);
+  if (arch === 'cylinderTower') helipad(g, b);
+  switch (arch) {
     case 'sangga':
-      sanggaProps(g, b, rng);
+      sanggaProps(g, b);
       break;
     case 'apartmentSlab':
-      apartment(g, b, rng);
+      apartment(g, b);
       break;
     case 'warehouse':
       warehouseRoof(g, b);
-      warehouseProps(g, b, rng);
-      break;
-    case 'mediaSlab':
-      if (flatRoof) roofMechanical(g, b, rng);
+      warehouseProps(g, b);
       break;
     case 'brickWarehouse':
       brickProps(g, spec, rng);
@@ -310,11 +304,8 @@ function detail(b: Bld, g: GeoBuilder): void {
       if (t) cornice(g, tierOutline(t, spec.rotY, 8), t.y1, plain(scaleHex(b.wall, 1.2), 0.8));
       break;
     }
-    case 'taperTower':
-      if (flatRoof) roofMechanical(g, b, rng);
-      break;
     default:
       break;
   }
-  for (const side of b.shopSides) storefront(g, b, rng, side);
+  for (const side of b.shopSides) storefront(g, b, side);
 }

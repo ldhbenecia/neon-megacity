@@ -179,8 +179,6 @@ export function columnOffsets(width: number, maxSpan = 24): number[] {
   return Array.from({ length: n + 1 }, (_, i) => -width / 2 + (width * i) / n);
 }
 
-export const sideNormalXZ: (side: Side, rotY: number) => { x: number; z: number } = sideNormal;
-
 export const OPPOSITE: Record<Side, Side> = { px: 'nx', nx: 'px', pz: 'nz', nz: 'pz' };
 
 export function faceRole(
@@ -191,7 +189,7 @@ export function faceRole(
     const longIsX = spec.w >= spec.d;
     const isLong = longIsX ? side === 'pz' || side === 'nz' : side === 'px' || side === 'nx';
     if (!isLong) return 'gable';
-    return sideNormalXZ(side, spec.rotY).z >= 0 ? 'south' : 'north';
+    return sideNormal(side, spec.rotY).z >= 0 ? 'south' : 'north';
   }
   if (side === spec.front) return 'front';
   if (side === OPPOSITE[spec.front]) return 'back';

@@ -1,4 +1,5 @@
-import { createRng, type Rng } from '../core/random';
+import { frame } from './seoul';
+import { createRng } from '../core/random';
 import { NEON } from '../core/palette';
 import type { BuildingSpec } from '../city/types';
 import { UNIT_CYL8, type GeoBuilder, type Style, type V3 } from './builder';
@@ -16,10 +17,7 @@ export function warehouseRoof(g: GeoBuilder, b: Bld): void {
   const y = t.y1;
   const hw = t.w / 2;
   const hd = t.d / 2;
-  const P = (lx: number, ly: number, lz: number): V3 => {
-    const p = toWorldP(t.x, t.z, spec.rotY, lx, lz);
-    return [p.x, ly, p.z];
-  };
+  const P = frame(t.x, t.z, spec.rotY);
   const roof = plain(scaleHex(b.wall, 0.85), 0.55);
   if (longX) {
     const n1 = toWorldP(0, 0, spec.rotY, 0, 1);
@@ -81,8 +79,8 @@ export function gable(g: GeoBuilder, a: V3, c: V3, top: V3, s: Style): void {
   g.tri(i0, i1, i2);
 }
 
-export function warehouseProps(g: GeoBuilder, b: Bld, rng: Rng): void {
-  const { spec } = b;
+export function warehouseProps(g: GeoBuilder, b: Bld): void {
+  const { spec, rng } = b;
   const t = spec.tiers[0];
   if (!t) return;
   const metal = plain(PROP.greyMetal, 0.5);
