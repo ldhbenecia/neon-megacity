@@ -5,9 +5,8 @@ import {
   type Layout,
   type Road,
   type StreetSlot,
-  type Vec2,
 } from '../city/layout';
-import { closestSegmentT } from '../city/math';
+import { closestSegmentPoint } from '../city/math';
 import type { NeonName } from '../core/palette';
 import { createRng } from '../core/random';
 import { signBudget } from './budget';
@@ -73,13 +72,6 @@ export interface StreetPlan {
 export const LAMP = { height: 9, arm: 2.8, headDrop: 0.35 } as const;
 export const POOL_LIFT = 0.03;
 
-export function pointSegment(p: Vec2, a: Vec2, b: Vec2): { x: number; z: number; d: number } {
-  const t = closestSegmentT(p, a, b);
-  const x = a.x + (b.x - a.x) * t;
-  const z = a.z + (b.z - a.z) * t;
-  return { x, z, d: Math.hypot(p.x - x, p.z - z) };
-}
-
 export const yawToward = (dx: number, dz: number): number => Math.atan2(-dz, dx);
 
 function makeRoadIndex(roads: readonly Road[]): (x: number, z: number) => Road | null {
@@ -108,7 +100,7 @@ function makeRoadIndex(roads: readonly Road[]): (x: number, z: number) => Road |
     for (let i = ci - 1; i <= ci + 1; i++) {
       for (let j = cj - 1; j <= cj + 1; j++) {
         for (const r of grid.get(`${i},${j}`) ?? []) {
-          const d = pointSegment({ x, z }, r.a, r.b).d - r.width / 2;
+          const d = closestSegmentPoint({ x, z }, r.a, r.b).d - r.width / 2;
           if (d < bestD) {
             bestD = d;
             best = r;
@@ -126,7 +118,7 @@ export function towardRoad(
 ): { x: number; z: number } {
   const r = nearest(s.x, s.z);
   if (r) {
-    const p = pointSegment({ x: s.x, z: s.z }, r.a, r.b);
+    const p = closestSegmentPoint({ x: s.x, z: s.z }, r.a, r.b);
     const dx = p.x - s.x;
     const dz = p.z - s.z;
     const len = Math.hypot(dx, dz);

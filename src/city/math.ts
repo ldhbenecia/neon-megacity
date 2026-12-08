@@ -2,6 +2,10 @@ import type { BuildingSpec, Side, Vec2 } from './types';
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
+export const DEG = Math.PI / 180;
+
+export const wrap01 = (t: number): number => ((t % 1) + 1) % 1; // 음수도 [0, 1)로
+
 export function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
@@ -74,6 +78,17 @@ export function closestSegmentT(p: Vec2, a: Vec2, b: Vec2): number {
   const abz = b.z - a.z;
   const len2 = abx * abx + abz * abz;
   return len2 > 0 ? clamp(((p.x - a.x) * abx + (p.z - a.z) * abz) / len2, 0, 1) : 0;
+}
+
+export function closestSegmentPoint(
+  p: Vec2,
+  a: Vec2,
+  b: Vec2,
+): { x: number; z: number; d: number } {
+  const t = closestSegmentT(p, a, b);
+  const x = a.x + (b.x - a.x) * t;
+  const z = a.z + (b.z - a.z) * t;
+  return { x, z, d: Math.hypot(p.x - x, p.z - z) };
 }
 
 export function pointSegmentDistance(p: Vec2, a: Vec2, b: Vec2): number {

@@ -1,4 +1,4 @@
-import { smoothstep } from '../city/math';
+import { DEG, smoothstep, wrap01 } from '../city/math';
 import { DAWN, DAY, NIGHT, PALETTE_KEYS, SUNSET, type PaletteKey } from '../core/palette';
 
 export interface Vec3Out {
@@ -6,8 +6,6 @@ export interface Vec3Out {
   y: number;
   z: number;
 }
-
-export const DEG = Math.PI / 180;
 
 // 일몰 19:19: 팔레트 일몰 구간(18:15–19:10) 동안 해가 0–15° 위에 머문다
 export const SUN_PATH = {
@@ -25,8 +23,6 @@ const MOON_PATH = {
   riseAngle: -20 * DEG, // atan2(z, x). 북쪽이 -Z라 음수 각이 북쪽
   setAngle: -160 * DEG,
 } as const;
-
-const wrap01 = (t: number): number => ((t % 1) + 1) % 1;
 
 function fromAngles(elevation: number, angle: number, out: Vec3Out): Vec3Out {
   const c = Math.cos(elevation);

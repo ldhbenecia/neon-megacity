@@ -8,6 +8,7 @@ import {
   sideNormal,
   toLocal,
   type Obb,
+  wrap01,
 } from './math';
 import { bridgeDeckY, highwaySamples } from './highways';
 import { terrainHeight } from './river';
@@ -351,7 +352,7 @@ export function deckHeightAt(L: Layout, x: number, z: number): number | null {
 export function ridgeHeight(r: Ridge, angle: number): number {
   const north = (1 - Math.sin(angle)) / 2;
   const peak = r.peakSouth + (r.peakNorth - r.peakSouth) * north;
-  const u = ((((angle / (Math.PI * 2)) % 1) + 1) % 1) * 16;
+  const u = wrap01(angle / (Math.PI * 2)) * 16;
   const n = fbm1(u, r.seed, 4, 16);
   let h = peak * Math.min(1, Math.pow(n / 0.8, 1.6));
   for (const p of r.peaks) {

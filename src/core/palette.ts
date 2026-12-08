@@ -2,6 +2,7 @@
 // Every module imports colors from here instead of hard-coding hex values.
 // Colors are sRGB hex; feed them to three with `color.setHex(hex)` (ColorManagement converts),
 // or `color.setRGB(r, g, b, SRGBColorSpace)` for the interpolated tuples from `paletteAt`.
+import { wrap01 } from '../city/math';
 
 /** sRGB color as 0..1 floats. */
 export type RGB = readonly [number, number, number];
@@ -205,7 +206,7 @@ const smooth = (x: number): number => x * x * (3 - 2 * x);
 
 /** Pure palette lookup for a time of day (wraps outside 0..1). */
 export function paletteAt(timeOfDay: number): PaletteSample {
-  const t = ((timeOfDay % 1) + 1) % 1;
+  const t = wrap01(timeOfDay);
   let i = 0;
   while (i < PALETTE_KEYS.length - 2 && t >= (PALETTE_KEYS[i + 1] as { t: number }).t) i++;
   const a = PALETTE_KEYS[i] as { t: number; key: PaletteKey };

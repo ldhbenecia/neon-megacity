@@ -1,3 +1,4 @@
+import { DEG } from '../city/math';
 import { frameBuilding, type Pose } from './motion';
 import {
   RIVER,
@@ -173,7 +174,6 @@ export function raycastSurface(o: Vec3, dir: Vec3, maxT = 6000): number | null {
 
 export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3): Pose {
   const first = frameBuilding(b, camera);
-  const DEG = Math.PI / 180;
   const candidates: Pose[] = [first];
   for (const elevation of [undefined, 35 * DEG, 50 * DEG, 65 * DEG]) {
     for (const bearingOffset of [0, 30, -30, 60, -60, 90, -90].map((d) => d * DEG)) {
