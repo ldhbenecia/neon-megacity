@@ -1,11 +1,4 @@
-// Through trusses. The style follows the bridge's motif:
-// - default (layout v2): continuous Warren, orange top chord line, white rail dots;
-// - railTruss (한강철교): one Pratt truss per span and per track bay, planes between the tracks,
-//   white points on the top nodes;
-// - subwayDeck (동호대교): one Warren truss per span with a curved top chord and a cyan line on it;
-// - orangeChord (성수대교): continuous red lattice (crossed diagonals), orange points where the
-//   diagonals cross, white rail dots.
-// Spans over a stop island carry no truss.
+// railTruss는 한강철교, subwayDeck은 동호대교, orangeChord는 성수대교.
 import type { Bridge } from '../city/layout';
 import {
   bridgePoint,
@@ -25,21 +18,14 @@ type Web = 'warren' | 'pratt' | 'lattice';
 
 interface TrussStyle {
   web: Web;
-  /** Target panel length (m). */
-  panel: number;
-  /** One truss over all spans (true) or one per span. */
-  continuous: boolean;
-  /** Top chord rises toward mid-span (camelback). */
-  curved: boolean;
+  panel: number; // 목표 패널 길이(m)
+  continuous: boolean; // false면 경간마다 트러스 하나
+  curved: boolean; // 상현이 경간 가운데로 갈수록 높다
   color: (c: InfraColors) => RGB;
-  /** Glow line along each plane's top chord. */
   line?: (c: InfraColors) => RGB;
-  /** Dots on every other top node of the outer planes. */
   nodeDots?: boolean;
-  /** Diamond points where the lattice diagonals cross. */
   crossDots?: boolean;
-  /** White dots on the deck rail, approaches included. */
-  railDots: boolean;
+  railDots: boolean; // 접속부 포함
 }
 
 const steel = (c: InfraColors): RGB => c.archSteel;
@@ -88,7 +74,6 @@ export function trussStyle(b: Bridge): TrussStyle {
   return (Object.hasOwn(STYLES, b.motif) ? STYLES[b.motif] : undefined) ?? DEFAULT_STYLE;
 }
 
-/** Lateral positions of the truss planes: the deck edges, plus one between tracks of a rail bridge. */
 export function trussPlanes(b: Bridge): number[] {
   const lt = b.width / 2 + 0.5;
   if (b.motif !== 'railTruss') return [-lt, lt];
@@ -97,13 +82,10 @@ export function trussPlanes(b: Bridge): number[] {
 }
 
 interface Plane {
-  /** Top chord nodes (world). */
-  top: V3[];
-  /** Where the diagonals cross (lattice only). */
-  crossings: V3[];
+  top: V3[]; // 상현 노드(월드)
+  crossings: V3[]; // lattice만
 }
 
-/** Members of one truss plane at lateral `l` between s0 and s1. */
 function buildPlane(
   steel: MeshData,
   f: BridgeFrame,
@@ -138,7 +120,6 @@ function buildPlane(
       continue;
     }
     if (style.web === 'pratt') {
-      // Diagonals lean toward mid-span; verticals at every node.
       const toMid = a + p / 2 < (s0 + s1) / 2;
       beam(toMid ? P(a, yt(a)) : P(a, yb), toMid ? P(e, yb) : P(e, yt(e)), 0.6);
       if (i > 0) beam(P(a, yb), P(a, yt(a)), 0.55);
@@ -181,7 +162,7 @@ export const buildTruss: BridgeBuilder = (b, f, parts, c, obstacles) => {
     for (const [k, l] of planes.entries()) {
       const plane = buildPlane(parts.steel, f, l, run.s0, run.s1, yb, yt, style, color);
       first ??= plane;
-      // Outer planes only, every other node: a dot on every node of every plane reads as a grid.
+      // 모든 평면의 모든 노드에 점을 찍으면 격자처럼 보인다.
       const outer = k === 0 || k === planes.length - 1;
       if (style.nodeDots && outer) {
         plane.top.forEach((t, i) => {

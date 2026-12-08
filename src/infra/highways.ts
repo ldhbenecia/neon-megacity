@@ -1,5 +1,3 @@
-// Elevated highway decks, ramps, barriers, sound walls, lane paint, median lamps and their
-// static glow lines (ART_DIRECTION 2.5). Pure: reads the layout, writes InfraParts.
 import { CITY, type Highway } from '../city/layout';
 import type { InfraColors } from './colors';
 import { framesAlong, frameAt, norm, type Frame, type V3 } from './mesh';
@@ -30,13 +28,13 @@ import {
 
 export { deckRings, hwPath, visiblePoints, type DeckRing, type HwPath } from './highwayPath';
 
-const DASH = 6;
+const DASH = 6; // m
 
-const DASH_GAP = 9;
+const DASH_GAP = 9; // m
 
-const PAINT_W = 0.15;
+const PAINT_W = 0.15; // m
 
-const PAINT_Y = 0.02;
+const PAINT_Y = 0.02; // 노면 위(m)
 
 const framesOf = (rings: readonly DeckRing[]): Frame[] => rings.map((r) => r.f);
 
@@ -48,9 +46,9 @@ const barrierOk =
 const ringAt = (rings: readonly DeckRing[], s: number, length: number): DeckRing | undefined =>
   rings[Math.round((s / length) * (rings.length - 1))];
 
-/** Which side gets a sound wall: the city side of both riverside highways (SEOUL.md 5.3). */
+// 방음벽은 두 강변 고속도로의 도시 쪽에만 둔다(SEOUL.md 5.3).
 function soundWallSide(hw: Highway): -1 | 0 | 1 {
-  // Both riverside highways run west → east, so their left (l < 0) is north.
+  // 두 강변 고속도로는 모두 서에서 동으로 달리므로 왼쪽(l < 0)이 북쪽이다.
   if (hw.id === 'hw-river-north') return -1;
   return hw.id === 'hw-south' ? 1 : 0;
 }
@@ -72,7 +70,6 @@ function buildHighway(
   const slab = slabEdges(hw.width, c, thick);
   const loop = slabLoop(hw.width, thick);
 
-  // Slab (with end caps on open curves).
   for (const run of runs(sparse, (r) => !r.hidden)) {
     const frames = framesOf(run);
     parts.concrete.sweep(frames, slab);
@@ -82,7 +79,6 @@ function buildHighway(
     }
   }
 
-  // Edge barriers.
   for (const sgn of [-1, 1] as const) {
     const edges = barrierEdges(sgn * half, sgn, c.concrete);
     for (const run of runs(sparse, barrierOk(sgn))) parts.concrete.sweep(framesOf(run), edges);
@@ -93,7 +89,6 @@ function buildHighway(
     }
   }
 
-  // Sound wall on top of one barrier, with a teal band along its crest.
   const wall = soundWallSide(hw);
   if (wall !== 0) {
     const lo = wall * half;
@@ -114,13 +109,9 @@ function buildHighway(
   if (isRaised(hw)) buildPortals(path, rings, parts, c);
 }
 
-/** Tunnel portal block depth along the road and height above the deck (m). */
-const PORTAL = { depth: 18, above: 9, opening: 7 } as const;
+const PORTAL = { depth: 18, above: 9, opening: 7 } as const; // m
 
-/**
- * Where a raised deck leaves the map over its north edge (내부순환로 into the northern hills), it
- * ends in a tunnel portal: a concrete block with a dark opening and a row of orange tunnel lamps.
- */
+// 지도 북쪽 가장자리로 나가는 고가 데크(내부순환로)는 북쪽 산의 터널 입구로 끝난다.
 function buildPortals(
   path: HwPath,
   rings: readonly DeckRing[],
@@ -156,7 +147,6 @@ function buildPortals(
       c.concrete,
       lat,
     );
-    // Dark opening on the face toward the map, just proud of the block.
     const w = hw.width / 2 - 0.5;
     const top = p[1] + PORTAL.opening;
     parts.concrete.quad(
@@ -177,7 +167,6 @@ function buildPortals(
   }
 }
 
-/** Lane paint: solid lines as strips over the kept rings, dashes every DASH + DASH_GAP m. */
 function buildMarkings(
   path: HwPath,
   rings: DeckRing[],
@@ -203,7 +192,7 @@ function buildMarkings(
       continue;
     }
     for (let s = DASH_GAP / 2; s + DASH < length; s += DASH + DASH_GAP) {
-      // Every ring under the dash must be paintable, or it pokes out over a parent deck.
+      // 대시 아래 링이 모두 칠할 수 있어야 한다. 아니면 부모 데크 위로 튀어나온다.
       const under = ringsCovering(rings, s, s + DASH, length);
       if (under.length === 0 || !under.every(paintable)) continue;
       const pts: V3[] = [s, s + DASH / 2, s + DASH].map((d) => {
@@ -215,7 +204,6 @@ function buildMarkings(
   }
 }
 
-/** Median lamp posts with two sodium heads, one per pillar bay. */
 function buildLamps(path: HwPath, rings: DeckRing[], parts: InfraParts, c: InfraColors): void {
   const { hw, curve } = path;
   const length = curve.getLength();

@@ -1,41 +1,28 @@
-// Elevated highway decks, ramps, barriers, sound walls, lane paint, median lamps and their
-// static glow lines (ART_DIRECTION 2.5). Pure: reads the layout, writes InfraParts.
 import type { CatmullRomCurve3 } from 'three';
 import { CITY, highwayCurve, type Highway } from '../city/layout';
 import { clamp } from '../city/math';
 import { frameAt, norm, type Frame, type V3 } from './mesh';
 import { BARRIER } from './profile';
 
-/** Deck ring spacing along the curve (m). */
-export const RING_STEP = 6;
+export const RING_STEP = 6; // m
 
-/** At-grade road slab: surface y comes from the layout, slab goes this far down. */
-export const AT_GRADE_THICKNESS = 0.6;
+export const AT_GRADE_THICKNESS = 0.6; // m
 
-/** Two decks closer than this in height count as the same level (ramp junctions). */
-export const SAME_LEVEL = 4;
+export const SAME_LEVEL = 4; // 높이 차가 이보다 작으면 같은 층(램프 접속부, m)
 
-/** Ramps sink this far below the parent deck where they overlap, to avoid z-fighting. */
-const OVERLAP_SINK = 0.06;
+const OVERLAP_SINK = 0.06; // 겹친 램프를 부모 데크보다 낮춰 z-fighting을 막는다(m)
 
 export interface DeckRing {
-  /** Deck surface point (y possibly sunk under a parent deck). */
-  p: V3;
+  p: V3; // y는 부모 데크 아래로 내려갔을 수 있다
   t: V3;
-  /** Sweep frame at (p, t), computed once and shared by every sweep over this ring. */
   f: Frame;
-  /** Arc length from the curve start (m). */
-  s: number;
-  /** Ramp ring fully inside another deck: not drawn. */
-  hidden: boolean;
-  /** Ramp ring overlapping another deck: no paint, lamps. */
-  overlap: boolean;
-  /** Barrier / sound wall allowed on the left (l < 0) and right side. */
-  barrierL: boolean;
+  s: number; // 곡선 시작부터 호 길이(m)
+  hidden: boolean; // 다른 데크 안에 완전히 든 램프 링
+  overlap: boolean; // 다른 데크와 겹친 램프 링: 도색, 가로등 없음
+  barrierL: boolean; // l < 0 쪽
   barrierR: boolean;
 }
 
-/** Path samples of a highway for nearest-point queries. */
 export interface HwPath {
   hw: Highway;
   readonly curve: CatmullRomCurve3;
@@ -44,16 +31,11 @@ export interface HwPath {
   maxX: number;
   minZ: number;
   maxZ: number;
-  /**
-   * Index range of `pts` that is drawn: the longest run inside the map edge pad (every sample of a
-   * closed road). Decks, traffic curves and tunnel portals all end at it.
-   */
-  drawn: readonly [number, number];
+  drawn: readonly [number, number]; // 데크, 차량 곡선, 터널 입구가 모두 이 pts 구간에서 끝난다
 }
 
 const pathCache = new WeakMap<Highway, HwPath>();
 
-/** Longest run of `pts` inside the map edge pad, as an inclusive index range ([0, -1] if none). */
 function drawnRange(pts: readonly V3[]): [number, number] {
   let best: [number, number] = [0, -1];
   let start = -1;
@@ -68,7 +50,7 @@ function drawnRange(pts: readonly V3[]): [number, number] {
   return best;
 }
 
-/** Path samples of `hw` every RING_STEP m. Shared per Highway object: do not mutate a highway after the first call. */
+// Highway 객체마다 캐시하므로 첫 호출 뒤에 highway를 바꾸면 안 된다.
 export function hwPath(hw: Highway): HwPath {
   let path = pathCache.get(hw);
   if (!path) {
@@ -96,13 +78,12 @@ function makePath(hw: Highway): HwPath {
   return { hw, curve, pts, minX, maxX, minZ, maxZ, drawn };
 }
 
-/** Horizontal distance from (x, z) to a highway centerline polyline, and the deck y there. */
+// 수평 거리와 그 지점의 데크 y.
 export function nearestOnPath(path: HwPath, x: number, z: number): { d: number; y: number } {
   const pad = path.hw.width;
   if (x < path.minX - pad || x > path.maxX + pad || z < path.minZ - pad || z > path.maxZ + pad) {
     return { d: Infinity, y: 0 };
   }
-  // Compare squared distances; one sqrt for the winner.
   let best2 = Infinity;
   let y = 0;
   const pts = path.pts;
@@ -126,8 +107,7 @@ export function nearestOnPath(path: HwPath, x: number, z: number): { d: number; 
 
 export const isRaised = (hw: Highway): boolean => hw.kind !== 'atGrade';
 
-/** Decks are drawn this far past the map edge (m); beyond it there is no ground to stand on. */
-const EDGE_PAD = 10;
+const EDGE_PAD = 10; // 지도 밖으로 데크를 그리는 거리(m), 그 너머는 땅이 없다
 
 const inMap = (p: V3): boolean =>
   Math.abs(p[0]) <= CITY.halfX + EDGE_PAD && Math.abs(p[2]) <= CITY.halfZ + EDGE_PAD;
@@ -138,20 +118,13 @@ const sameFlags = (a: DeckRing, b: DeckRing): boolean =>
   a.barrierL === b.barrierL &&
   a.barrierR === b.barrierR;
 
-/** Skipped rings may sit this far off the chord between kept rings (m)... */
-const SPARSE_TOL = 0.12;
+const SPARSE_TOL = 0.12; // 건너뛴 링과 남긴 링 사이 현의 거리 한도(m)
 
-/** ...and turn at most this much from the ring before them (cos of 1.5°). */
-const SPARSE_COS = Math.cos((1.5 * Math.PI) / 180);
+const SPARSE_COS = Math.cos((1.5 * Math.PI) / 180); // 앞 링에서 꺾이는 각 한도
 
-/**
- * ...and stay this close to it vertically: dashes are painted on the true curve PAINT_Y above it,
- * so a chord sagging above the curve by more would bury them in the slab.
- */
-const SPARSE_TOL_Y = 0.01;
+const SPARSE_TOL_Y = 0.01; // 대시는 실제 곡선의 PAINT_Y 위에 칠하므로 현이 더 뜨면 슬래브에 묻힌다
 
-/** Longest run of skipped rings. */
-const SPARSE_MAX = 6;
+const SPARSE_MAX = 6; // 연속으로 건너뛰는 링 수 한도
 
 function straightBetween(rings: readonly DeckRing[], k: number, m: number): boolean {
   const a = (rings[k] as DeckRing).p;
@@ -173,10 +146,7 @@ function straightBetween(rings: readonly DeckRing[], k: number, m: number): bool
   return true;
 }
 
-/**
- * Rings for the long sweeps (slab, barriers, walls, solid paint): straight stretches keep one
- * ring every few, and every ring where a flag changes stays, so runs() splits the same way.
- */
+// 직선 구간의 링을 솎되, 플래그가 바뀌는 링은 남겨 runs()가 똑같이 나뉘게 한다.
 export function sparseRings(rings: readonly DeckRing[]): DeckRing[] {
   if (rings.length <= 2) return rings.slice();
   const out = [rings[0] as DeckRing];
@@ -198,11 +168,6 @@ export function sparseRings(rings: readonly DeckRing[]): DeckRing[] {
   return out;
 }
 
-/**
- * Deck rings for one highway, with ramp junction handling against the other raised decks:
- * ramp rings fully inside a parent deck are hidden, overlapping rings sink just below the
- * parent surface, and barriers are cut wherever they would cross another deck at the same level.
- */
 export function deckRings(path: HwPath, others: readonly HwPath[]): DeckRing[] {
   const { hw, curve } = path;
   const half = hw.width / 2;
@@ -251,7 +216,6 @@ export function deckRings(path: HwPath, others: readonly HwPath[]): DeckRing[] {
   });
 }
 
-/** Contiguous index runs where `keep(i)` holds (each run ≥ 2 rings). */
 export function runs<T>(items: readonly T[], keep: (item: T, i: number) => boolean): T[][] {
   const out: T[][] = [];
   let cur: T[] = [];
@@ -267,7 +231,6 @@ export function runs<T>(items: readonly T[], keep: (item: T, i: number) => boole
   return out;
 }
 
-/** Every ring touched by the arc-length interval [s0, s1] (both neighbours of each end included). */
 export function ringsCovering(
   rings: readonly DeckRing[],
   s0: number,
@@ -280,17 +243,12 @@ export function ringsCovering(
   return rings.slice(i0, i1 + 1);
 }
 
-/** Traffic runs this far into a tunnel portal block (which hides it) before its curve ends (m). */
-const PORTAL_TRAFFIC = 6;
+const PORTAL_TRAFFIC = 6; // 차량 곡선이 터널 입구 블록 안으로 들어가 가려지는 거리(m)
 
-/** A raised deck leaving the map over the north edge ends in a tunnel portal. */
 export const portalEnd = (hw: Highway, outside: V3): boolean =>
   isRaised(hw) && outside[2] < -CITY.halfZ - EDGE_PAD;
 
-/**
- * Control points of the drawn part of a highway, for InfraApi.curves (neon traffic): the longest
- * run of path samples inside the map edge pad, extended PORTAL_TRAFFIC m into a tunnel portal.
- */
+// InfraApi.curves(neon 차량)용 제어점.
 export function visiblePoints(path: HwPath): V3[] {
   const { hw, pts } = path;
   if (hw.closed) return pts.slice();
