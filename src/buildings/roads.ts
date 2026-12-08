@@ -10,8 +10,13 @@ import { mergeIntervals } from './params';
 
 export { ROAD_Y };
 export const SIDEWALK_H = 0.15;
-/** Extra environment reflection in a fully wet puddle (1 + this). */
+/** Extra environment reflection in a fully wet puddle at night (1 + this). */
 export const PUDDLE_REFLECTION = 2;
+/**
+ * Puddles by day: a dark wet surface with a soft sky sheen, never a white blot. Night keeps the
+ * neon mirror (#157). Blended by env.nightFactor.
+ */
+export const PUDDLE_DAY = { reflection: 0.6, roughness: 0.15, albedo: 0.25 } as const;
 
 class FlatBuilder {
   pos: number[] = [];
@@ -459,6 +464,8 @@ export function puddleTexture(
 
 export interface WetUniforms {
   uWet: { value: number };
+  /** env.nightFactor: the neon-mirror boost is a night look. */
+  uNight: { value: number };
   uPuddle: { value: THREE.Texture };
 }
 
@@ -466,6 +473,7 @@ export function createWetMaterial(
   name: string,
   puddle: THREE.Texture,
   wet: WetUniforms['uWet'],
+  night: WetUniforms['uNight'],
   dryRough: number,
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
@@ -476,6 +484,7 @@ export function createWetMaterial(
   m.name = name;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uWet = wet;
+    shader.uniforms.uNight = night;
     shader.uniforms.uPuddle = { value: puddle };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
@@ -486,7 +495,7 @@ export function createWetMaterial(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec2 vWXZ;\nuniform float uWet;\nuniform sampler2D uPuddle;\nfloat wPud; float wGrain;',
+        '#include <common>\nvarying vec2 vWXZ;\nuniform float uWet;\nuniform float uNight;\nuniform sampler2D uPuddle;\nfloat wPud; float wGrain;',
       )
       .replace(
         '#include <color_fragment>',
@@ -499,13 +508,13 @@ export function createWetMaterial(
         for (int k = -2; k <= 2; k++) pm += texture2D(uPuddle, (vWXZ + vdir * float(k) * 0.9) / 32.0).r;
         wPud = smoothstep(0.2, 0.85, pm / 5.0) * smoothstep(0.15, 0.6, uWet);
         wGrain = texture2D(uPuddle, vWXZ / 3.0).g;
-        diffuseColor.rgb *= (0.85 + 0.3 * wGrain) * mix(1.0, 0.45, wPud);`,
+        diffuseColor.rgb *= (0.85 + 0.3 * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.45, uNight), wPud);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float dryR = ${dryRough.toFixed(2)} + 0.15 * (wGrain - 0.5);
-        float wetR = mix(dryR * 0.75, 0.1, wPud);
+        float wetR = mix(dryR * 0.75, mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
         roughnessFactor = mix(dryR, wetR, uWet);`,
       )
       // Puddles act as dark mirrors (ART_DIRECTION 6.1): lift only the image-based specular there,
@@ -515,9 +524,10 @@ export function createWetMaterial(
         `#include <lights_fragment_maps>
         float rLum = dot(radiance, vec3(0.299, 0.587, 0.114));
         radiance = mix(radiance, mix(vec3(rLum), radiance, 0.5), wPud);
-        radiance *= 1.0 + ${PUDDLE_REFLECTION.toFixed(2)} * wPud * uWet;`,
+        float pGain = mix(${PUDDLE_DAY.reflection.toFixed(2)}, 1.0 + ${PUDDLE_REFLECTION.toFixed(2)} * uWet, uNight);
+        radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v3-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v4-${name}`;
   return m;
 }
