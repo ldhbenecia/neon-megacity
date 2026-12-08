@@ -1,6 +1,6 @@
 import { LAYOUT, type BuildingSpec, type Layout } from '../city/layout';
 
-// String keys: newer layouts may add archetypes or kinds before ux learns them.
+// 문자열 키: 새 레이아웃이 ux보다 먼저 아키타입이나 종류를 추가할 수 있다.
 export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
   setbackTower: '셋백 타워',
   cylinderTower: '원통 타워',
@@ -52,7 +52,6 @@ export function archetypeLabel(archetype: string): string {
   return own(ARCHETYPE_KO, archetype) ?? ARCHETYPE_FALLBACK;
 }
 
-/** Palace buildings name their part (gate, pavilion) rather than the generic 전각. */
 const PALACE_PART_KO: Readonly<Record<string, string>> = { gate: '문', pavilion: '정자' };
 
 export function buildingKindLabel(b: Pick<BuildingSpec, 'archetype' | 'tags'>): string {

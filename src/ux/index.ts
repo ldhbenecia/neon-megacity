@@ -32,15 +32,12 @@ export interface Ux {
 export interface UxOptions {
   cam?: CameraPreset;
   resize: () => void;
-  /** env.quality came from ?quality= or a stored pick: the controller leaves it alone. */
-  manualQuality: boolean;
-  /** The renderer-based tier guess, used when the user switches back to automatic quality. */
-  autoTier: UserTier;
-  /** Runs the ctx.onQuality handlers after a runtime tier change. */
+  manualQuality: boolean; // ?quality= 또는 저장된 선택이면 자동 조절이 건드리지 않는다
+  autoTier: UserTier; // 자동으로 되돌릴 때 쓰는 렌더러 기반 추정
   emitQuality: (q: Quality) => void;
 }
 
-const POWER_S = 1.2;
+const POWER_S = 1.2; // 초
 
 export function initUx(ctx: Ctx, opts: UxOptions): Ux {
   const q = parseUxQuery(window.location.search);
@@ -67,25 +64,22 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     autoTier: opts.autoTier,
     emitQuality: opts.emitQuality,
   });
-  // Panel, mini-map and zone labels arrive in their own chunk once the first frame is out; the
-  // city counts as powered only after they are attached, so tests and scripts see the full UI.
+  // UI 청크가 붙은 뒤에야 powered로 친다: 테스트와 스크립트가 전체 UI를 보게.
   let ui: Ui | null = null;
   let uiState: 'loading' | 'ready' | 'failed' = 'loading';
   let disposed = false;
   const hudRoot = document.getElementById('hud');
   const setUiState = (state: typeof uiState): void => {
     uiState = state;
-    // style.css dims the static controls while loading and hides them if the chunk never comes,
-    // so no button sits on screen without a handler.
+    // style.css가 로딩 중엔 정적 컨트롤을 흐리게, 실패하면 숨긴다(핸들러 없는 버튼 방지).
     if (hudRoot) hudRoot.dataset.ui = state;
     const toggle = document.getElementById('panel-toggle');
     toggle?.toggleAttribute('aria-disabled', state !== 'ready');
-    // pointer-events만으로는 키보드 포커스와 입력이 막히지 않는다.
-    toggle?.toggleAttribute('inert', state !== 'ready');
+    toggle?.toggleAttribute('inert', state !== 'ready'); // pointer-events만으로는 키보드 입력이 막히지 않는다
     document.getElementById('timeline')?.toggleAttribute('inert', state !== 'ready');
   };
   setUiState('loading');
-  // One retry: a flaky network, or a tab left open across a deploy, can miss the hashed chunk once.
+  // 한 번 재시도: 불안정한 네트워크나 배포를 넘긴 탭이 해시 청크를 놓칠 수 있다.
   const loadUi = (): Promise<typeof import('./ui')> => import('./ui').catch(() => import('./ui'));
   void nextFrame()
     .then(loadUi)
@@ -126,9 +120,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
         if (power.t >= dur) {
           power = null;
           powered = true;
-          // The hint's 7 s start once the city is lit: on a slow device the ramp itself can take
-          // seconds, and the user would otherwise never see the hint.
-          if (!deterministic) hud.showHint();
+          if (!deterministic) hud.showHint(); // 힌트 7초는 점등 뒤 시작: 느린 기기에선 점등만 수 초 걸린다
         }
       }
       rig.update(dt, t);
@@ -141,8 +133,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
         districtFor = 0.5;
         const t = rig.debug().target;
         const zone = zoneAt(t.x, t.z);
-        // zoneAt falls back to the riverside band off every polygon (hills, map edge): only call
-        // it 한강 when the point really is on the river band.
+        // zoneAt은 어느 폴리곤에도 없으면 riverside를 돌려준다: 실제 강 띠 위일 때만 한강.
         const onRiver =
           zone.kind === 'riverside' &&
           Math.abs(riverSignedDistance(t.x, t.z)) <= riversideHalfAt(t.x);

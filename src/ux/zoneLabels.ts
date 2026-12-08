@@ -4,17 +4,12 @@ import { surfaceHeight } from '../city/layout';
 import { listen } from './dom';
 import { MAJOR_KINDS, districtViews, type DistrictView } from './presets';
 
-/** Height above the ground where labels start to show, and where they are fully shown (m). */
-export const LABEL_FADE = [600, 900] as const;
-/** Below this opacity a label is too faint to aim at: clicks go through to the city. */
-const CLICK_ALPHA = 0.5;
-/** A press that moves farther than this (px) is an orbit drag, handed to the canvas. */
-const DRAG_PX = 5;
+export const LABEL_FADE = [600, 900] as const; // 지면 위 높이(m): 나타나기 시작, 완전히 보임
+const CLICK_ALPHA = 0.5; // 이보다 흐리면 클릭이 도시로 통과
+const DRAG_PX = 5; // 이보다 움직이면 궤도 드래그로 캔버스에 넘긴다
 
-/** Quarters that get a label: the emphasised ones plus the palace and the showroom strip. */
 const LABEL_KINDS = new Set([...MAJOR_KINDS, 'palace', 'showroom']);
 
-/** HUD surfaces a label must not cover. */
 const BLOCKERS =
   '#panel, #hud-card, #timeline, #panel-toggle, .hud-brand, #hud-hint, #help, #hud-toast, .touch-pad';
 
@@ -30,10 +25,6 @@ export interface LabelBox {
   h: number;
 }
 
-/**
- * Which labels to show, in priority order: a label that overlaps an already placed one, or a
- * blocked area (panel, card, HUD rows), is dropped.
- */
 export function placeLabels(
   boxes: readonly (LabelBox | null)[],
   blocked: readonly LabelBox[],
@@ -53,15 +44,11 @@ export function labelZones(): DistrictView[] {
 }
 
 export interface ZoneLabels {
-  /** `shown`: the HUD is visible and no fly/cinematic mode is on. */
-  update(camera: PerspectiveCamera, shown: boolean): void;
+  update(camera: PerspectiveCamera, shown: boolean): void; // shown: HUD가 보이고 비행/시네마틱이 아님
   dispose(): void;
 }
 
-/**
- * No occlusion test: from LABEL_FADE[0] up, hills and towers no longer stand between the camera
- * and a quarter's centre.
- */
+// 가림 검사 없음: LABEL_FADE[0] 위로는 언덕과 타워가 구역 중심을 가리지 않는다.
 export function createZoneLabels(
   root: HTMLElement,
   canvas: HTMLElement,
@@ -81,7 +68,7 @@ export function createZoneLabels(
     b.dataset.zone = z.id;
     b.setAttribute('aria-label', `${z.name}(으)로 이동`);
     on(b, 'click', () => onPick(z.id));
-    // Wheel zoom stays with the rig, which only takes wheels aimed at the canvas.
+    // 리그는 캔버스로 향한 휠만 받으므로 캔버스로 다시 보낸다.
     on(
       b,
       'wheel',
@@ -97,8 +84,7 @@ export function createZoneLabels(
     on(b, 'pointermove', (e) => {
       if (!press || press.handed || e.pointerId !== press.id) return;
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_PX) return;
-      // A drag that starts on a label orbits like one on the canvas: OrbitControls captures the
-      // pointer on the canvas from here, so the release is no click on the label.
+      // 이제부터 OrbitControls가 캔버스에서 포인터를 잡으므로 놓아도 라벨 클릭이 되지 않는다.
       press.handed = true;
       root.classList.add('is-passing');
       canvas.dispatchEvent(
@@ -137,7 +123,7 @@ export function createZoneLabels(
     sizes = null;
     markLayout();
   });
-  // Panels, cards and hints open and close through attributes on themselves or on #hud.
+  // 패널, 카드, 힌트는 자신이나 #hud의 속성으로 열리고 닫힌다.
   const mo = new MutationObserver(markLayout);
   for (const el of [hud, ...blockerEls]) {
     mo.observe(el, {
@@ -178,15 +164,14 @@ export function createZoneLabels(
         lastAlpha = alpha;
       }
       if (!sizes) {
-        // Laid-out labels only: a hidden one measures 0 x 0 and would never collide.
-        for (const b of buttons) b.hidden = false;
+        for (const b of buttons) b.hidden = false; // 숨긴 라벨은 0 x 0으로 재져 겹침 검사를 빠져나간다
         const measured = buttons.map((b) => ({ w: b.offsetWidth, h: b.offsetHeight }));
         if (measured.some((m) => m.w === 0)) return;
         sizes = measured;
       }
       blocked ??= blockerEls
         .filter(
-          // A closed panel keeps its box for the exit animation: only what is really shown blocks.
+          // 닫힌 패널도 퇴장 애니메이션 동안 상자가 남는다.
           (el) =>
             !el.closest('[hidden]') &&
             el.getClientRects().length > 0 &&
@@ -212,7 +197,7 @@ export function createZoneLabels(
       const focused = document.activeElement;
       buttons.forEach((b, i) => {
         const box = boxes[i];
-        // A focused label stays put, so keyboard focus never drops to the page.
+        // 포커스된 라벨은 유지해 키보드 포커스가 페이지로 떨어지지 않게 한다.
         const keep = visible[i] === true || (b === focused && box != null);
         b.hidden = !keep;
         if (keep && box) b.style.transform = `translate(${box.x}px, ${box.y}px)`;

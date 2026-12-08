@@ -10,7 +10,6 @@ export interface Cli {
   opt: (name: string) => string | undefined;
 }
 
-// known은 '--flag' 또는 값을 받는 '--name='. 모르는 플래그나 위치 인자 2개 이상이면 사용법을 찍고 끝낸다.
 export function parseCli(script: string, known: readonly string[]): Cli {
   const args = process.argv.slice(2);
   const flags = new Set(args.filter((a) => a.startsWith('--')));
@@ -32,7 +31,6 @@ export function parseCli(script: string, known: readonly string[]): Cli {
   };
 }
 
-// 출력 폴더 이름으로 쓸 라벨: 글자, 숫자, _.- 외에는 '-'로 바꾸고 점만으로 된 이름은 거부한다.
 export function safeLabel(raw: string): string {
   const label = raw.replace(/[^\p{L}\p{N}_.-]+/gu, '-');
   if (/^\.*$/.test(label)) throw new Error(`invalid label: ${label}`);

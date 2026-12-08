@@ -17,8 +17,7 @@ import { createGui } from './ux/gui';
 import { createLoader, initUx, nextFrame, parseUxQuery, type Ux } from './ux/index';
 import { QUALITY_STORAGE_KEY, storedTier, tierFromRenderer } from './ux/quality';
 
-/** Without ?time= the visit opens just before sunset (18:14) and runs into the night. */
-const START_TIME = 0.76;
+const START_TIME = 0.76; // ?time= 없으면 해 지기 직전(18:14)에서 시작
 
 const BOOT_WEIGHTS = { setup: 5, compile: 15, firstFrame: 3 } as const;
 
@@ -34,8 +33,7 @@ const MODULES: readonly (readonly [name: string, weight: number, module: CityMod
 const query = parseQuery(window.location.search);
 const uxQuery = parseUxQuery(window.location.search);
 const debug = uxQuery.debug;
-// Manual picks win: ?quality= (incl. ci), then the stored control-panel choice. Otherwise the tier
-// is guessed from the GPU once the renderer exists (see boot()).
+// 수동 선택이 우선: ?quality=(ci 포함), 다음은 저장된 패널 선택. 없으면 boot()에서 GPU로 추정한다.
 const manualQuality: Quality | null = query.quality ?? readStoredTier();
 let quality: Quality = manualQuality ?? 'high';
 
@@ -54,12 +52,7 @@ function rendererName(renderer: THREE.WebGLRenderer): string | null {
 }
 const loader = createLoader();
 
-/**
- * With post (see `postEnabled`) the scene renders into atmosphere's HDR target and only the final
- * full-screen pass reaches the canvas, so canvas MSAA would cost ~74 MB at 2400×1350 for nothing.
- * MSAA is fixed at context creation: start without it and recreate the (rare) renderer whose GPU
- * cannot run post, checking the real context rather than a probe that may land on another GPU.
- */
+// 후처리는 HDR 타깃에 그려 캔버스 MSAA가 낭비다. MSAA는 생성 때 고정이라 후처리 불가 GPU만 다시 만든다.
 function createRenderer(): THREE.WebGLRenderer {
   const make = (antialias: boolean): THREE.WebGLRenderer =>
     new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance' });
@@ -107,17 +100,12 @@ function initialEnv(): Env {
     wetness: 0.55,
     fogColor: new THREE.Color(NIGHT.fogColor),
     fogDensity: NIGHT.fogDensity,
-    // Dark until the loader hands over (9.3); ux ramps it to 1.
-    powerOn: 0,
+    powerOn: 0, // 로더가 넘겨줄 때까지 어둡고 ux가 1로 올린다
     selectedBuilding: null,
   };
 }
 
-// The post chain (atmosphere) renders into an HDR target, a different program variant than the
-// canvas: when it publishes `scene.userData.compile`, that warms up exactly what will be drawn.
-// Awaited so parallel shader linking (KHR_parallel_shader_compile, SwiftShader) finishes here and
-// not inside the first frame. A failed warm-up is not fatal (programs then link on first use)
-// but logs an error so e2e collectErrors fails on it.
+// 후처리 체인이 실제로 그릴 프로그램을 예열해 병렬 셰이더 링크가 첫 프레임 전에 끝나게 한다.
 async function warmUp(
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
@@ -139,8 +127,7 @@ function createFrameLoop(
 ): (timestamp?: number) => void {
   const timer = new THREE.Timer();
   timer.connect(document);
-  // cpu: moving average of each module's update() in ms, read by `npm run perf`.
-  const cpu: Record<string, number> = {};
+  const cpu: Record<string, number> = {}; // 모듈별 update() 이동 평균(ms), npm run perf가 읽는다
   const cityState: NonNullable<Window['__city']> = {
     ready: true,
     frames: 0,
@@ -168,8 +155,7 @@ function createFrameLoop(
     ux.frameEnd(raw);
 
     cityState.frames++;
-    // The boot overlay is removed once and never comes back: stop querying after that.
-    bootGone ||= !document.getElementById('boot');
+    bootGone ||= !document.getElementById('boot'); // 부팅 오버레이는 한 번 사라지면 돌아오지 않는다
     cityState.powered = ux.powered && bootGone;
     cityState.ui = ux.uiState;
     cityState.lod0Pending = ctx.buildings?.lod0Pending() ?? 0;
@@ -185,33 +171,24 @@ async function boot(): Promise<void> {
   if (!container) throw new Error('#app container missing');
 
   const renderer = createRenderer();
-  // The device guess; also where "auto" in the quality picker returns to after a manual pick.
   const autoTier = tierFromRenderer(rendererName(renderer), navigator.maxTouchPoints > 1);
   if (!manualQuality) quality = autoTier;
-  // Pixel ratio is owned by ux/perf (adaptive, capped at 1.5).
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(window.innerWidth, window.innerHeight); // 픽셀 비율은 ux/perf가 정한다
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  // Exposure is owned by lighting (palette toneMappingExposure × env.powerOn).
-  renderer.toneMappingExposure = NIGHT.toneMappingExposure;
-  // three's shader error check reads the program info log on a program's first use, which blocks
-  // on the driver: a ~500 ms stall the first time the timeline leaves noon (M4, Metal). Kept in
-  // dev, under automation (e2e, screenshots) and with ?debug, so shader errors stay diagnosable.
+  renderer.toneMappingExposure = NIGHT.toneMappingExposure; // 이후 노출은 lighting 소유
+  // 셰이더 오류 검사는 첫 사용 때 드라이버를 막는다(M4에서 약 500 ms). 개발, 자동화, ?debug에서만 켠다.
   renderer.debug.checkShaderErrors = import.meta.env.DEV || navigator.webdriver || debug;
-  // Tests and scripts find the city by this id (the control panel has its own minimap canvas).
-  renderer.domElement.id = 'city-canvas';
+  renderer.domElement.id = 'city-canvas'; // 테스트와 스크립트가 이 id로 찾는다
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   const { camera, controls } = createView(renderer);
 
-  // lil-gui is the developer panel: only with ?debug (and never with ?nogui), loaded on demand.
-  // Regular users get the ux controls (time scrubber, weather, camera) and a no-op stand-in.
   const gui = await createGui(debug && !query.nogui);
   gui.close();
 
   const resizeHandlers: ((w: number, h: number) => void)[] = [];
-  // Filled by modules; ux calls them after changing env.quality (the controller lands with ux).
-  const qualityHandlers: ((q: Quality) => void)[] = [];
+  const qualityHandlers: ((q: Quality) => void)[] = []; // ux가 env.quality를 바꾼 뒤 호출한다
   const resize = (): void => {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -220,8 +197,7 @@ async function boot(): Promise<void> {
     renderer.setSize(w, h);
     for (const fn of resizeHandlers) fn(w, h);
   };
-  // Registered right away: boot is async, the window may resize or rotate during compile.
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', resize); // 부팅이 비동기라 컴파일 중에도 창이 바뀔 수 있다
 
   const ctx: Ctx = {
     THREE,
@@ -261,13 +237,12 @@ async function boot(): Promise<void> {
   });
   loader.detail('buildings', `건물 ${LAYOUT.buildings.length.toLocaleString('ko-KR')}동 조립 완료`);
 
-  // Order matters: lighting computes env first, others consume it in the same frame.
+  // 순서가 중요하다: lighting이 env를 먼저 계산하고 나머지가 같은 프레임에 읽는다.
   const modules: (readonly [name: string, instance: CityModuleInstance])[] = [];
   for (const [name, weight, mod] of MODULES) {
     loader.stage(name, weight);
     await nextFrame();
-    // Data the city worker builds for this module (terrain geometry), if it is still on its way.
-    await awaitPrebuilt(name);
+    await awaitPrebuilt(name); // 워커가 아직 만드는 중인 이 모듈 데이터(지형 형상)를 기다린다
     try {
       modules.push([name, mod.init(ctx)]);
     } catch (err) {
@@ -284,33 +259,27 @@ async function boot(): Promise<void> {
   loader.stage('first-frame', BOOT_WEIGHTS.firstFrame);
 
   const frame = createFrameLoop(ctx, modules, ux);
-  // Modules registered resize handlers during init: sync them to the current size once.
-  resize();
+  resize(); // init 중 등록된 resize 핸들러를 현재 크기에 맞춘다
   frame();
   await nextFrame();
 
   ux.powerOn();
   renderer.setAnimationLoop(frame);
   await loader.done();
-  // performance.now() is time since navigation: what a visitor waited for the city.
+  // performance.now()는 내비게이션부터의 시간, 곧 방문자가 기다린 시간이다.
   report({ result: 'ready', readyMs: performance.now() }, ctx.env.quality);
 }
 
-/** Statistics never decide whether the city boots: any failure in them is swallowed. */
 function report(boot: { result: 'ready' | 'error'; readyMs: number }, quality?: Quality): void {
   try {
     startAnalytics(boot);
     if (quality && quality !== 'ci') track('quality_tier', { tier: quality });
   } catch {
-    // Analytics is optional.
+    // 통계는 선택 사항이다.
   }
 }
 
-/**
- * Called by src/boot.ts once LAYOUT is published. Any failure (no WebGL, setup errors) turns the
- * loader red instead of hanging on it; loader.fail is idempotent, so stages that already reported
- * are not logged twice.
- */
+// LAYOUT이 공개된 뒤 src/boot.ts가 호출한다. loader.fail은 멱등이라 같은 실패를 두 번 기록하지 않는다.
 export function start(): void {
   boot().catch((err: unknown) => {
     loader.fail('boot', err);

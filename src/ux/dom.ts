@@ -5,7 +5,6 @@ export type On = <K extends keyof HTMLElementEventMap>(
   opts?: AddEventListenerOptions,
 ) => void;
 
-// 붙인 리스너의 해제 함수를 cleanup에 모으는 on()을 만든다. el이 null이면 아무것도 하지 않는다.
 export function listen(cleanup: (() => void)[]): On {
   return (el, type, fn, opts) => {
     if (!el) return;
@@ -14,7 +13,6 @@ export function listen(cleanup: (() => void)[]): On {
   };
 }
 
-// 라디오 같은 버튼 묶음에서 ←/→로 이웃 버튼을 누르고 초점을 옮긴다.
 export function segmentedArrows(
   on: On,
   group: Element | null,

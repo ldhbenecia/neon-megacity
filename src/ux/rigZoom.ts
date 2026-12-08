@@ -4,14 +4,14 @@ import { CAMERA_LIMITS } from '../core/query';
 import { dampFactor } from './motion';
 import type { RigPicker } from './rigPicker';
 
-const ZOOM_TAU = 0.12;
+const ZOOM_TAU = 0.12; // s
 const MIN_DISTANCE = CAMERA_LIMITS.minDistance;
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
 export interface RigZoom {
-  // amount > 0 zooms in (log scale), toward the scene point under (clientX, clientY).
+  // amount > 0이 줌인(로그 배율)
   request(amount: number, clientX: number, clientY: number, elapsed: number): void;
   step(dt: number): void;
   reset(): void;
@@ -30,9 +30,7 @@ export function createRigZoom(
 
   return {
     request(amount, clientX, clientY, elapsed) {
-      // Keep one anchor through a continuous scroll (re-picking every event would jitter), but
-      // re-pick when the cursor moved, the gesture paused, the camera has nearly reached the
-      // anchor, or the anchor drifted off the cursor ray (pan / rotate between wheel events).
+      // 매 이벤트 재피킹은 떨리므로 연속 스크롤 동안 앵커를 유지한다.
       picker.setRay(clientX, clientY);
       const ray = picker.ray;
       const moved = Math.hypot(clientX - lastAnchorPx.x, clientY - lastAnchorPx.y);
@@ -66,17 +64,14 @@ export function createRigZoom(
       const toAnchor = camera.position.distanceTo(anchor);
       if (s > 1 && orbit * s > CAMERA_LIMITS.maxDistance) {
         s = Math.max(1, CAMERA_LIMITS.maxDistance / orbit);
-        // At the limit: drop the pending zoom-out so a later zoom-in reacts at once.
-        pending = Math.max(pending, 0);
+        pending = Math.max(pending, 0); // 한계에서 남은 줌아웃을 버려 다음 줌인이 바로 반응
       }
       if (s < 1 && toAnchor * s < 6) s = Math.min(1, 6 / Math.max(toAnchor, 1e-6));
       if (s > 1) {
-        // Out: around the orbit target, not the cursor, so the city stays in frame; and only as
-        // far as the ridge ring (a low view stops at the ring, a high one reaches maxDistance).
+        // 줌아웃은 커서가 아닌 궤도 타깃 기준, 능선 링까지만.
         const out = (k: number): THREE.Vector3 =>
           _w.copy(camera.position).sub(controls.target).multiplyScalar(k).add(controls.target);
         if (Math.hypot(out(s).x, _w.z) > ring) {
-          // Go as far as the ring this frame (bisection on the scale), then stop the gesture.
           let lo = 1;
           let hi = s;
           for (let i = 0; i < 16; i++) {

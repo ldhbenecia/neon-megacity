@@ -5,11 +5,10 @@ export interface MemoryEstimate {
   geometryBytes: number;
   textureBytes: number;
   canvasBytes: number;
-  /** MSAA samples of the canvas framebuffer (1 = none). */
-  samples: number;
+  samples: number; // 캔버스 MSAA 샘플 수(1이면 없음)
 }
 
-// RGB is padded to 4 channels by most drivers, so it is not listed (falls back to 4).
+// RGB는 대부분의 드라이버가 4채널로 채우므로 빠져 있다(기본값 4).
 const CHANNELS = new Map<THREE.AnyPixelFormat, number>([
   [THREE.RedFormat, 1],
   [THREE.RedIntegerFormat, 1],
@@ -26,9 +25,8 @@ const MIPMAP_FILTERS = new Set<THREE.TextureFilter>([
 ]);
 
 function textureBytes(tex: THREE.Texture): number {
-  // KTX2 and other GPU-compressed textures upload their mip data as is.
   if (tex instanceof THREE.CompressedTexture) {
-    // Typed as always set, but a hand-built texture may leave it undefined.
+    // 타입은 항상 있다고 하지만 직접 만든 텍스처는 undefined일 수 있다.
     const mips = tex.mipmaps as { data?: ArrayBufferView }[] | undefined;
     let bytes = 0;
     for (const m of mips ?? []) bytes += m.data?.byteLength ?? 0;
@@ -54,11 +52,7 @@ function textureBytes(tex: THREE.Texture): number {
   return texels * channel * (CHANNELS.get(tex.format) ?? 4) * mip;
 }
 
-/**
- * Bytes of geometry and textures reachable from the scene graph (plus scene.environment /
- * background). Not counted: render targets owned by post-processing, and textures that only live
- * in an `onBeforeCompile` closure (not on the material or its `uniforms`).
- */
+// 후처리 렌더 타깃과 onBeforeCompile 클로저에만 있는 텍스처는 세지 않는다.
 export function estimateMemory(ctx: Ctx): MemoryEstimate {
   const { scene, renderer } = ctx;
   const buffers = new Set<ArrayBufferLike>();
@@ -105,8 +99,7 @@ export function estimateMemory(ctx: Ctx): MemoryEstimate {
   return {
     geometryBytes,
     textureBytes: texBytes,
-    // Color + depth/stencil, 4 bytes each, per sample.
-    canvasBytes: size.x * size.y * 8 * samples,
+    canvasBytes: size.x * size.y * 8 * samples, // 색 + 깊이/스텐실 각 4바이트, 샘플마다
     samples,
   };
 }

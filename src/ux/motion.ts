@@ -117,7 +117,7 @@ export function frameBuilding(
   };
 }
 
-// Past maxPolarAngle, OrbitControls.update() silently moves the camera on the first frame.
+// maxPolarAngle을 넘으면 OrbitControls.update()가 첫 프레임에 카메라를 말없이 옮긴다.
 export function fitPolar(pose: Pose, maxPolar: number, margin = 0.01): Pose {
   const { position: p, target: t } = pose;
   const horiz = Math.hypot(p.x - t.x, p.z - t.z);

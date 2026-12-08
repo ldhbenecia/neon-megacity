@@ -1,21 +1,14 @@
-// Usage: npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<substring>] [--burst]
-//   [--keep]
-//   [--black-limit=<percent>]
-// Every city shot prints its mean luminance and near-black pixel ratio; a ratio above the limit
-// (default 60 %, looser for dark night shots) fails the run. --burst also shoots frame by frame
-// while zooming, flying and orbiting, where transient black rectangles show up; only frames
-// over the limit are saved (--keep also saves each scene's final rest frame).
+// 사용법: npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<substring>] [--burst]
+//   [--keep] [--black-limit=<percent>]
+// 검은 픽셀 비율이 상한(기본 60 %)을 넘으면 실패한다. --burst는 움직이는 동안 찍어 넘는 프레임만 저장한다.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { buildDist, parseCli, safeLabel, startPreview } from './cli';
 import { SWIFTSHADER_ARGS, collectErrors, waitFrames, localPort } from '../tests/e2e/helpers';
 
-// Night shots allow 40 % near-black (measured max ~35 % with the night floors of #74/#77); the
-// NaN rectangles this exists to catch cover 92-97 %.
-const NIGHT_LIMIT = 40;
+const NIGHT_LIMIT = 40; // 밤 실측 최대 약 35 %(#74, #77), 잡으려는 NaN 사각형은 92-97 %
 
-/** Per-shot `limit` for legitimately dark shots; an explicit --black-limit overrides it. */
 const SHOTS: { name: string; query: string; limit?: number }[] = [
   { name: 'night-overview', query: 'time=0.0&cam=overview&rain=0.4', limit: NIGHT_LIMIT },
   { name: 'night-street', query: 'time=0.0&cam=street&rain=0.5', limit: NIGHT_LIMIT },
@@ -61,8 +54,7 @@ if (limitArg?.trim() === '' || !Number.isFinite(BLACK_LIMIT) || BLACK_LIMIT < 0)
 if (flags.has('--gpu') && flags.has('--swiftshader')) {
   throw new Error('--gpu and --swiftshader exclude each other');
 }
-// Real GPU where one is known to exist (macOS, or --gpu): SwiftShader hides driver-specific
-// shader faults such as NaN from pow(). Elsewhere Chromium keeps its own default.
+// 실제 GPU가 있는 곳(macOS, --gpu)에서 찍는다: SwiftShader는 pow()의 NaN 같은 드라이버 결함을 숨긴다.
 const GPU = flags.has('--gpu') || (process.platform === 'darwin' && !flags.has('--swiftshader'));
 const GPU_ARGS =
   process.platform === 'darwin'
@@ -70,10 +62,8 @@ const GPU_ARGS =
     : ['--enable-gpu', '--ignore-gpu-blocklist'];
 
 interface Luma {
-  /** Mean of (r + g + b) / 3, 0..255. */
-  mean: number;
-  /** Percent of pixels with r + g + b < 6 on a 160 x 90 downsample. */
-  black: number;
+  mean: number; // (r + g + b) / 3 평균, 0..255
+  black: number; // 160×90 축소에서 r + g + b < 6인 픽셀 %
 }
 
 async function measure(page: Page, png: Buffer): Promise<Luma> {
@@ -103,13 +93,13 @@ async function measure(page: Page, png: Buffer): Promise<Luma> {
 
 const fmt = (l: Luma): string => `L=${l.mean.toFixed(1)} black=${l.black.toFixed(0)}%`;
 
-/** Shoots while the camera moves; returns failure lines (frames over the black limit, errors). */
+// 카메라가 움직이는 동안 찍고, 상한을 넘은 프레임과 오류를 실패 줄로 돌려준다.
 async function burst(
   browser: Browser,
   scene: { name: string; query: string; limit?: number },
 ): Promise<string[]> {
   const limit = limitFor(scene.limit);
-  // A clean rerun into the same label must not leave an earlier run's failed frames behind.
+  // 같은 라벨로 다시 돌려도 이전 실행의 실패 프레임이 남지 않게.
   for (const f of readdirSync(outDir)) {
     if (f.startsWith(`${scene.name}-`) && f.endsWith('.png')) rmSync(resolve(outDir, f));
   }
@@ -137,8 +127,7 @@ async function burst(
       await snap(`idle${i}`);
     }
     await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
-    // One continuous scroll (a screenshot between notches would split it into separate gestures),
-    // then frames while the zoom eases in.
+    // 한 번의 연속 스크롤: 사이에 스크린샷을 찍으면 별개 제스처로 나뉜다.
     for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -500);
     for (let i = 0; i < 8; i++) {
       await waitFrames(page, 2);
@@ -162,7 +151,7 @@ async function burst(
       await snap(`orbit${i}`);
     }
     await page.mouse.up();
-    // Rest: what the user sees after letting go (the rig opens a blocked view within ~1 s).
+    // 손을 뗀 뒤의 정지 화면(리그가 가린 시점을 약 1초 안에 연다).
     for (let i = 0; i < 3; i++) {
       await waitFrames(page, 30);
       await snap(`rest${i}`, i === 2 && flags.has('--keep'));
@@ -246,7 +235,7 @@ async function hudSelected(browser: Browser, file: string): Promise<void> {
   await page.goto(`${BASE}?stats&time=0.0&cam=overview`);
   await waitPowered(page);
   await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
-  // The fly-to can outlast 10 s on heavy frames; the card only opens once it lands.
+  // 무거운 프레임에선 비행이 10초를 넘기도 하고, 카드는 도착한 뒤에야 열린다.
   await page.waitForFunction(
     () => {
       const cam = window.__hangang?.camera();
@@ -260,7 +249,7 @@ async function hudSelected(browser: Browser, file: string): Promise<void> {
     undefined,
     { timeout: 60_000 },
   );
-  // The card slide-in is a CSS transition (wall clock), so wait for it rather than for frames.
+  // 카드 슬라이드는 CSS 전환(벽시계)이라 프레임이 아니라 애니메이션 종료를 기다린다.
   await page
     .locator('#hud-card')
     .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -320,7 +309,7 @@ async function main(): Promise<void> {
         await run(browser, file);
         console.log(file);
       } catch (err) {
-        // Left-open pages close with the browser; keep going so one miss doesn't drop the rest.
+        // 남은 페이지는 브라우저와 함께 닫힌다. 하나 실패해도 나머지는 계속 찍는다.
         failures.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }

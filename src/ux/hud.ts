@@ -6,11 +6,8 @@ export type RigMode = 'orbit' | 'fly' | 'cinematic' | 'flight';
 
 export interface Hud {
   setMode(mode: RigMode): void;
-  /** Name of the zone the camera looks at, next to the brand ('' hides it). */
-  setDistrict(name: string): void;
-  /** Called with true when a building card opens, false when it closes. */
+  setDistrict(name: string): void; // ''이면 숨김
   onCard(fn: (open: boolean) => void): () => void;
-  /** Called with true when the help sheet opens, false when it closes. */
   onHelp(fn: (open: boolean) => void): () => void;
   showCard(b: BuildingSpec | null): void;
   toast(text: string): void;
@@ -28,20 +25,16 @@ const HINT_MS = 7000;
 export function createHud(opts: {
   visible: boolean;
   onDeselect?: () => void;
-  /** Leaves fly mode or the cinematic (the × next to the mode label on touch screens). */
-  onModeExit?: () => void;
+  onModeExit?: () => void; // 터치 화면에서 모드 라벨 옆 × 버튼
 }): Hud {
   const root = document.getElementById('hud');
   const clockEl = document.getElementById('clock');
   const modeEl = document.getElementById('hud-mode');
   const modeExit = document.getElementById('hud-mode-exit');
-  // Touch screens have no Esc key: a × button leaves the mode instead of the "Esc로 끄기" hint.
-  const coarse = window.matchMedia('(pointer: coarse)');
-  // Same breakpoint as the title-row rules in style.css: a short mouse label on narrow screens.
-  const narrow = window.matchMedia('(max-width: 640px)');
+  const coarse = window.matchMedia('(pointer: coarse)'); // 터치 화면에는 Esc가 없어 × 버튼을 쓴다
+  const narrow = window.matchMedia('(max-width: 640px)'); // style.css 제목 줄 규칙과 같은 기준
   const onModeExit = (): void => opts.onModeExit?.();
   modeExit?.addEventListener('click', onModeExit);
-  // Re-read on pointer or width changes too (a trackpad attached to a tablet, a rotated phone).
   const renderMode = (): void => {
     if (!modeEl) return;
     const fly = coarse.matches
@@ -72,7 +65,7 @@ export function createHud(opts: {
   let district = '';
   const cardListeners = new Set<(open: boolean) => void>();
   const helpListeners = new Set<(open: boolean) => void>();
-  // Overlay layout rules live in style.css, keyed by these attributes on #hud.
+  // 오버레이 배치 규칙은 style.css가 #hud의 이 속성으로 건다.
   const mark = (name: 'card' | 'help', open: boolean): void => {
     if (root) root.dataset[name] = open ? 'open' : 'closed';
   };

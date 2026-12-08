@@ -1,17 +1,10 @@
-// lil-gui is the developer panel (?debug only). Without it, modules still call
-// ctx.gui.addFolder(...).add(...).name(...)... so they get a chainable no-op stand-in, and the
-// library stays out of the first chunk (a dynamic import, fetched only with ?debug).
+// lil-gui는 ?debug에서만 동적 import한다. 그 밖에는 모듈들이 체인 호출하는 빈 스텁을 받는다.
 import type GUI from 'lil-gui';
 
-/** Lists a module might iterate: empty instead of the stub, so loops do nothing. */
-const LISTS = new Set<PropertyKey>(['children', 'controllers', 'folders']);
-/** lil-gui methods that return lists. */
+const LISTS = new Set<PropertyKey>(['children', 'controllers', 'folders']); // 순회할 수 있는 목록은 빈 배열
 const LIST_METHODS = new Set<PropertyKey>(['controllersRecursive', 'foldersRecursive']);
 
-/**
- * Every property read and every call returns the stub itself. Exceptions: `then` (so it is not a
- * thenable), string conversion ('[gui stub]'), other symbols, and the child lists above.
- */
+// 모든 읽기와 호출이 스텁 자신을 돌려준다. then은 undefined여야 thenable로 오인되지 않는다.
 export function stubGui(): GUI {
   const stub: object = new Proxy(function stub() {}, {
     get: (_target, key) => {
@@ -24,9 +17,7 @@ export function stubGui(): GUI {
     },
     apply: () => stub,
   });
-  // Cast: the proxy answers every lil-gui method the modules call (addFolder, add, name, onChange,
-  // listen, disable, close, destroy, hide); none of them reads a value back.
-  return stub as GUI;
+  return stub as GUI; // 모듈은 반환값을 읽지 않는다
 }
 
 export async function createGui(enabled: boolean): Promise<GUI> {
@@ -35,7 +26,6 @@ export async function createGui(enabled: boolean): Promise<GUI> {
     const { default: LilGui } = await import('lil-gui');
     return new LilGui({ title: 'City Controls' });
   } catch (err) {
-    // A missing panel must never stop the city from booting.
     console.warn('[debug] lil-gui failed to load; continuing without the panel', err);
     return stubGui();
   }

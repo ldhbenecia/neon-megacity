@@ -1,19 +1,14 @@
-// Entry point. The app chunks (src/main.ts and its imports) are evaluated while the city worker
-// generates the layout; no module reads LAYOUT while it is evaluated (docs/ARCHITECTURE.md). The
-// layout is then published with setLayout and only after that does the app start.
+// 앱 청크는 워커가 레이아웃을 만드는 동안 평가된다. 평가 중엔 어떤 모듈도 LAYOUT을 읽으면 안 된다.
 import { loadCity } from './city/loadLayout';
 import { providePrebuilt } from './core/prebuilt';
 import { CITY_SEED } from './city/seed';
 
-// The app chunks are already downloading (modulepreload links, see vite.config.ts).
-const app = import('./main');
+const app = import('./main'); // modulepreload로 이미 받는 중(vite.config.ts)
 const city = loadCity(CITY_SEED);
 const layout = city.layout;
-// Terrain geometry follows the layout from the same worker; terrain init waits for it (main.ts).
 providePrebuilt('terrain', city.terrain, city.layout);
 providePrebuilt('buildings', city.buildings, city.layout);
-// Handled here so an app failure while the worker still runs is not an unhandled rejection.
-app.catch(() => {});
+app.catch(() => {}); // 워커가 도는 동안의 앱 실패가 unhandled rejection이 되지 않게
 
 layout
   .then(async (l) => {

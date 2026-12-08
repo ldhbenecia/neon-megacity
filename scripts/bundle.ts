@@ -1,4 +1,3 @@
-// Shared by scripts/bundle-size.ts (CI budget) and scripts/perf.ts (report).
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { walk } from './cli';
@@ -8,11 +7,9 @@ export interface BundleFile {
   file: string;
   raw: number;
   gzip: number;
-  /** Referenced from dist/index.html (`<script src>` or `<link rel="modulepreload">`). */
-  initial: boolean;
+  initial: boolean; // index.html이 script 또는 modulepreload로 참조
 }
 
-/** Every .js / .mjs under dist/, gzip level 9. Throws if dist/ has not been built. */
 export function bundleGzip(distDir = 'dist'): BundleFile[] {
   const dist = resolve(distDir);
   const indexHtml = join(dist, 'index.html');

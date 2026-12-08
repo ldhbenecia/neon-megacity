@@ -10,10 +10,8 @@ const _w = new THREE.Vector3();
 
 export interface RigCinematic {
   readonly target: THREE.Vector3;
-  // 카메라에서 가장 가까운 경로 지점에서, from 자세로부터 섞어 들어가며 시작한다.
-  start(from: Pose): void;
-  // 카메라를 옮기고 이번 프레임의 목표 시야각을 돌려준다.
-  step(dt: number, elapsed: number): number;
+  start(from: Pose): void; // 가장 가까운 경로 지점에서 from 자세와 섞으며 시작
+  step(dt: number, elapsed: number): number; // 카메라를 옮기고 목표 시야각(도)을 돌려준다
 }
 
 function buildPath(): { pos: THREE.CatmullRomCurve3; tgt: THREE.CatmullRomCurve3 } {

@@ -33,7 +33,7 @@ export function createRigPicker(canvas: HTMLCanvasElement, camera: THREE.Camera)
     pickRay,
     pickAt,
     buildingPoint() {
-      // Central area only, clear of the HUD card (right) and the time bar (bottom).
+      // HUD 카드(오른쪽)와 시간 막대(아래)를 피한 중앙만 훑는다.
       const r = canvas.getBoundingClientRect();
       const pts: { x: number; y: number }[] = [];
       for (let i = 0; i <= 12; i++) {

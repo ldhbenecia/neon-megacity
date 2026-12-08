@@ -1,6 +1,3 @@
-// Ownership (ARCHITECTURE env table): `timeLocked` and `rainTarget` are ux-owned. A user scrub
-// writes `timeOfDay` only while `timeLocked` is true (the documented exception: lighting does
-// not advance it while locked). Weather buttons set `rainTarget`; atmosphere eases `rain` to it.
 import { Vector3 } from 'three';
 import type { Ctx } from '../core/types';
 import type { CameraRig } from './cameraRig';
@@ -25,8 +22,7 @@ export { RAIN_STEPS, rainStep } from './panelWeather';
 
 export interface Controls {
   update(): void;
-  /** Marks the chip of the zone the camera looks at ('' for none). */
-  markDistrict(id: string): void;
+  markDistrict(id: string): void; // ''이면 표시 없음
   dispose(): void;
 }
 
@@ -42,11 +38,10 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   const on = listen(cleanup);
 
   const hudRoot = document.getElementById('hud');
-  // Same breakpoint as the compact rules in style.css: the panel and the card take turns there.
+  // style.css의 compact 규칙과 같은 기준.
   const compact = window.matchMedia('(max-width: 640px), (max-height: 520px)');
   const setPanel = (open: boolean, focus = false): void => {
     if (!panel || !toggle) return;
-    // The help sheet and the panel never share the screen.
     if (open) hud.toggleHelp(false);
     panel.hidden = !open;
     if (hudRoot) hudRoot.dataset.panel = open ? 'open' : 'closed';
@@ -55,7 +50,7 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
     if (open && focus) panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   };
   on(toggle, 'click', (e) => setPanel(panel ? panel.hidden !== false : false, e.detail === 0));
-  // Esc closes the panel first (capture: before the rig's Esc deselects or leaves fly mode).
+  // 캡처 단계: 리그의 Esc(선택 해제, 비행 종료)보다 패널 닫기가 먼저다.
   on(
     window,
     'keydown',
@@ -70,7 +65,7 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   on(ctx.renderer.domElement, 'pointerdown', () => setPanel(false));
   cleanup.push(
     hud.onCard((open) => {
-      // Not while the user works in the panel: the card waits behind it (style.css) instead.
+      // 패널에서 작업 중이면 닫지 않는다. 카드는 패널 뒤에서 기다린다(style.css).
       if (open && compact.matches && !panel?.contains(document.activeElement)) setPanel(false);
     }),
     hud.onHelp((open) => {
@@ -101,14 +96,13 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   if (minimap) cleanup.push(() => minimap.dispose());
   const districtRoot = document.getElementById('district-chips');
   const districtGroup = document.getElementById('district-group');
-  // On a phone the long list would hide the whole city behind the panel: start folded there.
+  // 휴대폰에서는 긴 목록이 도시를 가리므로 접은 채 시작한다.
   if (districtGroup instanceof HTMLDetailsElement && compact.matches) districtGroup.open = false;
   const districtChips = buildDistrictChips(districtRoot, goDistrict, on);
   cleanup.push(() => districtChips.dispose());
 
-  // Visit statistics opt-out: shown only in builds that carry a measurement id.
   const swAnalytics = document.getElementById('sw-analytics');
-  // Hidden for Do Not Track / GPC visitors: nothing is sent, so there is nothing to switch.
+  // DNT/GPC 방문자는 보내는 것이 없으므로 스위치를 숨긴다.
   if (swAnalytics && analyticsConfigured() && !privacySignal()) {
     swAnalytics.hidden = false;
     let sending = !readOptOut(storage());

@@ -1,23 +1,21 @@
 import { clamp } from '../city/math';
 
-// Safari's non-standard GestureEvent (not in lib.dom).
+// Safari 비표준 GestureEvent(lib.dom에 없음)
 interface GestureLike {
   scale?: number;
   clientX?: number;
   clientY?: number;
 }
-const WHEEL_GAIN = 0.0022; // 휠 1픽셀당 로그 줌: 마우스 한 칸(100 px)이 약 1.27배
+const WHEEL_GAIN = 0.0022; // 1 px당 로그 줌: 마우스 한 칸(100 px)이 약 1.25배
 const PINCH_GAIN = 0.012;
 
-// 캔버스 위 휠과 트랙패드 핀치를 zoomBy로 보낸다. begin은 입력 시작(시네마틱/비행 중단 등). 해제 함수를 돌려준다.
 export function attachWheelZoom(
   canvas: HTMLCanvasElement,
   zoomSpeed: () => number,
   begin: () => void,
   zoomBy: (amount: number, clientX: number, clientY: number) => void,
 ): () => void {
-  // Safari reports trackpad pinch as gesture* events (scale since gesturestart). Page zoom is
-  // blocked everywhere in the app; only a pinch that starts on the canvas zooms the camera.
+  // Safari는 트랙패드 핀치를 gesture*로 보낸다(scale은 gesturestart 기준). 페이지 줌은 막고 캔버스에서 시작한 핀치만 줌.
   let gestureScale = 1;
   let gestureActive = false;
   let gestureOnCanvas = false;
@@ -47,17 +45,14 @@ export function attachWheelZoom(
 
   const onWheel = (e: WheelEvent): void => {
     if (e.target !== canvas) return;
-    // Capture phase on window: OrbitControls' own (undamped) wheel zoom never sees it.
+    // window capture 단계라 OrbitControls의 감쇠 없는 휠 줌보다 먼저 가로챈다.
     e.preventDefault();
     e.stopPropagation();
     begin();
     const px = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
-    // Trackpad pinch arrives as ctrlKey wheel with deltaY of 1-5 per event, so it needs a far
-    // higher gain than a mouse notch (deltaY ~100) or two-finger scroll to feel like a pinch.
-    // Ctrl + a real mouse wheel (line mode or a ~100 px notch) keeps the wheel gain.
+    // 트랙패드 핀치는 deltaY 1~5의 ctrl+wheel로 온다. Ctrl+실제 휠(줄 단위, ~100 px)은 휠 이득 유지.
     const pinch = e.ctrlKey && e.deltaMode === 0 && Math.abs(e.deltaY) < 50;
-    // Some Safari versions send ctrl+wheel alongside gesture* for one pinch: count it once.
-    if (pinch && gestureActive) return;
+    if (pinch && gestureActive) return; // 일부 Safari는 gesture*와 ctrl+wheel을 함께 보낸다
     const gain = pinch ? PINCH_GAIN : WHEEL_GAIN;
     const amount = clamp(-e.deltaY * px * gain * zoomSpeed(), -0.6, 0.6);
     zoomBy(amount, e.clientX, e.clientY);

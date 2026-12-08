@@ -42,7 +42,6 @@ export interface CameraRig {
   update(dt: number, elapsed: number): void;
   readonly mode: RigMode;
   goPreset(key: number): void;
-  /** Flies to a zone's view (`districtViews`); false for an unknown id. */
   goDistrict(id: string): boolean;
   readonly preset: number | null;
   setCinematic(on: boolean): void;
@@ -62,7 +61,7 @@ export interface RigOptions {
 
 const BASE_FOV = CAMERA_FOV;
 const IDLE_CINEMATIC_S = 90;
-const LOOK_SENSITIVITY = 0.0022;
+const LOOK_SENSITIVITY = 0.0022; // 마우스 1 px당 rad
 const CLICK_PX = 4;
 const TAP_PX = 6;
 const TAP_MS = 250;
@@ -75,8 +74,7 @@ const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const UP = new THREE.Vector3(0, 1, 0);
 
 export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
-  // Above this height no building volume (spires included) can be within the wall margin. Read
-  // here, with the rig, not at module evaluation: the rig is created once the layout exists.
+  // 모듈 평가 시점엔 레이아웃이 없을 수 있어 리그 생성 때 읽는다.
   const ring = cameraRing();
   const skyClear = LAYOUT.buildings.reduce((m, b) => Math.max(m, buildingTop(b)), 0) + WALL_MARGIN;
   const { camera, controls, gui, renderer, env } = ctx;
@@ -85,7 +83,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   const app = canvas.parentElement;
   const reduceMotion = reducedMotion();
 
-  // Wheel zoom is handled by the rig (onWheel); pinch zoom stays with OrbitControls.
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.rotateSpeed = 0.6;
@@ -112,8 +109,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   let flight: Flight | null = null;
   let flightTime = 0;
   let onLanded: (() => void) | null = null;
-  /** The running flight is the boot dolly-in, not something the user asked for. */
-  let dolly = false;
+  let dolly = false; // 지금 비행이 부팅 돌리인인지
   const flightOut: Pose = { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
 
   let yaw = 0;
@@ -228,10 +224,9 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     hud.toast('비행 모드 · 마우스로 시선, W 전진, Esc 해제');
     try {
       const req = canvas.requestPointerLock() as Promise<void> | undefined;
-      // Pointer lock can be refused (no user gesture, iframes, headless): drag-look still works.
-      req?.catch(() => undefined);
+      req?.catch(() => undefined); // 잠금 거부(제스처 없음, iframe, headless)여도 드래그 시선은 동작
     } catch {
-      // Same: older browsers throw instead of rejecting.
+      // 구형 브라우저는 reject 대신 throw
     }
   };
   function exitFly(): void {
@@ -288,9 +283,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     at: number;
     button: number;
     type: string;
-    /** Rig mode when the press started: a press that stops a cinematic or the boot dolly-in
-     * must not also pick (and fly to) whatever is under the cursor. */
-    mode: RigMode;
+    mode: RigMode; // 시네마틱/돌리인을 멈춘 누름은 피킹까지 하지 않도록 누른 시점 모드를 기억
     dolly: boolean;
     flyingTo: number | null;
     resume: { flight: Flight; time: number; landed: (() => void) | null } | null;
@@ -304,8 +297,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     const flyingTo = mode === 'flight' ? env.selectedBuilding : null;
     const resume =
       mode === 'flight' && flight ? { flight, time: flightTime, landed: onLanded } : null;
-    // Capture phase: this runs before OrbitControls' own pointerdown, so leaving the cinematic
-    // re-enables the controls in time for this very drag.
+    // capture 단계라 OrbitControls보다 먼저 돈다: 시네마틱을 끄고 컨트롤을 켜야 이번 드래그가 먹힌다.
     markInput();
     cancelFlight();
     steered();
@@ -395,7 +387,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (mode === 'fly' && document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   };
   const onPointerLockChange = (): void => {
-    // Esc while locked is eaten by the browser: leaving the lock leaves fly mode.
+    // 잠금 중 Esc는 브라우저가 가로채므로 잠금 해제를 비행 모드 종료로 본다.
     if (mode === 'fly' && document.pointerLockElement !== canvas && lockedOnce) exitFly();
     lockedOnce = document.pointerLockElement === canvas;
   };
@@ -406,7 +398,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       touchIdle();
       return;
     }
-    // Space / Enter belong to the focused HUD button, not the camera.
     if (isHudButton(e.target) && (e.code === 'Space' || e.code === 'Enter')) {
       touchIdle();
       return;
@@ -453,8 +444,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
         break;
     }
   };
-  // markInput() runs before the C handler; remember whether C should toggle off.
-  let wasCinematic = false;
+  let wasCinematic = false; // markInput()이 C 처리 전에 시네마틱을 끄므로 미리 기억
   const onKeyDownCapture = (): void => {
     wasCinematic = mode === 'cinematic';
   };
@@ -529,15 +519,13 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     .onChange((k: number) => goPreset(k));
   folder.close();
 
-  // Collision is skipped when the camera has not moved since the last resolved frame (the
-  // result is idempotent, see tests) or flies above the tallest building plus the wall margin.
+  // 충돌 해석은 멱등이라 카메라가 그대로면 건너뛴다.
   const resolvedAt = new THREE.Vector3(Infinity, Infinity, Infinity);
   const clampCamera = (): void => {
     const p = camera.position;
     if (p.equals(resolvedAt)) return;
     const r = Math.hypot(p.x, p.z);
     if (r > ring) {
-      // Moving past the ring (keys, pan): slide camera and target back together, view unchanged.
       const k = (r - ring) / r;
       const dx = p.x * k;
       const dz = p.z * k;
@@ -607,8 +595,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     },
     update(dt, t) {
       elapsed = t;
-      // Clamped frame time, not wall time: a slow first load must not count as idling.
-      idleFor += dt;
+      idleFor += dt; // 벽시계가 아닌 클램프된 dt: 느린 첫 로딩을 대기로 세지 않는다
       if (
         opts.idleCinematic &&
         mode === 'orbit' &&

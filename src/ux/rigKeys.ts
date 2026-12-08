@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { surfaceHeight } from '../city/layout';
 import { dampFactor, moveSpeed } from './motion';
 
-const MOVE_TAU = 0.25;
+const MOVE_TAU = 0.25; // s
 
-// KeyboardEvent.code 기준이라 자판 배치(한글 IME 포함)와 무관하다.
+// KeyboardEvent.code라 자판 배치와 한글 IME에 무관하다.
 export const MOVE_KEYS = new Set([
   'KeyW',
   'KeyA',
@@ -41,7 +41,7 @@ const keyAxis = (
 ): number =>
   (pressed.has(pos) || pressed.has(alt) ? 1 : 0) - (pressed.has(neg) || pressed.has(alt2) ? 1 : 0);
 
-// 눌린 키로 vel을 감쇠 갱신하고 이번 프레임 이동량을 돌려준다(돌려준 벡터는 다음 호출 때 재사용).
+// 돌려준 이동량 벡터는 다음 호출 때 재사용된다.
 export function keyboardStep(
   pressed: ReadonlySet<string>,
   vel: THREE.Vector3,
