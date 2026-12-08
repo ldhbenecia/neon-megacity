@@ -53,9 +53,9 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     kind: 'cityGate',
     at: { x: 325, z: -665 },
     w: 26,
-    d: 26,
+    d: 12,
     h: 14,
-    rotY: Math.PI / 2,
+    rotY: 0,
     fallback: 'palaceHall',
   },
   {
