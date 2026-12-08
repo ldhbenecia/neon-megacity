@@ -46,19 +46,12 @@ class FlatBuilder {
 
 const isHill = (r: Road): boolean => r.district === 'hillside';
 
-/** Ground sample spacing for raised roads and slabs (m). */
-export const TERRAIN_STEP = 3;
+export const TERRAIN_STEP = 3; // m
 
-/** Sidewalk slab sample spacing: the slab top stands 0.15 m clear, so coarser is fine (m). */
-const SLAB_STEP = 6;
+const SLAB_STEP = 6; // m, 보도 윗면이 0.15 m 떠 있어 도로보다 성겨도 됨
 
-/** Largest gap between a straight piece and the ground samples it spans (m). */
-const TERRAIN_TOL = 0.015;
+const TERRAIN_TOL = 0.015; // m
 
-/**
- * Indices of equally spaced height samples to keep so that straight pieces between kept samples
- * stay within TERRAIN_TOL of every dropped one: flat or evenly sloped runs become one piece.
- */
 export function terrainBreaks(h: readonly number[]): number[] {
   const out = [0];
   let i = 0;
@@ -84,12 +77,10 @@ export function terrainBreaks(h: readonly number[]): number[] {
   return out;
 }
 
-/** Ground is 0 outside every range box, so most city roads skip sampling entirely. */
 function nearRange(x0: number, z0: number, x1: number, z1: number): boolean {
   return MOUNTAIN_RANGES.some((m) => x1 >= m.x0 && x0 <= m.x1 && z1 >= m.z0 && z0 <= m.z1);
 }
 
-/** Highest ground along a segment, sampled every TERRAIN_STEP. */
 function maxTerrainAlong(ax: number, az: number, bx: number, bz: number): number {
   if (!nearRange(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) return 0;
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / TERRAIN_STEP));
@@ -101,11 +92,10 @@ function maxTerrainAlong(ax: number, az: number, bx: number, bz: number): number
 
 const raisedCache = new WeakMap<Road, boolean>();
 
-/** Hillside roads and city roads crossing a mountain foot follow the ground. */
 function raised(r: Road): boolean {
   let v = raisedCache.get(r);
   if (v === undefined) {
-    // Both edges, not just the centre line: a road can brush a mountain foot with one side.
+    // 중심선만 보면 한쪽 가장자리만 산자락에 걸친 도로를 놓침
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
     const ox = (-(r.b.z - r.a.z) / len) * (r.width / 2);
     const oz = ((r.b.x - r.a.x) / len) * (r.width / 2);
@@ -118,7 +108,6 @@ function raised(r: Road): boolean {
   return v;
 }
 
-// Roads that never leave flat ground skip the terrain lookup: roadSurfaceY is ROAD_Y there.
 function roadHeight(r: Road, x: number, z: number): number {
   return raised(r) ? roadSurfaceY(x, z, r) : ROAD_Y;
 }
@@ -136,11 +125,7 @@ function crossT(a: Road['a'], b: Road['a'], c: Road['a'], d: Road['a']): number 
   return t;
 }
 
-/**
- * Length of road `r` covered by crossing road `o` (each side of the crossing point). At an angle θ
- * the other road's width spans w / sin θ along `r`, and `r`'s own half width adds hw · cot θ.
- * Very shallow crossings clear the whole road rather than leave lane marks on the other one.
- */
+// 각도 θ에서 o의 폭은 r을 따라 w / sin θ, r의 반폭은 hw · cot θ만큼 더 덮음
 export function crossingHalf(r: Road, o: Road): number {
   const rl = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
   const ol = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z) || 1;
@@ -256,7 +241,7 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   for (const block of L.blocks) {
-    // The palace court is paved by palace.ts; block slabs would cover it.
+    // 궁궐 마당은 palace.ts가 포장하므로 보도 슬래브로 덮으면 안 됨
     if (
       block.district === 'hillside' ||
       block.district === 'riverside' ||
@@ -332,8 +317,7 @@ function slab(
     up = Math.max(up, maxTerrainAlong(wx(ax, az), wz(ax, az), wx(bx, bz), wz(bx, bz)));
   }
   up = Math.max(up, terrainHeight(block.x, block.z));
-  // Flat ground keeps one quad. On a mountain foot the slab is a grid whose columns and rows break
-  // only where some row or column of ground samples bends, so it has no T-junction cracks.
+  // 산자락 격자는 모든 행과 열에서 같은 꺾임 위치를 써야 T자 접합 틈이 생기지 않음
   const ground = up > 0 ? (x: number, z: number): number => terrainHeight(x, z) : (): number => 0;
   const nx = up > 0 ? Math.max(1, Math.ceil((r.x1 - r.x0) / SLAB_STEP)) : 1;
   const nz = up > 0 ? Math.max(1, Math.ceil((r.z1 - r.z0) / SLAB_STEP)) : 1;
@@ -371,7 +355,6 @@ function slab(
       B.quad([V(i0, k1, y), V(i1, k1, y), V(i1, k0, y), V(i0, k0, y)], ROAD.pavement);
     }
   }
-  // Curbs along the four edges, broken where the top surface is.
   const edges: { pts: [number, number][]; n: [number, number] }[] = [
     { pts: xi.map((i) => [i, nz]), n: [0, 1] },
     { pts: [...zi].reverse().map((k) => [nx, k]), n: [1, 0] },

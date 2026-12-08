@@ -52,8 +52,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   const onStreet = streetTest(LAYOUT.roads);
   const chunks = collectChunks(LAYOUT, chunkGrid(LAYOUT, CITY.chunkSize), onStreet);
-  // CI tier (SwiftShader, fixed at boot): no LOD0 detail and no interior-mapped facade program.
-  const ci = env.quality === 'ci';
+  const ci = env.quality === 'ci'; // 부팅 때 고정, 중간에 바뀌지 않음
 
   const uniforms = createFacadeUniforms();
   const facade = createFacadeMaterial(uniforms, false);
@@ -93,7 +92,6 @@ export function init(ctx: Ctx): CityModuleInstance {
     update(_dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio * params.litScale;
       uniforms.uNight.value = env.nightFactor;
-      // Lighting owns the fill curve; before it sets one, fall back to the night teal floor.
       if (env.fillColor) uniforms.uFillColor.value.copy(env.fillColor);
       else uniforms.uFillColor.value.fromArray(NIGHT_FILL_AMBIENT).multiplyScalar(env.nightFactor);
       if (env.skyFill) uniforms.uSkyFill.value.copy(env.skyFill);

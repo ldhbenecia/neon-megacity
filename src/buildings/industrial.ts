@@ -100,7 +100,7 @@ export function industrialStacks(spec: BuildingSpec, T: Targets): void {
   const h = rng.range(25, 50);
   const r = rng.range(1.2, 2);
   const body = plain(PROP.chimney, 0.8);
-  // Taller than the warehouse itself, so it must stay in LOD2 for the skyline.
+  // 창고보다 높아 스카이라인에 보이므로 LOD2에도 둠
   for (const g of [T.l0, T.l1, T.l2]) {
     if (discards(g)) continue;
     g.place(UNIT_CYL8, p.x, t.y0, p.z, r, h, r, 0, body);

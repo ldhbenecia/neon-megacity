@@ -1,8 +1,4 @@
-// Vertex layout read by facadeMaterial.ts (keep in sync):
-//   aFace (u along the face, y above windowY) in m, float32: values reach ~600 m.
-//   aWin  (cellW, cellH, winW, winH); FACADE.dong: (number, digits, height, 0). Half float.
-//   aInfo (type * 2 + storefront, seed, lit factor, param). Half float.
-//   color sRGB-encoded normalized bytes; the vertex shader decodes them to linear.
+// 정점 속성은 facadeGlsl.ts와 맞춰야 함. aFace(m)는 600 m까지 가서 float32, aWin과 aInfo는 half float
 import * as THREE from 'three';
 import type { FacadeType } from './params';
 
@@ -106,8 +102,7 @@ export class GeoBuilder {
     this.win.len += 4;
     k = this.info.len;
     this.info.arr[k] = s.type * 2 + (s.storefront ? 1 : 0);
-    // Half floats keep 1/1024 steps exactly below 2; the shader re-quantizes to the same grid.
-    this.info.arr[k + 1] = Math.round(s.seed * 1024) / 1024;
+    this.info.arr[k + 1] = Math.round(s.seed * 1024) / 1024; // half float이 2 미만에서 정확한 격자
     this.info.arr[k + 2] = s.lit;
     this.info.arr[k + 3] = s.param;
     this.info.len += 4;
@@ -140,7 +135,7 @@ export class GeoBuilder {
     this.tri(i0, i2, i3);
   }
 
-  // Outward normal is (-tz, tx) for t = b - a: outlines must have negative shoelace area.
+  // 바깥 법선이 (-tz, tx)라 외곽선의 shoelace 면적은 음수여야 함
   wall(
     ax: number,
     az: number,
@@ -253,8 +248,7 @@ export class GeoBuilder {
     const n = this.count;
     const nrm = new Int8Array(n * 3);
     for (let i = 0; i < n * 3; i++) nrm[i] = Math.round((this.nrm.arr[i] ?? 0) * 127);
-    // sRGB-encoded bytes (decoded in the vertex shader): linear bytes band the dark facades.
-    const col = new Uint8Array(n * 3);
+    const col = new Uint8Array(n * 3); // sRGB 바이트: 선형 바이트는 어두운 파사드에 띠가 생김
     for (let i = 0; i < n * 3; i++) col[i] = Math.round(linearToSrgb(this.col.arr[i] ?? 0) * 255);
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
@@ -278,7 +272,7 @@ function linearToSrgb(v: number): number {
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 }
 
-// Float16BufferAttribute's constructor takes raw half bits; passing floats truncates them.
+// Float16BufferAttribute는 half 비트를 받음: float을 넘기면 잘림
 function half(src: Float32Array, itemSize: number): THREE.Float16BufferAttribute {
   const bits = new Uint16Array(src.length);
   for (let i = 0; i < src.length; i++) bits[i] = THREE.DataUtils.toHalfFloat(src[i] ?? 0);
@@ -339,6 +333,5 @@ export const UNIT_SPIRE = new THREE.CylinderGeometry(0.08, 1, 1, 4, 1)
   .rotateY(Math.PI / 4)
   .translate(0, 0.5, 0);
 export const UNIT_CONE8 = new THREE.ConeGeometry(1, 1, 8, 1).translate(0, 0.5, 0);
-/** Upper hemisphere, base at y 0; the fine one is for LOD0. */
 export const UNIT_DOME = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
 export const UNIT_DOME_FINE = new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);

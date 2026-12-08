@@ -44,10 +44,7 @@ float fpulse(float x, float a, float b, float w) {
   return (pulseI(x + 0.5 * w, a, b) - pulseI(x - 0.5 * w, a, b)) / w;
 }
 
-// Far windows: cells smaller than a pixel would average into a flat glow and vanish in the haze.
-// Blocks of s × s cells light together as one small dot, about 1.5 px across, with the window
-// hash. density (from the face's window coverage) thins the dots, so blind walls get none and
-// sparse punched walls fewer; a lit dot (area 0.16) is bright enough to read as a speck.
+// 픽셀보다 작은 창 셀은 평균되어 안개에 묻히므로 s × s 셀을 한 점으로 켬
 vec3 farDots(vec2 c, float s, float ratio, float density, float seed) {
   vec2 q = c / s;
   vec2 b = floor(q);
@@ -81,7 +78,7 @@ float boxHit(vec3 o, vec3 d, vec3 bmin, vec3 bmax) {
   return (b > max(a, 0.0)) ? a : 1e9;
 }
 
-// Room space: x 0..R.x along the face, y 0..R.y up, z -R.z..0 into the building; p0 is on the glass.
+// 방 공간: x 0..R.x 면 방향, y 0..R.y 위, z -R.z..0 건물 안쪽, p0은 유리면 위
 vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
   d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
   d.y = abs(d.y) < 1e-4 ? 1e-4 : d.y;
@@ -134,8 +131,7 @@ vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
 export const FRAG_MAIN = /* glsl */ `
   float fType = floor(vInfo.x * 0.5 + 0.01);
   float fShop = vInfo.x - fType * 2.0;
-  // Interpolated constants jitter in the last bits and would re-roll every hash per pixel.
-  float fSeed = floor(vInfo.y * 1024.0 + 0.5) / 1024.0;
+  float fSeed = floor(vInfo.y * 1024.0 + 0.5) / 1024.0; // 보간 오차로 해시가 픽셀마다 바뀌지 않게
   float fLit = vInfo.z;
   float fParam = vInfo.w;
   vec3 fAlbedo = diffuseColor.rgb;
@@ -165,7 +161,6 @@ export const FRAG_MAIN = /* glsl */ `
         g *= mix(0.45, 1.0, smoothstep(0.85, 1.0, f.y));
         float shelves = step(0.55, hb) * step(1.0, f.y);
         g *= 1.0 - shelves * 0.45 * fpulse(f.y / 0.45, 0.0, 0.18, fwidth(f.y / 0.45));
-        // Silhouettes read as counters, shelves and the odd person, not a bar chart.
         float ux = f.x / 2.4;
         float uid = floor(ux);
         float uh = fhash(vec2(uid, fSeed * 41.0));
@@ -258,7 +253,6 @@ export const FRAG_MAIN = /* glsl */ `
         fAlbedo *= 0.8 + 0.25 * rib;
       }
       if (fType > 8.5) {
-        // Brick: round-arched window heads and running-bond courses in face metres.
         float hw = 0.5 * vWin.z;
         vec2 q = vec2((fr.x - 0.5) * cw, max(fr.y * chh - (sill + vWin.w - hw), 0.0));
         mask *= 1.0 - smoothstep(hw - 0.04, hw + 0.04, length(q)) * (1.0 - far);
@@ -307,8 +301,7 @@ export const FRAG_MAIN = /* glsl */ `
     if (far < 0.99 && mask > 0.001) {
       vec3 nV = normalize(vNormal);
       vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-      // A face whose normal is parallel to view-up (a horizontal face) would make the tangent
-      // normalize(0) = NaN, which bloom spreads into black blocks; fall back to another axis.
+      // 수평면은 normalize(0) = NaN이 되고 블룸이 검은 사각형으로 번지므로 다른 축으로 대체
       vec3 cr = cross(upV, nV);
       vec3 tV = dot(cr, cr) > 1e-8 ? normalize(cr) : normalize(cross(vec3(1.0, 0.0, 0.0), nV) + vec3(0.0, 0.0, 1e-4));
       vec3 dv = normalize(-vViewPosition);
@@ -316,8 +309,7 @@ export const FRAG_MAIN = /* glsl */ `
       float roomW = roomCells * cw;
       float rx = roomCells > 1.5 ? fract(c.x / roomCells) * roomW : fr.x * cw;
       vec3 R = vec3(roomW, chh, 3.5 + 4.0 * fhash(key + 23.1));
-      // dv points at the camera; the room ray runs the other way, into the building (-z).
-      vec3 room = roomInterior(vec3(rx, fr.y * chh, 0.0), -dl, R, key, lightC, lit);
+      vec3 room = roomInterior(vec3(rx, fr.y * chh, 0.0), -dl, R, key, lightC, lit); // dv는 카메라 쪽
       float hCur = fhash(key + 9.1);
       if (hCur < 0.2) {
         float level = 1.0 - (0.25 + 0.5 * fhash(key + 3.3));
@@ -334,7 +326,6 @@ export const FRAG_MAIN = /* glsl */ `
     {
       nearE = lightC * (0.68 + 0.42 * wy) * inner * lit * mask * present;
     }
-    // Blend two block sizes by distance so dots never pop between levels.
     float lvl = max(0.0, log2(max(fw.x, fw.y) / 0.75));
     float s0 = exp2(floor(lvl));
     float density = clamp(cover * 1.8, 0.0, 1.0);
@@ -354,8 +345,6 @@ export const FRAG_MAIN = /* glsl */ `
         fEmit = uShop * (0.3 + 0.35 * b) * step(0.15, b) * dayDim * (1.0 - smoothstep(-1.2, -0.6, f.y));
       }
     }
-    // Daytime material split (ART_DIRECTION 4.3 #6): precast concrete reads lighter, metal panels
-    // catch the sky, and glass reflects it instead of staying a black hole. Night is unchanged.
     float day = 1.0 - uNight;
     float matPick = fhash(vec2(fSeed * 53.0, 7.0));
     float concrete = step(matPick, 0.4);
@@ -372,19 +361,11 @@ export const FRAG_MAIN = /* glsl */ `
     fMetal = mix(mix(0.04, 0.45, metal * day), 0.55 * day, gm);
     fMetal = mix(fMetal, 0.6, fm);
   }
-  // Every wall type except self-lit ones (5 emissive, 6 동 number), which carry their own light.
-  if (fType < 4.5 || fType > 6.5) {
-    // f.y is measured from the window start, about one ground floor above the street.
+  if (fType < 4.5 || fType > 6.5) { // 5 발광, 6 동 번호는 자체 발광이라 제외
     float bounce = exp(-max(f.y + 4.0, 0.0) / ${glsl(NIGHT_FILL.bounceFalloff)});
     float brick = step(8.5, fType);
-    // Sky fill follows lighting's curve; the bounce and brick grazing imitate street lamps, so
-    // they follow the night factor like the lamps do.
     fEmit += uFillColor * (1.0 - 0.6 * brick) + ${vec3(NIGHT_FILL.bounce)} * bounce * uNight;
-    // Day sky fill on every face (sunlit ones gain only 1-2 %): shaded facades read as material
-    // up close instead of black.
     fEmit += fAlbedo * uSkyFill;
-    // Seongsu brick: warm tungsten grazing from street lamps, scaled by albedo so the red and the
-    // mortar courses read at night; glass is already dark here, so windows stay unlit.
     float graze = ${glsl(BRICK_GRAZE.floor)} + exp(-max(f.y + 4.0, 0.0) / ${glsl(BRICK_GRAZE.falloff)});
     fEmit += brick * fAlbedo * ${vec3(BRICK_GRAZE.color)} * graze * uNight;
   }

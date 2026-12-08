@@ -1,17 +1,11 @@
 import * as THREE from 'three';
 import { createRng } from '../core/random';
 
-/** Extra environment reflection in a fully wet puddle at night (1 + this). */
-export const PUDDLE_REFLECTION = 2;
+export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
 
-/**
- * Puddles by day: a dark wet surface with a soft sky sheen, never a white blot. Night keeps the
- * neon mirror (#157). Blended by env.nightFactor.
- */
 export const PUDDLE_DAY = { reflection: 0.6, roughness: 0.15, albedo: 0.25 } as const;
 
-// Lattice indices wrap with `period`; each octave must span a whole number of periods per tile
-// or the 32 m / 3 m texture repeat shows seams.
+// 옥타브마다 타일당 period가 정수 번 들어가야 32 m / 3 m 반복에서 이음매가 안 보임
 function periodicNoise(grid: Float32Array, x: number, y: number, period: number): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
@@ -61,10 +55,9 @@ export function puddleData(seed: number, N: number): Uint8Array {
   return data;
 }
 
-/** 512² keeps the build cost down and still gives 16 px/m. */
-export const PUDDLE_SIZE = 512;
+export const PUDDLE_SIZE = 512; // 빌드 비용을 줄이면서 16 px/m 유지
 
-/** `data` is puddleData(seed, PUDDLE_SIZE) when the city worker already made it. */
+// data는 도시 워커가 미리 만든 puddleData를 넘겨받는 자리
 export function puddleTexture(
   seed = 2077,
   data = puddleData(seed, PUDDLE_SIZE),
@@ -84,7 +77,6 @@ export function puddleTexture(
 
 export interface WetUniforms {
   uWet: { value: number };
-  /** env.nightFactor: the neon-mirror boost is a night look. */
   uNight: { value: number };
   uPuddle: { value: THREE.Texture };
 }
@@ -120,8 +112,6 @@ export function createWetMaterial(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // Puddle mask averaged along the view direction: puddles stretch toward the camera like
-        // real wet-road reflections and their edges soften instead of reading as paint blots.
         vec2 toCam = cameraPosition.xz - vWXZ;
         vec2 vdir = toCam / max(length(toCam), 1e-3);
         float pm = 0.0;
@@ -137,8 +127,6 @@ export function createWetMaterial(
         float wetR = mix(dryR * 0.75, mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
         roughnessFactor = mix(dryR, wetR, uWet);`,
       )
-      // Puddles act as dark mirrors (ART_DIRECTION 6.1): lift only the image-based specular there,
-      // half desaturated so the environment's colour panels read as reflections, not paint.
       .replace(
         '#include <lights_fragment_maps>',
         `#include <lights_fragment_maps>

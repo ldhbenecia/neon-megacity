@@ -47,7 +47,7 @@ export function faceStyle(b: Bld, side: Side | null, len: number, tierIdx: numbe
   });
 }
 
-// Cells are fitted to the LOD0 outline at every LOD so cell ids (and lit hashes) survive LOD swaps.
+// 모든 LOD에서 LOD0 외곽선 기준으로 셀을 맞춰야 LOD가 바뀌어도 켜진 창이 그대로임
 function cylStyle(b: Bld, t: Tier, tierIdx: number): Style {
   const fit = fitCells(perimeter(tierOutline(t, b.spec.rotY, cylinderSegments(0))), 1.5);
   return style(FACADE.curtain, b.wall, {

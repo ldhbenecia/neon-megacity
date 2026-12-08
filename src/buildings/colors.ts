@@ -1,6 +1,4 @@
-// Albedo of building parts (sRGB hex) that only buildings uses. Shared colors and the facade range
-// live in core/palette.ts (lighting-owned); these stay here so buildings can tune its own props
-// without editing another module's file.
+// buildings 전용 알베도(sRGB hex). 공용 색은 lighting이 소유한 core/palette.ts에 있음
 export const ROAD = {
   asphalt: 0x16181a,
   alley: 0x24262a,
@@ -45,25 +43,20 @@ export const PROP = {
   outsideStair: 0x3a3c3c,
 } as const;
 
-/** Facade shader material split (ART_DIRECTION 4.3 #6). Glass albedo is linear. */
 export const FACADE_DAY = {
+  // 유리 알베도는 선형
   glassNight: [0.012, 0.016, 0.02],
   glassDay: [0.045, 0.055, 0.065],
   concreteGain: 0.7,
   metalGain: 0.25,
 } as const;
 
-/**
- * Warm bounce on facades at night from shop fronts and street lights, fading with height (linear
- * HDR, far below bloom). The teal ambient floor is NIGHT_FILL_AMBIENT in core/palette.ts, shared
- * with the ground.
- */
 export const NIGHT_FILL = {
+  // 선형 HDR, 블룸 문턱보다 훨씬 아래
   bounce: [0.012, 0.0075, 0.0035],
   bounceFalloff: 9,
 } as const;
 
-/** Night grazing light on brick walls: color × albedo, strongest at street level. */
 export const BRICK_GRAZE = {
   color: [0.21, 0.14, 0.085],
   falloff: 8,

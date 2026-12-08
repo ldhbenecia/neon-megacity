@@ -24,10 +24,8 @@ interface ChunkLod {
 }
 
 export interface ChunkLods {
-  /** Levels, visibility, LOD0 release and at most one time-sliced LOD0 job per frame. */
   update(budgetMs: number): void;
-  /** 1 while a chunk in LOD0 range still shows LOD1 (screenshots wait for 0). */
-  pending: () => number;
+  pending: () => number; // 스크린샷 스크립트가 0이 되기를 기다림
   lod0Count: () => number;
   triangles: { l1: number; l2: number };
   dispose(): void;
@@ -76,7 +74,6 @@ export function createChunkLods(
   for (const c of lods) parent.add(c.group);
 
   let lod0Count = 0;
-  // Casters that appear or vanish ask lighting to redraw the shadow map.
   const shadowsChanged = (): void => ctx.requestShadowUpdate();
   const attachLod0 = (c: ChunkLod, g: THREE.BufferGeometry | null): void => {
     const obj = makeMesh(g, 0);
@@ -95,8 +92,7 @@ export function createChunkLods(
     lod0Count--;
     shadowsChanged();
   };
-  // Tier changes come from the frame-time controller; dropping to a tier without LOD0 releases
-  // every LOD0 at once so the shadow map is redrawn once, not once per frame.
+  // LOD0 없는 품질로 내려가면 한꺼번에 해제해야 그림자 맵을 프레임마다가 아니라 한 번만 다시 그림
   const offQuality = ctx.onQuality((q) => {
     distances = lodDistancesFor(q);
     if (distances[1] === 0) {
@@ -118,8 +114,7 @@ export function createChunkLods(
     const noLod0 = distances[1] === 0;
     let farthestD = noLod0 ? -1 : distances[1] * LOD0_RELEASE_FACTOR;
     for (const c of lods) {
-      // Same metric as THREE.LOD: distance over zoom (the rig keeps zoom at 1; fov changes instead).
-      const d = camPos.distanceTo(c.pos) / ctx.camera.zoom;
+      const d = camPos.distanceTo(c.pos) / ctx.camera.zoom; // THREE.LOD와 같은 기준
       c.level = pickLevel(d, c.level, distances, LOD_HYSTERESIS);
       if (c.l0 && d > farthestD) {
         farthest = c;
@@ -134,9 +129,7 @@ export function createChunkLods(
       c.l1.visible = shown === 1;
       c.l2.visible = shown === 2;
     }
-    // Tiers without LOD0 release every built one (one per frame); otherwise keep a small cache.
     if (farthest && (noLod0 || lod0Count > LOD0_KEEP)) releaseLod0(farthest);
-    // The boot-compile LOD0 has done its job once the first frame runs (after the compile stage).
     if (warm) {
       if (warm.level !== 0) releaseLod0(warm);
       warm = null;
@@ -150,15 +143,13 @@ export function createChunkLods(
     attachLod0(job.c, g);
     job = null;
   };
-  // Boot: LOD0 for the chunks around the starting camera at once, so the first view is final and
-  // the near (interior-mapped) facade program is compiled with the rest during the boot stage.
+  // 부팅 때 근처 LOD0을 다 만들어야 interior mapping 셰이더가 부팅 컴파일 단계에 함께 컴파일됨
   for (let k = 0; k < lods.length && !ci; k++) {
     update(Infinity);
     if (!lods.some((c) => c.level === 0 && !c.l0)) break;
   }
   update(0);
-  // A far start pose has no LOD0 yet: build the nearest chunk's anyway and leave it visible for
-  // the boot compile; the first update hides it again.
+  // 먼 시작 위치에서도 컴파일용으로 가장 가까운 청크의 LOD0을 만들어 둠. 첫 update가 다시 숨김
   if (!ci && lod0Count === 0) {
     let first: ChunkLod | null = null;
     for (const c of lods) {

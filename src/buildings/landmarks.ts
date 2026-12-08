@@ -1,5 +1,4 @@
-// Landmark towers (SEOUL.md 4.5): location and height ratio follow the real skyline; the forms
-// are this city's own. Each replaces the spec's tier stack and stays inside its footprint.
+// 위치와 높이 비율만 실제 스카이라인을 따르고 형태는 고유하게, 부지 안에서만 (SEOUL.md 4.5)
 import { NEON } from '../core/palette';
 import { LANDMARK_DEFS } from '../city/landmarks';
 import type { BuildingSpec, LandmarkId, LandmarkKind } from '../city/types';
@@ -17,7 +16,6 @@ import { gateTower } from './gyeongbok';
 import { band, glow, plain, rectOutline, walls, type Outline, type P2 } from './shapes';
 import { SEOUL_COLORS, frame } from './seoul';
 
-/** Curtain-wall style for a wall of length `len`; tier 0 gets the lobby storefront. */
 export type WallStyle = (len: number, tier: number) => Style;
 
 interface Ctx {
@@ -72,7 +70,6 @@ function beacon(c: Ctx, x: number, y: number, z: number): void {
   c.g.box(x, y, z, 1.2, 1.2, 1.2, 0, glow(NEON.neonRed.hex, 1.4));
 }
 
-/** Twin legs joined above an arch into one stepped crown; two ring frames at the waist. */
 function yongsanApex(c: Ctx): void {
   const { spec, g } = c;
   const W = spec.w;
@@ -130,12 +127,7 @@ function yongsanApex(c: Ctx): void {
   }
 }
 
-/**
- * Jamsil supertall (SEOUL.md 4.5): a rounded-square plan narrowing on a smooth convex curve to a
- * slender top, then a lantern that splits into two halves leaning apart, all within spec.h.
- * Silhouette only: no seams, patterns or crown details of the real tower. At night the slot
- * between the halves glows warm, with rings on the lantern and red beacons on top.
- */
+// 실루엣만 연상: 실제 타워의 이음매, 패턴, 크라운 디테일은 넣지 않음 (SEOUL.md 4.5)
 function jamsilBlade(c: Ctx): void {
   const { spec, g } = c;
   const H = spec.h;
@@ -143,7 +135,6 @@ function jamsilBlade(c: Ctx): void {
   const S0 = Math.min(spec.w, spec.d) * 0.92;
   const bodyH = H * 0.82;
   const width = (t: number): number => S0 * (1 - 0.6 * Math.pow(t, 1.7));
-  // Rings of one rounded square scaled by width(t): a continuous curve, no setback ledges.
   const arc = c.lv === 2 ? 2 : 4;
   const n = c.lv === 2 ? 8 : 24;
   const podium = 1 / 24; // 로비 띠 높이를 LOD와 무관하게 고정
@@ -199,7 +190,6 @@ function jamsilBlade(c: Ctx): void {
     y0 + bodyH,
     c.roof,
   );
-  // Lantern: two halves split by a slot, leaning apart as they rise.
   const yT = y0 + bodyH;
   const top = y0 + H;
   const wT = width(1);
@@ -221,8 +211,7 @@ function jamsilBlade(c: Ctx): void {
       const yb = yT + ((top - yT) * (k + 1)) / m;
       walls(g, o, ya, yb, () => steel);
       if (k === m - 1) c.g.cap(o.pts, yb, steel);
-      // Night markers at every LOD: the lantern is what the skyline reads from far away.
-      band(g, o, yb - 0.8, 0.8, 0.2, ring);
+      band(g, o, yb - 0.8, 0.8, 0.2, ring); // 먼 스카이라인에서 읽히도록 모든 LOD에 그림
       if (sgn === 1) {
         g.box(spec.x, ya, spec.z, gap * 0.7, yb - ya, d * 0.85, spec.rotY, slot);
       }
@@ -231,7 +220,6 @@ function jamsilBlade(c: Ctx): void {
   }
 }
 
-/** Riverside slab tower stepping round floor by floor; cyan and amber bands between steps. */
 function yeouidoSlab(c: Ctx): void {
   const { spec, g } = c;
   const W = Math.min(spec.w, spec.d);
@@ -254,11 +242,7 @@ function yeouidoSlab(c: Ctx): void {
   beacon(c, spec.x, y0 + H, spec.z);
 }
 
-/**
- * Namsan tower (SEOUL.md 4.5): a thick shaft, a disc-shaped viewing pod near its top and an
- * antenna above, so it reads as a tower on the hill. Silhouette and proportion only: no windows,
- * colour bands or logos from the real tower.
- */
+// 실루엣과 비례만: 실제 타워의 창, 색띠, 로고는 넣지 않음 (SEOUL.md 4.5)
 export function namsanMast(
   g: GeoBuilder,
   x: number,
@@ -271,22 +255,18 @@ export function namsanMast(
   const dark = plain(0x14181c, 0.4);
   const segs = lv === 2 ? UNIT_CYL8 : UNIT_CYL12;
   const shaftTop = y0 + h * 0.62;
-  // Base pavilion, then a shaft that narrows a little toward the pod.
   g.place(segs, x, y0, z, 9, h * 0.04, 9, 0, dark);
   g.place(segs, x, y0, z, 4.2, h * 0.35, 4.2, 0, concrete);
   g.place(segs, x, y0 + h * 0.35, z, 3.4, shaftTop - (y0 + h * 0.35), 3.4, 0, concrete);
-  // Viewing pod: wide disc, a dark glass band and a teal lit rim at night.
   const podY = y0 + h * 0.52;
   g.place(segs, x, podY, z, 10, h * 0.025, 10, 0, concrete);
   g.place(segs, x, podY + h * 0.025, z, 9.4, h * 0.045, 9.4, 0, dark);
   g.place(segs, x, podY + h * 0.07, z, 10.5, h * 0.03, 10.5, 0, concrete);
-  // Night markers are drawn at every LOD so the hilltop still reads from the overview.
+  // 오버뷰에서도 산 위 타워가 읽히도록 야간 표식은 모든 LOD에 그림
   g.place(segs, x, podY + h * 0.06, z, 10.6, 0.8, 10.6, 0, glow(NEON.neonCyan.hex, 1.2));
   g.place(segs, x, shaftTop, z, 6, 1.5, 6, 0, concrete);
   {
-    // Night wash up the shaft: thin lit sleeves, strongest at the foot and fading toward the pod,
-    // all below the bloom threshold; a faint warm glow under the pod.
-    const wash = 0x5fb8b0;
+    const wash = 0x5fb8b0; // 모두 블룸 문턱 아래로 유지
     const steps = lv === 2 ? 3 : 6;
     for (let i = 0; i < steps; i++) {
       const ya = y0 + h * 0.04 + ((podY - y0 - h * 0.04) * i) / steps;
@@ -296,7 +276,6 @@ export function namsanMast(
     }
     g.place(segs, x, podY - 0.3, z, 9.8, 0.3, 9.8, 0, glow(0xfff0d8, 0.35));
   }
-  // Antenna: two stepped thin masts and the red obstacle light.
   g.place(segs, x, shaftTop + 1.5, z, 1.6, h * 0.16, 1.6, 0, plain(0xb8bab6, 0.6));
   g.place(
     segs,
@@ -313,7 +292,6 @@ export function namsanMast(
   g.box(x, y0 + h, z, 1.4, 1.4, 1.4, 0, glow(NEON.neonRed.hex, 1.4));
 }
 
-/** Low palace wall with a dark tile coping from a to b; a piece is left out where `gate` says so. */
 export function palaceWall(
   g: GeoBuilder,
   a: P2,
@@ -343,12 +321,6 @@ export function palaceWall(
   }
 }
 
-/**
- * City gate (흥인지문, 숭례문; SEOUL.md 4.5): stone base with one arched opening and a two-storey
- * gate tower under hipped roofs, all inside the footprint. When the footprint is deep enough
- * (흥인지문), the gate takes its local -z end and the half-round outer wall (옹성) fills +z.
- * Warm uplight on the base at night, near only.
- */
 function cityGate(c: Ctx, ongseong: boolean): void {
   const { spec, g } = c;
   const P = frame(spec.x, spec.z, spec.rotY);
@@ -377,11 +349,6 @@ function cityGate(c: Ctx, ongseong: boolean): void {
   }
 }
 
-/**
- * Old station hall (옛 서울역): a red-brick body with pale stone trim, taller end pavilions and a
- * central drum and dome with a small lantern, reaching spec.h, all inside the footprint. Tall dark
- * window slots; a warm band along the base at night, near only.
- */
 function stationHall(c: Ctx): void {
   const { spec, g } = c;
   const H = spec.h;
@@ -430,7 +397,7 @@ interface RoundPt {
   a: number; // 바깥 법선 각도(로컬)
 }
 
-/** Clockwise rounded square (negative shoelace, like rectOutline), `arc` segments per corner. */
+// rectOutline처럼 시계 방향(shoelace 음수)이어야 벽 법선이 바깥을 향함
 export function roundedSquare(h: number, r: number, arc: number): RoundPt[] {
   const out: RoundPt[] = [];
   const k = h - r;

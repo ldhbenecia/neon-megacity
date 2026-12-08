@@ -70,7 +70,7 @@ const SHOP_ARCHETYPES = new Set([
   'brickWarehouse',
 ]);
 
-// `raw` is the layout archetype: fallback forms must not inherit pavilion's forced shop front.
+// raw는 레이아웃 원래 아키타입: 대체 형태가 pavilion의 강제 상점 전면을 물려받으면 안 됨
 function shopSides(spec: BaseSpec, raw: string, onStreet?: StreetTest): Set<Side> {
   const out = new Set<Side>();
   if (!spec.tags.storefront && raw !== 'pavilion') return out;
@@ -112,14 +112,7 @@ function facadeHex(spec: BuildingSpec, rng: Rng): number {
   }
 }
 
-/**
- * Whether a wall side has no windows and no shop front, by the same rule the facade renderer
- * uses (faceStyle). Neon reads it from `BuildingsApi.faces[].blank` to place painted signs.
- */
-/**
- * BuildingsApi.faces for one building. Landmarks are drawn by landmarks.ts, not the tier boxes
- * buildingFaces sees, so their faces are never usable for signs.
- */
+// blank는 파사드 렌더러(faceStyle)와 같은 규칙이어야 함: neon이 이걸로 간판 벽을 고름
 export function apiFaces(
   spec: BuildingSpec,
   onStreet?: StreetTest,
@@ -129,7 +122,7 @@ export function apiFaces(
   return buildingFaces(spec).map((f) => ({
     ...f,
     blank: blankFace(base, shops, f.side),
-    usable: !spec.tags.landmark,
+    usable: !spec.tags.landmark, // 랜드마크는 landmarks.ts가 따로 그려 tier 상자 면과 다름
   }));
 }
 
@@ -139,13 +132,12 @@ export function faceBlank(raw: BuildingSpec, side: Side, onStreet?: StreetTest):
 }
 
 function blankFace(spec: BaseSpec, shops: ReadonlySet<Side>, side: Side): boolean {
-  // A media face is the giant screen's place (neon reads tags.mediaFace), not a sign wall.
-  if (side === spec.tags.mediaFace) return false;
+  if (side === spec.tags.mediaFace) return false; // neon이 거대 스크린을 다는 면
   if (spec.archetype === 'showroomBox' || shops.has(side)) return false;
   return isBlankStyle(windowStyle(spec.archetype, roleOf(spec, side, shops), spec.seed));
 }
 
-// Coloured, just above the palette bloom threshold: white crowns burned out the skyline.
+// 흰 크라운은 스카이라인을 태워 버려서 블룸 문턱 바로 위의 유색으로 둠
 function crownStyle(b: Bld): Style {
   const pick = seeded01(b.spec.seed + 7);
   const hex =
@@ -165,14 +157,12 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     wall,
     roof: scaleHex(wall, spec.archetype === 'apartmentSlab' ? 0.7 : 0.9),
     windowY: spec.baseY + spec.groundFloorH,
-    // Landmarks keep their own form at every distance instead of popping to a fallback box.
     inL2: keepInLod2(spec) || spec.tags.landmark !== undefined,
     tower: TOWERS.has(spec.archetype),
     mega: spec.h >= 200,
     shopSides: shopSides(spec, raw.archetype, onStreet),
   };
-  // Discarded levels are skipped. Only LOD0 detail draws from `rng` after facadeHex, so the far
-  // and near passes consume it identically.
+  // facadeHex 뒤로는 LOD0 디테일만 rng를 써야 먼 패스와 가까운 패스의 rng 소비가 같음
   const levels: [GeoBuilder, 0 | 1 | 2][] = [
     [T.l0, 0],
     [T.l1, 1],
@@ -279,8 +269,7 @@ function detail(b: Bld, g: GeoBuilder): void {
       }
     });
   }
-  // Rooftop plant sits on a flat y1 and would poke through the sloped wedge glazing.
-  const flatRoof = roofTopKind(spec) !== 'wedge';
+  const flatRoof = roofTopKind(spec) !== 'wedge'; // 옥상 설비가 경사 유리면을 뚫고 나오지 않게
   const arch = spec.archetype;
   if (arch === 'officeSlab') fins(g, b);
   if (flatRoof && (b.tower || arch === 'officeSlab' || arch === 'mediaSlab')) roofMechanical(g, b);

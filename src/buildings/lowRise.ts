@@ -36,8 +36,7 @@ function waterTank(
   g.place(UNIT_CONE8, x, y + 0.5 + h, z, r * 1.02, r * 0.35, r * 1.02, 0, plain(hex, 0.55));
 }
 
-// 동 numbers travel in a half-float attribute: integers are exact only below 2048.
-export const MAX_HALF_INT = 2048;
+export const MAX_HALF_INT = 2048; // 동 번호는 half float 속성이라 2048 미만 정수만 정확
 
 const TANK_COLORS = PROP.tanks;
 
@@ -294,7 +293,7 @@ export function hillHouse(b: Bld, T: Targets): void {
   }
   const plinth = maxT - spec.baseY > 0.4 ? Math.min(maxT + 0.2, t.y1 - 2.4) : t.y0;
   b.windowY = Math.max(spec.baseY, plinth);
-  // After windowY: LOD2 window rows must line up with the plinth like LOD0/1.
+  // windowY를 정한 뒤여야 LOD2 창 줄이 LOD0/1처럼 기단과 맞음
   if (!b.inL2 && !discards(T.l2)) lowBox(b, T.l2);
   const o = tierOutline(t, spec.rotY, 8);
   if (!discards(T.l1)) shell(T.l1, b, t, o, 0, plinth);

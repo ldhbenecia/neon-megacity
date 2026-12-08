@@ -5,10 +5,8 @@ import { VERT_PARS, FRAG_PARS, FRAG_MAIN } from './facadeGlsl';
 export interface FacadeUniforms {
   uLitRatio: { value: number };
   uNight: { value: number };
-  /** env.fillColor: linear HDR shadow fill, env.fillFactor already applied. */
-  uFillColor: { value: THREE.Color };
-  /** env.skyFill: linear day sky fill, multiplied by albedo (0 at dusk and night). */
-  uSkyFill: { value: THREE.Color };
+  uFillColor: { value: THREE.Color }; // 선형 HDR, env.fillFactor 적용 후
+  uSkyFill: { value: THREE.Color }; // 선형, 알베도에 곱함
   uPower: { value: number };
   uTime: { value: number };
   uDigits: { value: THREE.Texture };
@@ -66,7 +64,6 @@ export function createFacadeUniforms(): FacadeUniforms {
   };
 }
 
-// `interior` (LOD0 only) enables per-pixel interior mapping; LOD1/2 keep the cheap flat path.
 export function createFacadeMaterial(
   uniforms: FacadeUniforms,
   interior: boolean,
