@@ -24,7 +24,7 @@ export function bundleGzip(distDir = 'dist'): BundleFile[] {
   if (!existsSync(indexHtml)) throw new Error(`${indexHtml} missing: run npm run build first`);
   const html = readFileSync(indexHtml, 'utf8');
   const referenced = new Set(
-    [...html.matchAll(/(?:src|href)="\.?\/?([^"]+\.m?js)"/g)].map((m) => m[1] ?? ''),
+    [...html.matchAll(/(?:src|href)="[^"]*?(assets\/[^"]+\.m?js)"/g)].map((m) => m[1] ?? ''),
   );
   return walk(dist)
     .filter((f) => /\.m?js$/.test(f))

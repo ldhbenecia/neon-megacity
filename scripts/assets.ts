@@ -2,7 +2,7 @@
 // Assets are the files under public/assets/ (Vite copies them to dist/assets/, next to the hashed
 // JS chunks, so they are told apart by their source folder).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { extname, join, relative } from 'node:path';
 
 export const ASSET_TARGET_MB = 3;
 export const ASSET_LIMIT_MB = 6;
@@ -55,7 +55,7 @@ export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
         `${file}: referenced by index.html or its CSS (loaded before the first frame)`,
       );
     }
-    const ext = file.slice(file.lastIndexOf('.')).toLowerCase();
+    const ext = extname(file).toLowerCase() || '(no extension)';
     if (!ASSET_FORMATS.includes(ext)) {
       report.warnings.push(
         `${file}: ${ext} is not a compressed format (${ASSET_FORMATS.join(', ')})`,

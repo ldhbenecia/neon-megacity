@@ -39,8 +39,30 @@ const BURST_SCENES: { name: string; query: string; limit?: number }[] = [
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--')));
 const only = args.find((a) => a.startsWith('--only='))?.slice('--only='.length);
-const label =
-  args.find((a) => !a.startsWith('--')) ?? new Date().toISOString().replace(/[:.]/g, '-');
+const KNOWN = [
+  '--swiftshader',
+  '--gpu',
+  '--no-build',
+  '--only=',
+  '--burst',
+  '--keep',
+  '--black-limit=',
+];
+const unknown = [...flags].filter(
+  (f) => !KNOWN.some((k) => (k.endsWith('=') ? f.startsWith(k) : f === k)),
+);
+const positional = args.filter((a) => !a.startsWith('--'));
+if (unknown.length || positional.length > 1) {
+  console.error(
+    `usage: npm run shots -- [label] ${KNOWN.map((k) => (k.endsWith('=') ? `[${k}…]` : `[${k}]`)).join(' ')}`,
+  );
+  process.exit(2);
+}
+const label = (positional[0] ?? new Date().toISOString().replace(/[:.]/g, '-')).replace(
+  /[^\p{L}\p{N}_.-]+/gu,
+  '-',
+);
+if (/^\.*$/.test(label)) throw new Error(`invalid label: ${label}`);
 const outDir = resolve('screenshots', label);
 const PORT = localPort('shots');
 const BASE = `http://localhost:${PORT}/`;
@@ -266,10 +288,18 @@ async function hudSelected(browser: Browser, file: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (!flags.has('--no-build')) execSync('npx vite build', { stdio: 'inherit' });
+  if (!flags.has('--no-build')) {
+    const { BASE_PATH: _unused, ...env } = process.env;
+    execSync('npx vite build', { stdio: 'inherit', env });
+  }
   mkdirSync(outDir, { recursive: true });
 
-  const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'warn' });
+  // BASE에는 BASE_PATH 접두사가 없으므로 dev, e2e와 같은 './'로 서빙한다.
+  const server = await preview({
+    base: './',
+    preview: { port: PORT, strictPort: true },
+    logLevel: 'warn',
+  });
   const browser = await chromium.launch({
     args: GPU ? GPU_ARGS : flags.has('--swiftshader') ? SWIFTSHADER_ARGS : [],
   });

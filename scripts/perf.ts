@@ -54,6 +54,7 @@ if (!Number.isInteger(frames) || frames <= 0) {
 }
 const only = opt('only');
 const label = (positional[0] ?? new Date().toISOString()).replace(/[^\p{L}\p{N}_.-]+/gu, '-');
+if (/^\.*$/.test(label)) throw new Error(`invalid label: ${label}`);
 const PORT = localPort('perf');
 const BASE = `http://localhost:${PORT}/`;
 // 1600×900 at DPR 2 (a retina laptop): the app caps it to 1.5.
