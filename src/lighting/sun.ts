@@ -7,7 +7,7 @@ export interface Vec3Out {
   z: number;
 }
 
-const DEG = Math.PI / 180;
+export const DEG = Math.PI / 180;
 
 // Sunset at 19:19 keeps the sun 0–15° up during the palette's sunset plateau (18:15–19:10).
 export const SUN_PATH = {
@@ -155,6 +155,7 @@ export const ENV_KEY_PALETTE: Readonly<Record<EnvKey, PaletteKey>> = {
   day: DAY,
   sunset: SUNSET,
 };
+
 const KEY_NAMES = new Map(
   Object.entries(ENV_KEY_PALETTE).map(([env, pal]) => [pal, env as EnvKey] as const),
 );
@@ -168,61 +169,4 @@ export function envKeyAt(timeOfDay: number): EnvKey {
   const b = PALETTE_KEYS[i + 1] as { t: number; key: PaletteKey };
   const w = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
   return KEY_NAMES.get(w < 0.5 ? a.key : b.key) ?? 'night';
-}
-
-export interface ShadowFrame {
-  cx: number;
-  cz: number;
-  half: number;
-}
-
-export const SHADOW_SNAP = { grid: 64, ratio: 1.25, minHalf: 220, maxHalf: 1400 } as const;
-
-export function shadowFrameFor(
-  targetX: number,
-  targetZ: number,
-  cameraDistance: number,
-): ShadowFrame {
-  const { grid, ratio, minHalf, maxHalf } = SHADOW_SNAP;
-  const want = Math.min(maxHalf, Math.max(minHalf, cameraDistance * 1.1));
-  const k = Math.ceil(Math.log(want / minHalf) / Math.log(ratio) - 1e-9);
-  return {
-    cx: Math.round(targetX / grid) * grid + 0,
-    cz: Math.round(targetZ / grid) * grid + 0,
-    half: Math.min(maxHalf, minHalf * Math.pow(ratio, k)),
-  };
-}
-
-/**
- * Sun shadow per user quality tier (docs/PERF.md). Only the map size, the refresh interval and
- * whether sun shadows show change: castShadow stays, so no program variant changes at runtime.
- * Low keeps the map allocated at intensity 0 and redraws it only when the map size changes.
- */
-export function shadowKnobs(quality: string): {
-  mapSize: number;
-  minInterval: number;
-  sunShadows: boolean;
-} {
-  if (quality === 'medium') return { mapSize: 1024, minInterval: 2, sunShadows: true };
-  if (quality === 'low') return { mapSize: 1024, minInterval: 2, sunShadows: false };
-  return { mapSize: 2048, minInterval: SHADOW_REFRESH.minInterval, sunShadows: true };
-}
-
-export const SHADOW_REFRESH = {
-  sunEps: 0.5 * DEG,
-  minInterval: 1,
-  maxInterval: 4,
-} as const;
-
-// A moved frustum must refresh at once: the light target follows it, so a stale map clips shadows.
-export function shouldRefreshShadow(
-  frameChanged: boolean,
-  sunAngleSinceLast: number,
-  secondsSinceLast: number,
-  warmup: boolean,
-  minInterval: number = SHADOW_REFRESH.minInterval,
-): boolean {
-  if (frameChanged || warmup) return true;
-  if (secondsSinceLast >= Math.max(SHADOW_REFRESH.maxInterval, minInterval)) return true;
-  return sunAngleSinceLast >= SHADOW_REFRESH.sunEps && secondsSinceLast >= minInterval;
 }

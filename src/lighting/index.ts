@@ -17,14 +17,11 @@ import {
   envKeyAt,
   keyLightAt,
   moonDirectionAt,
-  shadowFrameFor,
-  shadowKnobs,
-  shouldRefreshShadow,
   skyFillAt,
   sunDirectionAt,
   type EnvKey,
-  type ShadowFrame,
 } from './sun';
+import { shadowFrameFor, shadowKnobs, shouldRefreshShadow, type ShadowFrame } from './shadowPolicy';
 
 const LIGHT_DISTANCE = 2500;
 const ORIGIN_FRAME = { cx: 0, cz: 0 } as const;
