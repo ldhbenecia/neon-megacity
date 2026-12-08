@@ -13,7 +13,8 @@ import {
 import { lodDistancesFor, LOD_HYSTERESIS } from './params';
 
 interface ChunkLod {
-  chunk: Chunk;
+  o: Chunk['o'];
+  lod0: Chunk['lod0']; // 다 만든 LOD1/2 빌더를 붙잡지 않도록 Chunk 전체는 들고 있지 않음
   group: THREE.Group;
   pos: THREE.Vector3;
   l1: THREE.Object3D;
@@ -69,7 +70,8 @@ export function createChunkLods(
     group.matrixAutoUpdate = false;
     group.traverse((o2) => o2.updateMatrix());
     group.updateMatrixWorld(true);
-    return { chunk, group, pos: group.position.clone(), l1, l2, l0: null, level: 1 };
+    const { o, lod0 } = chunk;
+    return { o, lod0, group, pos: group.position.clone(), l1, l2, l0: null, level: 1 };
   });
   for (const c of lods) parent.add(c.group);
 
@@ -102,8 +104,7 @@ export function createChunkLods(
       for (const c of lods) releaseLod0(c);
     }
   });
-  const newJob = (c: ChunkLod): Lod0Job =>
-    lod0Job(new GeoBuilder(c.chunk.o.x, c.chunk.o.z), c.chunk.lod0);
+  const newJob = (c: ChunkLod): Lod0Job => lod0Job(new GeoBuilder(c.o.x, c.o.z), c.lod0);
   let job: { c: ChunkLod; job: Lod0Job } | null = null;
   let warm: ChunkLod | null = null; // 부팅 컴파일용으로만 만든 LOD0, 먼 LOD0처럼 해제
   let pending = 0;
