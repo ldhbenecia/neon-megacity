@@ -15,6 +15,7 @@ const BUILDINGS = { roads: 'r', walks: 'w', puddle: 'p' } as unknown as Building
 
 type Script =
   | 'ok'
+  | 'silent'
   | 'error'
   | 'layout-then-error'
   | 'layout-then-silence'
@@ -30,6 +31,7 @@ function fakeWorker(script: Script = 'ok'): LayoutWorker & { terminated: number 
     terminated: 0,
     postMessage: ({ seed }) => {
       queueMicrotask(() => {
+        if (script === 'silent') return;
         if (script === 'error') {
           w.onerror?.({ message: 'boom' } as ErrorEvent);
           return;
@@ -91,6 +93,17 @@ describe('loadCity', () => {
       expect(await city.terrain).toBeNull();
       expect(await city.buildings).toBeNull();
     }
+    warn.mockRestore();
+  });
+
+  it('a worker that never sends the layout times out to the main thread', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const w = fakeWorker('silent');
+    const city = loadCity(CITY.seed, () => w, 20, 20);
+    expect(await city.layout).toStrictEqual(reference);
+    expect(await city.terrain).toBeNull();
+    expect(await city.buildings).toBeNull();
+    expect(w.terminated).toBe(1);
     warn.mockRestore();
   });
 
