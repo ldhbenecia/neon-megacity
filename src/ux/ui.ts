@@ -1,6 +1,7 @@
 // Loaded with import() after the first frame (see initUx): the control panel, its mini-map and the
-// zone labels are not needed to draw the city, so they stay out of the first-load bundle. Their
-// markup is static in index.html, so nothing shifts when they attach.
+// zone labels are not needed to draw the city, so they stay out of the first-load bundle. The
+// panel frame, toggle and timeline are static in index.html; the preset and zone chips and the
+// zone label buttons are built here, inside the closed panel or above 600 m only.
 import type { Ctx } from '../core/types';
 import type { CameraRig } from './cameraRig';
 import { createControls } from './controls';
@@ -18,9 +19,16 @@ export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
   const controls = createControls(ctx, rig, hud, perf);
   const labelsRoot = document.getElementById('zone-labels');
   const hudRoot = document.getElementById('hud');
-  const zoneLabels = labelsRoot
-    ? createZoneLabels(labelsRoot, ctx.renderer.domElement, (id) => rig.goDistrict(id))
-    : null;
+  let zoneLabels: ReturnType<typeof createZoneLabels> | null = null;
+  try {
+    zoneLabels = labelsRoot
+      ? createZoneLabels(labelsRoot, ctx.renderer.domElement, (id) => rig.goDistrict(id))
+      : null;
+  } catch (err) {
+    // Half-wired is worse than none: drop the controls' listeners before reporting the failure.
+    controls.dispose();
+    throw err;
+  }
   return {
     update() {
       controls.update();

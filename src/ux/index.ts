@@ -36,6 +36,7 @@ export interface Ux {
   frameEnd(dt: number): void;
   powerOn(): void;
   readonly powered: boolean;
+  readonly uiState: 'loading' | 'ready' | 'failed';
   dispose(): void;
 }
 
@@ -95,18 +96,29 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
   // Panel, mini-map and zone labels arrive in their own chunk once the first frame is out; the
   // city counts as powered only after they are attached, so tests and scripts see the full UI.
   let ui: Ui | null = null;
-  let uiSettled = false;
+  let uiState: 'loading' | 'ready' | 'failed' = 'loading';
   let disposed = false;
+  const hudRoot = document.getElementById('hud');
+  const setUiState = (state: typeof uiState): void => {
+    uiState = state;
+    // style.css dims the static controls while loading and hides them if the chunk never comes,
+    // so no button sits on screen without a handler.
+    if (hudRoot) hudRoot.dataset.ui = state;
+    document.getElementById('panel-toggle')?.toggleAttribute('aria-disabled', state !== 'ready');
+  };
+  setUiState('loading');
+  // One retry: a flaky network, or a tab left open across a deploy, can miss the hashed chunk once.
+  const loadUi = (): Promise<typeof import('./ui')> => import('./ui').catch(() => import('./ui'));
   void nextFrame()
-    .then(() => import('./ui'))
+    .then(loadUi)
     .then((m) => {
-      if (!disposed) ui = m.createUi(ctx, rig, hud, perf);
+      if (disposed) return;
+      ui = m.createUi(ctx, rig, hud, perf);
+      setUiState('ready');
     })
     .catch((err: unknown) => {
       console.error('UI chunk failed to load', err);
-    })
-    .finally(() => {
-      uiSettled = true;
+      setUiState('failed');
     });
 
   // ?stats only: frames rendered with the camera inside a building volume (tells a collision
@@ -149,7 +161,10 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     hud,
     perf,
     get powered() {
-      return powered && uiSettled;
+      return powered && uiState === 'ready';
+    },
+    get uiState() {
+      return uiState;
     },
     powerOn() {
       ctx.env.powerOn = 0;
