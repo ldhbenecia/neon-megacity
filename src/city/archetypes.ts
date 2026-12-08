@@ -275,6 +275,7 @@ export function fictionalName(
   const stem = `${rng.pick(SYL_A)}${rng.pick(SYL_B)}`;
   // "이태원·해방촌" → "해방촌": a street address names one neighbourhood.
   const place = zone.name.split('·').at(-1) ?? zone.name;
+  if (zone.kind === 'campus') return `${zone.name} ${rng.int(1, 140)}동`;
   switch (archetype) {
     case 'sangga':
       if (zone.kind === 'nightlife') return `${stem}${rng.pick(NIGHTLIFE_SUFFIX)}`;

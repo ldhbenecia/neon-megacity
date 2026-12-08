@@ -108,11 +108,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1405,
-        "buildings": 5519,
-        "digest": "bbd915a8",
-        "roads": 1165,
-        "slots": 3211,
+        "blocks": 1387,
+        "buildings": 5380,
+        "digest": "21b13b02",
+        "roads": 1120,
+        "slots": 3314,
       }
     `);
   });
@@ -230,7 +230,8 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     };
     within('streetLight', 1300, 2000);
     within('tree', 650, 1600);
-    within('signPole', 750, 1200);
+    // 구로 and 관악 replaced part of 영등포's 상가 grid (SEOUL.md 4.1), so fewer sign poles.
+    within('signPole', 650, 1200);
     within('pojangmacha', 60, 130);
     within('busStop', 70, 120);
     within('stairLamp', 1, 60);
@@ -451,11 +452,34 @@ describe('layout v3: districts', () => {
     expect(at(816, 490)).toBe('gangnam');
     expect(at(1650, 330)).toBe('jamsil');
     expect(at(-1100, 700)).toBe('yeongdeungpo');
+    // Districts beyond the river quarters (SEOUL.md 4.1), at their real relative places.
+    expect(at(-560, 700)).toBe('dongjak');
+    expect(at(-540, 975)).toBe('gwanak-campus');
+    expect(at(-850, 1000)).toBe('gwanak');
+    expect(at(-1500, 1000)).toBe('guro');
+    expect(at(-1900, 400)).toBe('yangcheon');
+    expect(at(1950, 1000)).toBe('gangdong');
+    expect(at(-970, -1000)).toBe('seodaemun');
+    expect(at(350, -1100)).toBe('seongbuk');
+    expect(at(950, -1100)).toBe('dongdaemun-gu');
     const yeouido = ISLANDS.find((i) => i.id === 'yeouido')!;
     const c = yeouido.polygon.reduce((a, p) => ({ x: a.x + p.x, z: a.z + p.z }), { x: 0, z: 0 });
     expect(at(c.x / yeouido.polygon.length, c.z / yeouido.polygon.length)).toBe('yeouido');
     expect(districtAt(0, riverZ(0))).toBe('riverside');
     for (const z of ZONES) expect(z.nameEn).toMatch(/^[A-Z][A-Z -]*$/);
+  });
+
+  it('reads 관악 as a mountain, a campus at its foot and dense 신림 houses', () => {
+    const gwanak = MOUNTAINS.find((m) => m.id === 'gwanak')!;
+    expect(terrainHeight(gwanak.peak.x, CITY.halfZ)).toBeGreaterThan(100);
+    const campus = B.filter((b) => b.zoneId === 'gwanak-campus');
+    expect(campus.length).toBeGreaterThanOrEqual(10);
+    for (const b of campus) {
+      expect(b.archetype).toBe('lowOffice');
+      expect(b.tags.name).toMatch(/^관악 캠퍼스 \d+동$/u);
+    }
+    const sillim = B.filter((b) => b.zoneId === 'gwanak');
+    expect(sillim.filter((b) => b.archetype === 'hillHouse').length).toBeGreaterThan(250);
   });
 
   it('makes the riverside band exactly the channel plus 60 m', () => {
