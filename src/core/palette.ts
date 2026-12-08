@@ -343,6 +343,20 @@ export const DAY_SKY_FILL = 0.35;
  */
 export const FAR_EMISSIVE = { near: 300, far: 1200, peak: 0.8 } as const;
 
+/** Ground car paints with their weights: mostly white, silver, grey and black, a few accents. */
+export const CAR_PAINT: readonly (readonly [color: number, weight: number])[] = [
+  [0xe6e7e4, 26],
+  [0xa7abb0, 20],
+  [0x5b5f64, 16],
+  [0x141618, 20],
+  [0x24324a, 6],
+  [0x7a1a1c, 5],
+  [0xe2862a, 7],
+];
+
+/** Flying car and train bodies, and the dark tinted glass of car and flyer cabins. */
+export const VEHICLE_SHELL = { flyer: 0x3a3f45, train: 0xc4c8cc, glass: 0x0b0f13 } as const;
+
 /** Aviation obstruction lights on the far ridges (2.4): neonRed at this HDR multiplier. */
 export const RIDGE_BEACON_HDR = 4;
 
