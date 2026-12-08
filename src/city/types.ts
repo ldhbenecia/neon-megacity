@@ -36,6 +36,7 @@ export type DistrictKind =
   | 'brick'
   | 'nightlife'
   | 'showroom'
+  | 'campus'
   | 'park';
 
 export type RoadKind = 'arterial' | 'street' | 'alley' | 'stair';

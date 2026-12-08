@@ -29,4 +29,5 @@ export const SIDEWALK: Record<string, number> = {
   brick: 2,
   nightlife: 1.5,
   showroom: 4,
+  campus: 3,
 };

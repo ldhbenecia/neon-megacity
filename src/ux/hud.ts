@@ -40,6 +40,7 @@ export const DISTRICT_KO: Readonly<Record<string, string>> = {
   brick: '벽돌 창고가',
   nightlife: '유흥가',
   showroom: '쇼룸 거리',
+  campus: '대학 캠퍼스',
   park: '공원',
 };
 
