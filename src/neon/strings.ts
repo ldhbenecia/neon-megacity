@@ -1,4 +1,4 @@
-import { buildingContaining, roadSurfaceY } from '../city/layout';
+import { buildingContaining, roadSurfaceY, surfaceHeight } from '../city/layout';
 import type { Layout, Road, Vec3 } from '../city/types';
 import { createRng } from '../core/random';
 import { districtSigns, type FlatSign } from './placement';
@@ -148,7 +148,7 @@ export function bulbPositions(s: BulbString): Vec3[] {
 export function stringObstacles(flats: readonly FlatSign[], street: StreetPlan): StringObstacle[] {
   const out: StringObstacle[] = [];
   for (const s of [...flats, ...street.flats]) {
-    if (s.y0 > 12) continue;
+    if (s.y0 - surfaceHeight(s.x, s.z) > 12) continue;
     out.push({ x: s.x, z: s.z, y0: s.y0, y1: s.y1, r: Math.max(s.w, 0.2) / 2 });
   }
   for (const l of street.lamps) {
