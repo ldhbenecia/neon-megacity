@@ -18,7 +18,6 @@ export interface Ui {
 export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
   const controls = createControls(ctx, rig, hud, perf);
   const labelsRoot = document.getElementById('zone-labels');
-  const hudRoot = document.getElementById('hud');
   let zoneLabels: ReturnType<typeof createZoneLabels> | null = null;
   try {
     zoneLabels = labelsRoot
@@ -33,9 +32,7 @@ export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
     update() {
       controls.update();
       if (zoneLabels) {
-        const mode = hudRoot?.dataset.mode;
-        const shown =
-          !hudRoot?.classList.contains('is-hidden') && mode !== 'fly' && mode !== 'cinematic';
+        const shown = hud.visible && rig.mode !== 'fly' && rig.mode !== 'cinematic';
         zoneLabels.update(ctx.camera, shown);
       }
     },

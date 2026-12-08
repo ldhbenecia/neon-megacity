@@ -55,13 +55,17 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
     if (root) root.dataset.progress = String(Math.round(f * 100));
   };
 
+  const setLine = (li: HTMLElement, tag: 'OK' | '..' | 'ERR', text: string): void => {
+    li.dataset.tag = tag;
+    li.replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: `[${tag}]` }),
+      ` ${text}`,
+    );
+  };
   const line = (tag: 'OK' | '..' | 'ERR', text: string): HTMLElement | null => {
     if (!log) return null;
     const li = document.createElement('li');
-    li.dataset.tag = tag;
-    const b = document.createElement('b');
-    b.textContent = `[${tag}]`;
-    li.append(b, ` ${text}`);
+    setLine(li, tag, text);
     log.append(li);
     while (log.children.length > LOG_LINES) log.firstElementChild?.remove();
     log.classList.remove('push');
@@ -75,11 +79,7 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
     if (!running || name === undefined) return;
     const done = STAGE_TEXT[name]?.[1] ?? `${name} 완료`;
     const extra = details.get(name);
-    running.dataset.tag = 'OK';
-    running.replaceChildren(
-      Object.assign(document.createElement('b'), { textContent: '[OK]' }),
-      ` ${extra ?? done}`,
-    );
+    setLine(running, 'OK', extra ?? done);
     running = null;
   };
 
@@ -119,11 +119,7 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
       root?.classList.add('is-error');
       // The running stage line becomes the error line: a failed stage never shows [OK].
       if (running) {
-        running.dataset.tag = 'ERR';
-        running.replaceChildren(
-          Object.assign(document.createElement('b'), { textContent: '[ERR]' }),
-          ` ${stage}`,
-        );
+        setLine(running, 'ERR', stage);
         running = null;
       } else {
         line('ERR', stage);
