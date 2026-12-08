@@ -155,22 +155,26 @@ function decalList(
   };
   for (const s of [...P.flats, ...street.flats]) {
     // Painted walls are lit by their lamps, not glowing: no reflection on the road.
-    if (s.kind === 'crown' || s.wash || s.y0 > 30) continue;
+    if (s.kind === 'crown' || s.wash) continue;
     const f = s.face >= 0 ? faces[s.building]?.[s.face] : undefined;
     const nx = f ? f.normal.x : s.nx;
     const nz = f ? f.normal.z : s.nz;
     const out3 = f ? outFromWall(s.x, s.z) : 0.5;
     const x = s.x + nx * out3;
     const z = s.z + nz * out3;
-    const hAbove = Math.max(0, s.y - ground(x, z));
+    const y = ground(x, z);
+    // Heights above the street, so signs on hillside buildings keep their reflections.
+    const baseAbove = s.y0 - y;
+    if (baseAbove > 30) continue;
+    const hAbove = Math.max(0, s.y - y);
     out.push({
       x,
-      y: ground(x, z),
+      y,
       z,
       width: Math.max(0.5, Math.min(s.kind === 'blade' ? s.h * 0.15 : s.w, 14) * 0.6),
       length: Math.min(25, 6 + hAbove * 0.9),
       color: signColor(s.color, s.kind === 'panel' ? 0.6 : 1.1),
-      h: s.y0,
+      h: baseAbove,
     });
   }
   for (const s of P.screens) {
