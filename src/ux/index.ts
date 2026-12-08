@@ -1,10 +1,8 @@
 import type { CameraPreset } from '../core/query';
 import type { Ctx, Quality } from '../core/types';
 import { createCameraRig, type CameraRig, type RigDebug } from './cameraRig';
-import { createControls } from './controls';
 import { createHud, type Hud } from './hud';
-import { createZoneLabels } from './zoneLabels';
-import { reducedMotion } from './loader';
+import { nextFrame, reducedMotion } from './loader';
 import type { UserTier } from './quality';
 import { createPerf, estimateMemory, type FrameStats, type Perf } from './perf';
 import {
@@ -23,6 +21,7 @@ import {
   safePose,
 } from './presets';
 import { parseUxQuery, poseInLimits } from './query';
+import type { Ui } from './ui';
 
 export { createLoader, nextFrame, type Loader } from './loader';
 export { parseUxQuery } from './query';
@@ -37,6 +36,7 @@ export interface Ux {
   frameEnd(dt: number): void;
   powerOn(): void;
   readonly powered: boolean;
+  readonly uiState: 'loading' | 'ready' | 'failed';
   dispose(): void;
 }
 
@@ -93,12 +93,33 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     autoTier: opts.autoTier,
     emitQuality: opts.emitQuality,
   });
-  const controls = createControls(ctx, rig, hud, perf);
-  const labelsRoot = document.getElementById('zone-labels');
+  // Panel, mini-map and zone labels arrive in their own chunk once the first frame is out; the
+  // city counts as powered only after they are attached, so tests and scripts see the full UI.
+  let ui: Ui | null = null;
+  let uiState: 'loading' | 'ready' | 'failed' = 'loading';
+  let disposed = false;
   const hudRoot = document.getElementById('hud');
-  const zoneLabels = labelsRoot
-    ? createZoneLabels(labelsRoot, ctx.renderer.domElement, (id) => rig.goDistrict(id))
-    : null;
+  const setUiState = (state: typeof uiState): void => {
+    uiState = state;
+    // style.css dims the static controls while loading and hides them if the chunk never comes,
+    // so no button sits on screen without a handler.
+    if (hudRoot) hudRoot.dataset.ui = state;
+    document.getElementById('panel-toggle')?.toggleAttribute('aria-disabled', state !== 'ready');
+  };
+  setUiState('loading');
+  // One retry: a flaky network, or a tab left open across a deploy, can miss the hashed chunk once.
+  const loadUi = (): Promise<typeof import('./ui')> => import('./ui').catch(() => import('./ui'));
+  void nextFrame()
+    .then(loadUi)
+    .then((m) => {
+      if (disposed) return;
+      ui = m.createUi(ctx, rig, hud, perf);
+      setUiState('ready');
+    })
+    .catch((err: unknown) => {
+      console.error('UI chunk failed to load', err);
+      setUiState('failed');
+    });
 
   // ?stats only: frames rendered with the camera inside a building volume (tells a collision
   // miss apart from a rendering fault when the screen goes black).
@@ -140,7 +161,10 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     hud,
     perf,
     get powered() {
-      return powered;
+      return powered && uiState === 'ready';
+    },
+    get uiState() {
+      return uiState;
     },
     powerOn() {
       ctx.env.powerOn = 0;
@@ -163,13 +187,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     },
     afterUpdate(dt) {
       hud.update(ctx.env.timeOfDay);
-      controls.update();
-      if (zoneLabels) {
-        const mode = hudRoot?.dataset.mode;
-        const shown =
-          !hudRoot?.classList.contains('is-hidden') && mode !== 'fly' && mode !== 'cinematic';
-        zoneLabels.update(ctx.camera, shown);
-      }
+      ui?.update();
       districtFor -= dt;
       if (districtFor <= 0) {
         districtFor = 0.5;
@@ -181,7 +199,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
           zone.kind === 'riverside' &&
           Math.abs(riverSignedDistance(t.x, t.z)) <= riversideHalfAt(t.x);
         hud.setDistrict(zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : '');
-        controls.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
+        ui?.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
       }
       if (q.stats) {
         const p = ctx.camera.position;
@@ -201,8 +219,8 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       perf.frameEnd(dt);
     },
     dispose() {
-      zoneLabels?.dispose();
-      controls.dispose();
+      disposed = true;
+      ui?.dispose();
       rig.dispose();
       hud.dispose();
       perf.dispose();

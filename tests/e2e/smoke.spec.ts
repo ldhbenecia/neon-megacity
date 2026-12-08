@@ -21,6 +21,9 @@ test('loads with zero console errors and renders frames', async ({ page }) => {
   // lil-gui is fetched only with ?debug.
   await expect(page.locator('.lil-gui')).toHaveCount(0);
   await expect(page.locator('#clock')).toHaveText(/^\d{2}:\d{2}$/);
+  // The lazily loaded panel, mini-map and zone labels are attached and the toggle is live.
+  expect(await page.evaluate(() => window.__city?.ui)).toBe('ready');
+  await expect(page.locator('#panel-toggle')).not.toHaveAttribute('aria-disabled');
   expect(errors).toEqual([]);
 });
 

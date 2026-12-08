@@ -43,6 +43,8 @@ declare global {
       ready: boolean;
       frames: number;
       powered: boolean;
+      /** The lazily loaded control panel, mini-map and zone labels (see src/ux/ui.ts). */
+      ui: 'loading' | 'ready' | 'failed';
       /** Moving average of each module's update() CPU time (ms), keyed by module name. */
       cpu: Record<string, number>;
       /** Buildings LOD0 still being built near the camera (screenshots wait for 0). */
