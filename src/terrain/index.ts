@@ -89,6 +89,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       rim.update(ridgeEnv);
     },
     dispose() {
+      rim.dispose();
       scene.remove(group);
       groundGeo.dispose();
       groundMat.dispose();

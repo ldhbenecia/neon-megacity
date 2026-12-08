@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
 import { RIDGE_COLORS } from '../core/palette';
-import { HORIZON_SIDE_GLSL } from '../lighting/horizonGlsl';
+import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
 import { MAP_HALF_X, MAP_HALF_Z } from './shape';
 import type { RidgeEnv } from './ridges';
 
@@ -39,55 +39,53 @@ export interface Rim {
   /** Patches an onBeforeCompile shader that already exists (the water). */
   patchShader(shader: THREE.WebGLProgramParametersWithUniforms): void;
   update(env: RidgeEnv): void;
+  dispose(): void;
 }
 
 /**
- * Ground, river channel and water fade into the near ridge's base color toward the map edge, as
- * the ridge shader colors it (horizon side, day tint, rain fog), so the disc's rim never shows.
+ * The near ridge's foot color seen toward `horizon` (linear), as the ridge shader colors it: its
+ * base color (day: a dark share of the horizon) under the fog it carries, which rain thickens.
+ */
+export function rimWallColor(
+  horizon: THREE.Color,
+  env: Pick<RidgeEnv, 'dayFactor' | 'rain' | 'fogColor'>,
+  base: THREE.Color,
+  wallFog: number,
+  out: THREE.Color,
+): THREE.Color {
+  const fog = 1 - (1 - wallFog) * (1 - 0.75 * env.rain);
+  const r = env.rain;
+  const day = env.dayFactor;
+  const ch = (b: number, h: number, f: number): number =>
+    (b + (h * 0.28 - b) * day) * (1 - fog) + (h + (f - h) * r) * fog;
+  return out.setRGB(
+    ch(base.r, horizon.r, env.fogColor.r),
+    ch(base.g, horizon.g, env.fogColor.g),
+    ch(base.b, horizon.b, env.fogColor.b),
+  );
+}
+
+/**
+ * Ground, river channel and water fade into the near ridge's foot color toward the map edge, and
+ * (by day) everything fogged fades into it with distance (fogChunks: cityFogFarHaze), so the
+ * disc's rim never shows. The colors go to FOG_UNIFORMS, which every fogged material shares.
  */
 export function createRim(ridge: Ridge): Rim {
-  const u = {
-    uRimHorizon: { value: new THREE.Color() },
-    uRimHorizonAnti: { value: new THREE.Color() },
-    uRimSunDir: { value: new THREE.Vector3(0, 1, 0) },
-    uRimDay: { value: 0 },
-    uRimRain: { value: 0 },
-    uRimFogColor: { value: new THREE.Color() },
-    uRimBase: { value: new THREE.Color().setHex(RIDGE_COLORS[ridge.id]) },
-  };
+  const base = new THREE.Color().setHex(RIDGE_COLORS[ridge.id]);
   const f = (v: number): string => v.toFixed(3);
   const band = rimBand(ridge);
   const fog = rimWallFog(ridge);
-  const pars = /* glsl */ `
-uniform vec3 uRimHorizon;
-uniform vec3 uRimHorizonAnti;
-uniform vec3 uRimSunDir;
-uniform float uRimDay;
-uniform float uRimRain;
-uniform vec3 uRimFogColor;
-uniform vec3 uRimBase;
-varying vec3 vRimWorld;
-${HORIZON_SIDE_GLSL}
-`;
+  const sun = new THREE.Color();
+  const anti = new THREE.Color();
+  const far = FOG_UNIFORMS.cityFogFar.value;
+  const farSun = FOG_UNIFORMS.cityFogFarSun.value;
+  const farAnti = FOG_UNIFORMS.cityFogFarAnti.value;
   const tail = /* glsl */ `
-{
-  vec3 rimDir = normalize( vRimWorld - cameraPosition );
-  vec3 rimHz = mix( uRimHorizonAnti, uRimHorizon, pow( horizonSide( rimDir, uRimSunDir ), 2.2 ) );
-  vec3 rimBase = mix( uRimBase, rimHz * 0.28, uRimDay );
-  float rimFog = 1.0 - ( 1.0 - ${f(fog)} ) * ( 1.0 - 0.75 * uRimRain );
-  vec3 rimWall = mix( rimBase, mix( rimHz, uRimFogColor, uRimRain ), rimFog );
-  // Mixed after fog_fragment, i.e. after tone mapping and output encoding: without post (canvas
-  // output) the wall color goes through both, as the ridge shader's own color does.
-  #ifdef TONE_MAPPING
-    rimWall = toneMapping( rimWall );
-  #endif
-  rimWall = linearToOutputTexel( vec4( rimWall, 1.0 ) ).rgb;
-  float rimT = smoothstep( ${f(band.start)}, ${f(band.end)}, length( vRimWorld.xz ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, rimWall, rimT );
-}
+#ifdef CITY_FOG
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, cityFogFarColor(), smoothstep( ${f(band.start)}, ${f(band.end)}, length( vRimWorld.xz ) ) );
+#endif
 `;
   const patchShader = (shader: THREE.WebGLProgramParametersWithUniforms): void => {
-    Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRimWorld;')
       .replace(
@@ -95,23 +93,28 @@ ${HORIZON_SIDE_GLSL}
         '#include <project_vertex>\nvRimWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${pars}`)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRimWorld;')
       .replace('#include <fog_fragment>', `#include <fog_fragment>\n${tail}`);
   };
   return {
     patch(material) {
       material.onBeforeCompile = patchShader;
-      material.customProgramCacheKey = () =>
-        `terrain-rim:${f(band.start)}:${f(band.end)}:${f(fog)}`;
+      material.customProgramCacheKey = () => `terrain-rim:${f(band.start)}:${f(band.end)}`;
     },
     patchShader,
     update(env) {
-      u.uRimHorizon.value.copy(env.horizon);
-      u.uRimHorizonAnti.value.copy(env.horizonAnti);
-      u.uRimSunDir.value.copy(env.sunDirection);
-      u.uRimDay.value = env.dayFactor;
-      u.uRimRain.value = env.rain;
-      u.uRimFogColor.value.copy(env.fogColor);
+      rimWallColor(env.horizon, env, base, fog, sun);
+      rimWallColor(env.horizonAnti, env, base, fog, anti);
+      farSun[0] = sun.r;
+      farSun[1] = sun.g;
+      farSun[2] = sun.b;
+      farAnti[0] = anti.r;
+      farAnti[1] = anti.g;
+      farAnti[2] = anti.b;
+      far[2] = env.dayFactor;
+    },
+    dispose() {
+      far[2] = 0;
     },
   };
 }

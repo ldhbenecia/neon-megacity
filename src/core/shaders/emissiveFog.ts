@@ -63,6 +63,27 @@ export function waterFogBoost(y: number): number {
 
 export const SUN_SCATTER_POWER = 8;
 
+/**
+ * Daytime aerial haze: past `start` metres of horizontal distance from the camera everything
+ * fogged fades toward the near ridge's foot color, fully at `end`, so the city thins into the
+ * same haze the ridge wall stands in instead of ending at the disc's rim.
+ */
+export const FAR_HAZE = {
+  start: 1500,
+  end: 5200,
+  /** Ray steepness (|Δy| / distance) over which the haze fades out, so topdown stays clear. */
+  steep: [0.3, 0.55],
+} as const;
+
+/** Share of the ridge-foot color at horizontal distance `dist` (m), as cityFogFarHaze mixes it. */
+export function farHazeAmount(dist: number, strength: number, steep = 0): number {
+  return (
+    ramp(FAR_HAZE.start, FAR_HAZE.end, dist) *
+    strength *
+    (1 - ramp(FAR_HAZE.steep[0], FAR_HAZE.steep[1], steep))
+  );
+}
+
 // Shared Float32Arrays updated in place by atmosphere: UniformsUtils.clone keeps typed arrays
 // by reference, so every material sees the same values. All zeros means plain FogExp2.
 export const FOG_UNIFORMS = {
@@ -72,6 +93,11 @@ export const FOG_UNIFORMS = {
   },
   cityFogSun: { value: new Float32Array([0, 1, 0, 0]) },
   cityFogSunColor: { value: new Float32Array([0, 0, 0]) },
+  // start, end (m), strength (0 = off), unused. Written by terrain with the two colors below:
+  // the near ridge's foot facing the sun and facing away from it (linear).
+  cityFogFar: { value: new Float32Array([FAR_HAZE.start, FAR_HAZE.end, 0, 0]) },
+  cityFogFarSun: { value: new Float32Array([0, 0, 0]) },
+  cityFogFarAnti: { value: new Float32Array([0, 0, 0]) },
 };
 
 const f = (n: number): string => n.toFixed(4);
@@ -81,6 +107,7 @@ export const EMISSIVE_FOG_FRAGMENT = /* glsl */ `
   #ifdef CITY_FOG
     float fogE = cityFogAmount( ${f(EMISSIVE_FOG_DENSITY_SCALE)} );
     vec3 glowFog = cityFogTint() + gl_FragColor.rgb * ${f(EMISSIVE_FOG_GLOW)};
+    gl_FragColor.rgb = cityFogFarHaze( mix( gl_FragColor.rgb, glowFog, fogE ) );
   #else
     #ifdef FOG_EXP2
       float fogD = fogDensity * ${f(EMISSIVE_FOG_DENSITY_SCALE)} * vFogDepth;
@@ -89,8 +116,8 @@ export const EMISSIVE_FOG_FRAGMENT = /* glsl */ `
       float fogE = smoothstep( fogNear, fogFar, vFogDepth ) * ${f(EMISSIVE_FOG_DENSITY_SCALE)};
     #endif
     vec3 glowFog = fogColor + gl_FragColor.rgb * ${f(EMISSIVE_FOG_GLOW)};
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, glowFog, fogE );
   #endif
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, glowFog, fogE );
 #endif
 `;
 
