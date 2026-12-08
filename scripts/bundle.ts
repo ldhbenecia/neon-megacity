@@ -1,6 +1,7 @@
 // Shared by scripts/bundle-size.ts (CI budget) and scripts/perf.ts (report).
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { walk } from './cli';
 import { gzipSync } from 'node:zlib';
 
 export interface BundleFile {
@@ -9,12 +10,6 @@ export interface BundleFile {
   gzip: number;
   /** Referenced from dist/index.html (`<script src>` or `<link rel="modulepreload">`). */
   initial: boolean;
-}
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
-  );
 }
 
 /** Every .js / .mjs under dist/, gzip level 9. Throws if dist/ has not been built. */

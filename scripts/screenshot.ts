@@ -5,11 +5,10 @@
 // (default 60 %, looser for dark night shots) fails the run. --burst also shoots frame by frame
 // while zooming, flying and orbiting, where transient black rectangles show up; only frames
 // over the limit are saved (--keep also saves each scene's final rest frame).
-import { execSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import { preview } from 'vite';
+import { buildDist, parseCli, safeLabel, startPreview } from './cli';
 import { SWIFTSHADER_ARGS, collectErrors, waitFrames, localPort } from '../tests/e2e/helpers';
 
 // Night shots allow 40 % near-black (measured max ~35 % with the night floors of #74/#77); the
@@ -36,10 +35,7 @@ const BURST_SCENES: { name: string; query: string; limit?: number }[] = [
   { name: 'burst-night-street', query: 'time=0.0&cam=street&rain=0', limit: NIGHT_LIMIT },
 ];
 
-const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith('--')));
-const only = args.find((a) => a.startsWith('--only='))?.slice('--only='.length);
-const KNOWN = [
+const { flags, positional, opt } = parseCli('shots', [
   '--swiftshader',
   '--gpu',
   '--no-build',
@@ -47,28 +43,15 @@ const KNOWN = [
   '--burst',
   '--keep',
   '--black-limit=',
-];
-const unknown = [...flags].filter(
-  (f) => !KNOWN.some((k) => (k.endsWith('=') ? f.startsWith(k) : f === k)),
-);
-const positional = args.filter((a) => !a.startsWith('--'));
-if (unknown.length || positional.length > 1) {
-  console.error(
-    `usage: npm run shots -- [label] ${KNOWN.map((k) => (k.endsWith('=') ? `[${k}…]` : `[${k}]`)).join(' ')}`,
-  );
-  process.exit(2);
-}
-const label = (positional[0] ?? new Date().toISOString().replace(/[:.]/g, '-')).replace(
-  /[^\p{L}\p{N}_.-]+/gu,
-  '-',
-);
-if (/^\.*$/.test(label)) throw new Error(`invalid label: ${label}`);
+]);
+const only = opt('only');
+const label = safeLabel(positional[0] ?? new Date().toISOString().replace(/[:.]/g, '-'));
 const outDir = resolve('screenshots', label);
 const PORT = localPort('shots');
 const BASE = `http://localhost:${PORT}/`;
 const ANIMATION_MS = 3000;
 const VIEWPORT = { width: 1600, height: 900 };
-const limitArg = args.find((a) => a.startsWith('--black-limit='))?.slice('--black-limit='.length);
+const limitArg = opt('black-limit');
 const BLACK_LIMIT = limitArg === undefined ? 60 : Number(limitArg);
 const limitFor = (own?: number): number =>
   limitArg === undefined ? (own ?? BLACK_LIMIT) : BLACK_LIMIT;
@@ -288,18 +271,10 @@ async function hudSelected(browser: Browser, file: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (!flags.has('--no-build')) {
-    const { BASE_PATH: _unused, ...env } = process.env;
-    execSync('npx vite build', { stdio: 'inherit', env });
-  }
+  if (!flags.has('--no-build')) buildDist();
   mkdirSync(outDir, { recursive: true });
 
-  // BASE에는 BASE_PATH 접두사가 없으므로 dev, e2e와 같은 './'로 서빙한다.
-  const server = await preview({
-    base: './',
-    preview: { port: PORT, strictPort: true },
-    logLevel: 'warn',
-  });
+  const server = await startPreview(PORT);
   const browser = await chromium.launch({
     args: GPU ? GPU_ARGS : flags.has('--swiftshader') ? SWIFTSHADER_ARGS : [],
   });

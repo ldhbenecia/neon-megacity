@@ -1,7 +1,8 @@
 // External asset budget (docs/PERF.md "Asset budget"), checked by scripts/bundle-size.ts.
 // Assets are the files under public/assets/ (Vite copies them to dist/assets/, next to the hashed
 // JS chunks, so they are told apart by their source folder).
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { walk } from './cli';
 import { extname, join, relative } from 'node:path';
 
 export const ASSET_TARGET_MB = 3;
@@ -19,12 +20,6 @@ export interface AssetReport {
   errors: string[];
   /** CI warnings. */
   warnings: string[];
-}
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
-  );
 }
 
 const MB = 1024 * 1024;

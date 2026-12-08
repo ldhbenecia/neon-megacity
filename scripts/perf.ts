@@ -2,14 +2,13 @@
 //   [--only=<substring>]
 // Boots the production build in headless Chromium on the real GPU (Metal ANGLE) for each scenario
 // and prints a markdown table (docs/PERF.md) plus perf-results/<label>.json.
-import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
-import { preview } from 'vite';
 import { SWIFTSHADER_ARGS, collectErrors, localPort } from '../tests/e2e/helpers';
 import { TIER_DPR, type UserTier } from '../src/ux/quality';
 import { bundleGzip } from './bundle';
+import { buildDist, parseCli, safeLabel, startPreview } from './cli';
 import { checkScreen, lightAt, type ScreenCheck } from './screen';
 
 /** Camera views: number-key presets (src/ux/presets.ts) and ?cam= poses (src/core/query.ts). */
@@ -28,22 +27,14 @@ const TIMES = [
 ] as const;
 const BUDGET = { calls: 300, triangles: 2_000_000, programs: 50, textures: 40, gpuMB: 320 };
 
-const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith('--')));
-const opt = (name: string): string | undefined =>
-  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const KNOWN = ['--swiftshader', '--no-build', '--no-screen', '--quality=', '--frames=', '--only='];
-const unknown = [...flags].filter(
-  (f) => !KNOWN.some((k) => (k.endsWith('=') ? f.startsWith(k) : f === k)),
-);
-const positional = args.filter((a) => !a.startsWith('--'));
-// `--only topdown` (space instead of =) would otherwise turn the value into the label.
-if (unknown.length || positional.length > 1) {
-  console.error(
-    `usage: npm run perf -- [label] ${KNOWN.map((k) => (k.endsWith('=') ? `[${k}…]` : `[${k}]`)).join(' ')}`,
-  );
-  process.exit(2);
-}
+const { flags, positional, opt } = parseCli('perf', [
+  '--swiftshader',
+  '--no-build',
+  '--no-screen',
+  '--quality=',
+  '--frames=',
+  '--only=',
+]);
 const swiftshader = flags.has('--swiftshader');
 const screen = !flags.has('--no-screen');
 const quality = opt('quality');
@@ -53,8 +44,7 @@ if (!Number.isInteger(frames) || frames <= 0) {
   process.exit(2);
 }
 const only = opt('only');
-const label = (positional[0] ?? new Date().toISOString()).replace(/[^\p{L}\p{N}_.-]+/gu, '-');
-if (/^\.*$/.test(label)) throw new Error(`invalid label: ${label}`);
+const label = safeLabel(positional[0] ?? new Date().toISOString());
 const PORT = localPort('perf');
 const BASE = `http://localhost:${PORT}/`;
 // 1600×900 at DPR 2 (a retina laptop): the app caps it to 1.5.
@@ -200,16 +190,8 @@ function table(results: Result[]): string {
 }
 
 async function main(): Promise<void> {
-  if (!flags.has('--no-build')) {
-    const { BASE_PATH: _unused, ...env } = process.env;
-    execSync('npx vite build', { stdio: 'inherit', env });
-  }
-  // base './' as in dev and e2e: BASE below has no BASE_PATH prefix.
-  const server = await preview({
-    base: './',
-    preview: { port: PORT, strictPort: true },
-    logLevel: 'warn',
-  });
+  if (!flags.has('--no-build')) buildDist();
+  const server = await startPreview(PORT);
   const browser = await chromium.launch({ args: swiftshader ? SWIFTSHADER_ARGS : GPU_ARGS });
   const results: Result[] = [];
   try {
