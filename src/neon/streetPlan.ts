@@ -10,7 +10,9 @@ import {
 import { closestSegmentT } from '../city/math';
 import type { NeonName } from '../core/palette';
 import { createRng } from '../core/random';
-import { Anim, roadGapIndex, signBudget, type FlatSign } from './placement';
+import { signBudget } from './budget';
+import { roadGapIndex } from './roadIndex';
+import { Anim, type FlatSign } from './signBase';
 import type { Catalog } from './catalog';
 
 export type LampKind = 'core' | 'sodium';

@@ -4,7 +4,7 @@ import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, PANEL_ALBEDO, neonMaterial, type NeonUniforms } from './glsl';
 import { setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
-import type { Holo, Ring, Screen } from './placement';
+import type { Holo, Ring, Screen } from './signBase';
 
 const lin = (hex: number): THREE.Color => new THREE.Color(hex);
 

@@ -5,7 +5,7 @@ import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
 import { hdrColor, mergeParts, setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
-import type { FlatSign } from './placement';
+import type { FlatSign } from './signBase';
 
 export function neonHdr(name: NeonName, t: number): number {
   const [a, b] = NEON[name].hdr;

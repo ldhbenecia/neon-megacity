@@ -4,7 +4,7 @@ import type { Catalog } from './catalog';
 import { setInstanceAttributes, toInstanced } from './geom';
 import type { NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
-import type { FlatSign } from './placement';
+import type { FlatSign } from './signBase';
 
 // Painted lettering on warehouse walls (Seongsu): not emissive, so it is drawn additively only
 // where three gooseneck lamps light it. `signs` are the placement's wash signs.

@@ -26,7 +26,9 @@ import {
   skyPaths,
 } from './lanes';
 import { LIGHT_BUDGETS, createLightPool, type LightCandidate } from './lights';
-import { nearestRoadIndex, placeSigns, type FlatSign, type Placement } from './placement';
+import { placeSigns } from './placement';
+import { nearestRoadIndex } from './roadIndex';
+import type { FlatSign, Placement } from './signBase';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
 import { buildPaint } from './paint';

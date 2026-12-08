@@ -2,7 +2,8 @@ import { buildingContaining, roadSurfaceY, surfaceHeight } from '../city/layout'
 import { pointSegmentDistance } from '../city/math';
 import type { Layout, Road, Vec3 } from '../city/types';
 import { createRng } from '../core/random';
-import { districtSigns, type FlatSign } from './placement';
+import { districtSigns } from './districtRules';
+import type { FlatSign } from './signBase';
 import type { StreetPlan } from './streetPlan';
 
 /** A string of small bulbs hung wall to wall across an alley, sagging at the middle. */

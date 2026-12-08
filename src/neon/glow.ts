@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ADDITIVE_TAIL, COMMON_PARS, PATH_PARS, neonMaterial, type NeonUniforms } from './glsl';
 import { NEON } from '../core/palette';
-import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './placement';
+import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './wallSigns';
 
 /** Halo diameter cap as a share of the shorter screen side: near (≤ HALO_NEAR_M), far (≥ HALO_FAR_M). */
 export const HALO_SCREEN_NEAR = 0.1;
