@@ -1,12 +1,11 @@
 // env.rain eases toward ux-owned env.rainTarget. main seeds both from ?rain, so a ?rain boot
 // holds that exact value until the user picks another weather.
-import { Color, FogExp2, SRGBColorSpace, Vector3 } from 'three';
-import { NIGHT, paletteAt, type PaletteSample, type RGB } from '../core/palette';
-import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
+import { Color } from 'three';
+import { NIGHT, paletteAt, type PaletteSample } from '../core/palette';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
 import { createClouds } from './clouds';
-import { installFogChunks } from './fogChunks';
-import { computeFog, mapFogScale, fogBrightness, sunScatterStrength } from './fog';
+import { mapFogScale } from './fog';
+import { createFogDriver, setSrgb } from './fogDriver';
 import { rainAltitudeFade, lensDropsFor, stepRain, stepWetness, wetnessTarget } from './weather';
 import { searchlightLevelAt } from './searchlightPath';
 import { rainPoolFor, skyExtrasFor, userTier } from './tiers';
@@ -16,9 +15,6 @@ import { createSearchlights } from './searchlights';
 import { createStars } from './stars';
 
 const PALETTE_EPSILON = 1e-4;
-
-const setSrgb = (c: Color, rgb: RGB, k = 1): Color =>
-  c.setRGB(rgb[0] * k, rgb[1] * k, rgb[2] * k, SRGBColorSpace);
 
 export function init(ctx: Ctx): CityModuleInstance {
   const { scene, camera, gui, env } = ctx;
@@ -37,11 +33,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     stars: true,
   };
 
-  const uninstallFog = installFogChunks();
-  env.fogDensity *= mapFog;
-  const fog = new FogExp2(env.fogColor.getHex(), env.fogDensity);
-  const previousFog = scene.fog;
-  scene.fog = fog;
+  const fog = createFogDriver(scene, env, mapFog);
 
   env.wetness = Math.max(env.wetness, wetnessTarget(env.rain));
 
@@ -90,15 +82,10 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   let palette: PaletteSample = paletteAt(env.timeOfDay);
   let paletteTime = env.timeOfDay;
-  const sunFogColor = new Color();
   const dayLow = new Color();
   const dayHigh = new Color();
   const tmp = new Color();
   const sunColor = new Color();
-  const sunDir = new Vector3(0, 1, 0);
-  const height = FOG_UNIFORMS.cityFogHeight.value;
-  const sun = FOG_UNIFORMS.cityFogSun.value;
-  const sunCol = FOG_UNIFORMS.cityFogSunColor.value;
   const postSettings = { strength: 0, radius: 0, threshold: 0, lens: true, drops: 0 };
   const applyPalette = (): void => {
     setSrgb(dayLow, palette.hemiSky).lerp(setSrgb(tmp, palette.horizonColor), 0.5);
@@ -110,7 +97,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     rain: 0,
     night: 1,
     horizon: env.horizonColor,
-    sunDir,
+    sunDir: fog.sunDir,
     sunColor,
     sunset: 0,
     dayLow,
@@ -128,25 +115,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       env.rain = stepRain(env.rain, env.rainTarget, dt);
       const r = env.rain;
 
-      const f = computeFog(palette, r, settings.fogScale * mapFog);
-      env.fogDensity = f.density;
-      setSrgb(env.fogColor, f.color);
-      fog.color.copy(env.fogColor);
-      fog.density = f.density;
-
-      // CPU fog callers read this flag through heightFogEnabled().
-      height[3] = settings.heightFog ? 1 : 0;
-      const ds = env.sunDirection.lengthSq();
-      if (ds > 1e-6) sunDir.copy(env.sunDirection).multiplyScalar(1 / Math.sqrt(ds));
-      const scatter = sunScatterStrength(env.sunElevation);
-      sun[0] = sunDir.x;
-      sun[1] = sunDir.y;
-      sun[2] = sunDir.z;
-      sun[3] = scatter;
-      setSrgb(sunFogColor, palette.fogSunColor, fogBrightness(r));
-      sunCol[0] = sunFogColor.r;
-      sunCol[1] = sunFogColor.g;
-      sunCol[2] = sunFogColor.b;
+      const f = fog.update(palette, r, settings.fogScale * mapFog, settings.heightFog);
 
       env.wetness = stepWetness(env.wetness, r, dt);
 
@@ -165,7 +134,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
       cloudInputs.rain = r;
       cloudInputs.night = env.nightFactor;
-      cloudInputs.sunset = scatter * 0.8;
+      cloudInputs.sunset = fog.scatter * 0.8;
       cloudInputs.fogK = f.density * 0.35;
       clouds.update(elapsed, cloudInputs);
 
@@ -180,18 +149,13 @@ export function init(ctx: Ctx): CityModuleInstance {
     dispose() {
       offQuality();
       if (userData.compile === warmup) delete userData.compile;
-      // Shared uniforms outlive this module in compiled materials: back to the defaults.
-      height[3] = 1;
-      sun.set([0, 1, 0, 0]);
-      sunCol.fill(0);
       ctx.render = previousRender;
       post?.dispose();
       rain?.dispose();
       clouds.dispose();
       stars.dispose();
       searchlights.dispose();
-      if (scene.fog === fog) scene.fog = previousFog;
-      uninstallFog();
+      fog.dispose();
       folder.destroy();
     },
   };
