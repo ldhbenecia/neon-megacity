@@ -514,9 +514,10 @@ constants) measured 342.1 → 327.2 KB and is done by hangang-seoul.
 
 **Update (manager, 2088 detail pass): target 350 KB, ceiling 400 KB.** After the generator split
 (334.6 KB in a per-merge rebuild), #163–#186 added 6.5 KB of features, none above 1.5 KB (#166
-banners 1.5, #172 zone labels 1.2, #182 map edge 0.9). Loading the worker fallback's terrain and
-road builders on demand (#193) took 341.1 → 339.6 KB; the UI overlays are to load after the first
-frame (ux). Buildings, neon and infra grow with the 2088 detail pass, so the target moves to 350 KB:
+banners 1.5, #172 zone labels 1.2, #182 map edge 0.9). Loading the worker fallback's terrain
+builders on demand measured 341.1 → 339.6 KB and was left out: it adds a chunk fetch at the moment
+the worker has already failed, and a failed or stalled fetch would then fail or hang the boot. The
+UI overlays are to load after the first frame (ux). Buildings, neon and infra grow with the 2088 detail pass, so the target moves to 350 KB:
 each such PR reports its initial JS, triangles, draw calls and frame time, and what the first
 frame does not need (holograms, drone shows, far detail) goes into lazy chunks. `npm run size`
 warns above 350 KB and fails above 400 KB.
