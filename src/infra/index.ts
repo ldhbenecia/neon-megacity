@@ -31,8 +31,9 @@ import { DECK_THICKNESS } from './profile';
  */
 const INFRA_FILL = 3;
 
-function toGeometry(m: MeshData): THREE.BufferGeometry {
+function toGeometry(m: MeshData, pulse = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
+  if (pulse) g.setAttribute('pulse', new THREE.Float32BufferAttribute(m.pulses, 1));
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(m.normals, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(m.colors, 3));
@@ -91,12 +92,38 @@ const FAR_EMISSIVE_CALL = /* glsl */ `
  * Without post (ci, no half float) fog_fragment runs after tone mapping, so far white lights only
  * end up slightly dimmer there; that path has no bloom.
  */
-function farEmissiveBasic(params: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+/** Glow lines with a `pulse` phase attribute breathe with `uInfraTime` (0 = steady). */
+const PULSE_VERTEX = /* glsl */ `
+attribute float pulse;
+varying float vPulse;
+void main() {
+  vPulse = pulse;`;
+const PULSE_FRAGMENT = /* glsl */ `
+if ( vPulse > 0.0 ) gl_FragColor.rgb *= 0.35 + 0.65 * ( 0.5 + 0.5 * sin( uInfraTime * 1.7 - vPulse ) );
+${FAR_EMISSIVE_CALL}`;
+
+function farEmissiveBasic(
+  params: THREE.MeshBasicMaterialParameters,
+  time?: { value: number },
+): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, ...params });
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${FAR_EMISSIVE_GLSL}\nvoid main() {`)
-      .replace('#include <fog_fragment>', FAR_EMISSIVE_CALL);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'void main() {',
+      `${FAR_EMISSIVE_GLSL}\nvoid main() {`,
+    );
+    if (time) {
+      shader.uniforms.uInfraTime = time;
+      shader.vertexShader = shader.vertexShader.replace('void main() {', PULSE_VERTEX);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float uInfraTime;\nvarying float vPulse;\nvoid main() {')
+        .replace('#include <fog_fragment>', PULSE_FRAGMENT);
+    } else {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        FAR_EMISSIVE_CALL,
+      );
+    }
     applyEmissiveFog(shader);
   };
   return m;
@@ -171,7 +198,7 @@ function buildDetail(
     datas.forEach((m, i) => {
       let id = -1;
       if (m.vertexCount > 0) {
-        const g = toGeometry(m);
+        const g = toGeometry(m, key === 'glow');
         id = batch.addInstance(batch.addGeometry(g));
         g.dispose();
       }
@@ -194,11 +221,17 @@ export function init(ctx: Ctx): CityModuleInstance {
   const parts = buildInfra(L, infraColors(), ctx.env.quality !== 'ci');
 
   const group = new THREE.Group();
+  const infraTime = { value: 0 };
   group.name = 'infra';
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
-  const mesh = (data: MeshData, material: THREE.Material, name: string): THREE.Mesh => {
-    const g = toGeometry(data);
+  const mesh = (
+    data: MeshData,
+    material: THREE.Material,
+    name: string,
+    pulse = false,
+  ): THREE.Mesh => {
+    const g = toGeometry(data, pulse);
     geometries.push(g);
     materials.push(material);
     const m = new THREE.Mesh(g, material);
@@ -233,8 +266,8 @@ export function init(ctx: Ctx): CityModuleInstance {
   const paint = mesh(parts.markings, paintMat, 'infra-paint');
   paint.receiveShadow = true;
 
-  const glowMat = farEmissiveBasic({});
-  const glow = mesh(parts.glow, glowMat, 'infra-glow');
+  const glowMat = farEmissiveBasic({}, infraTime);
+  const glow = mesh(parts.glow, glowMat, 'infra-glow', true);
 
   // Additive: fogging toward fogColor would add a grey slab, so fade toward black instead.
   const washMat = new THREE.MeshBasicMaterial({
@@ -408,7 +441,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     paintMat,
   ] as THREE.MeshStandardMaterial[];
   return {
-    update() {
+    update(_dt, elapsed) {
+      infraTime.value = elapsed;
       if (lod) refreshDetail(false);
       const day = DAY_LIGHTS + (1 - DAY_LIGHTS) * ctx.env.nightFactor;
       const gain = ctx.env.neonGain * ctx.env.powerOn * settings.gain * day;

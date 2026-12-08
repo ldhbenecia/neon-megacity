@@ -60,6 +60,9 @@ export class MeshData {
   readonly normals: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
+  /** Per vertex animation phase for glow lines (0 = steady); see `withPulse`. */
+  readonly pulses: number[] = [];
+  private pulse = 0;
 
   get vertexCount(): number {
     return this.positions.length / 3;
@@ -73,7 +76,19 @@ export class MeshData {
     this.positions.push(p[0], p[1], p[2]);
     this.normals.push(n[0], n[1], n[2]);
     this.colors.push(c[0], c[1], c[2]);
+    this.pulses.push(this.pulse);
     return this.vertexCount - 1;
+  }
+
+  /** Geometry added inside `fn` breathes with phase `phase` (> 0, radians) in the glow shader. */
+  withPulse(phase: number, fn: () => void): void {
+    const prev = this.pulse;
+    this.pulse = phase;
+    try {
+      fn();
+    } finally {
+      this.pulse = prev;
+    }
   }
 
   tri(a: number, b: number, c: number): void {

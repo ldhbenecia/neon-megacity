@@ -38,6 +38,7 @@ import {
   type StationPlan,
 } from './maglev';
 import type { InfraParts } from './parts';
+import { buildGantry, buildPierRetrofit } from './retrofit';
 import {
   DECK_THICKNESS,
   boxEdges,
@@ -494,5 +495,7 @@ export function buildBridge(
   BUILDERS[shape](b, f, parts, c, { roads, highways });
   const station = stationPlan(b, f);
   if (station) buildStation(f, parts, c, station.plan, station.y);
+  buildPierRetrofit(b, parts, c);
+  buildGantry(b, f, parts, c);
   return f;
 }

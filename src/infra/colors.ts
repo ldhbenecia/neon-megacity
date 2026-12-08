@@ -53,11 +53,30 @@ export interface InfraColors {
   skylight: RGB;
   coreGlass: RGB;
   coreLine: RGB;
+  collarCyan: RGB;
+  collarAmber: RGB;
+  collarMagenta: RGB;
+  collarWhite: RGB;
+  podCyan: RGB;
+  podAmber: RGB;
+  podMagenta: RGB;
+  podWhite: RGB;
+  jacket: RGB;
+  gantry: RGB;
+  gantryLine: RGB;
+  workLamp: RGB;
+  pylonEdge: RGB;
+  cableLine: RGB;
+  freightEdge: RGB;
+  freightLane: RGB;
 }
 
 /** Maglev structure: pale composite guideway and canopies, dark glazed lift cores. */
 const GUIDEWAY = 0x9fabb2;
 const CORE_GLASS = 0x0d171c;
+/** Retrofit steel: weathered jacket bands, safety-yellow gantry. */
+const JACKET = 0x5a6468;
+const GANTRY = 0xb89a2a;
 
 function mix(a: RGB, b: RGB): RGB {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -106,5 +125,21 @@ export function infraColors(): InfraColors {
     skylight: lin(NEON.neonCyan.hex, 1.4),
     coreGlass: lin(CORE_GLASS),
     coreLine: lin(NEON.neonCyan.hex, 2.2),
+    collarCyan: lin(NEON.neonCyan.hex, 2.2),
+    collarAmber: lin(NEON.neonAmber.hex, 2),
+    collarMagenta: lin(NEON.neonMagenta.hex, 2),
+    collarWhite: lin(NEON.neonWhite.hex, 1.6),
+    podCyan: lin(NEON.neonCyan.hex, 2.5),
+    podAmber: lin(NEON.neonAmber.hex, 2.5),
+    podMagenta: lin(NEON.neonMagenta.hex, 2.5),
+    podWhite: lin(NEON.neonWhite.hex, 2),
+    jacket: lin(JACKET),
+    gantry: lin(GANTRY),
+    gantryLine: lin(NEON.neonAmber.hex, 1.8),
+    workLamp: lin(NEON.neonWhite.hex, 2.4),
+    pylonEdge: lin(NEON.neonCyan.hex, 2),
+    cableLine: lin(NEON.neonWhite.hex, 1.2),
+    freightEdge: lin(NEON.neonCyan.hex, 1.6),
+    freightLane: lin(NEON.neonAmber.hex, 1.8),
   };
 }

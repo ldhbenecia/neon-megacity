@@ -10,6 +10,8 @@ import { DECK_THICKNESS } from './profile';
 const CABLES = 8;
 const RING_SEGMENTS = 16;
 const RING_R = 4;
+const LEG_STEPS = 6;
+const CABLE_STEPS = 5;
 /** Default pylon height above the deck when the layout gives none (m). */
 const PYLON_H = 60;
 
@@ -27,6 +29,23 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
       const foot = P(sgn * legL, under - 2);
       const head = P(sgn * 1.2, apex - 8);
       parts.concrete.beam(foot, head, 2.4, 3.2, c.concrete, f.u);
+      // Lit outline up both edges of the leg, a wave climbing it.
+      const leg = sub(head, foot);
+      for (const e of [-1.25, 1.25]) {
+        const edge = scale(f.u, e);
+        for (let k = 0; k < LEG_STEPS; k++) {
+          parts.glow.withPulse(1 + k * 0.55, () => {
+            parts.glow.beam(
+              add(foot, add(edge, scale(leg, k / LEG_STEPS))),
+              add(foot, add(edge, scale(leg, (k + 1) / LEG_STEPS))),
+              0.12,
+              0.12,
+              c.pylonEdge,
+              f.u,
+            );
+          });
+        }
+      }
       // Orange band on the leg's outer face, from just above the deck to below the head.
       const along = sub(head, foot);
       const out = norm([
@@ -71,8 +90,22 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
           const top = P(sgn * 0.7, yTop, dir * 0.9);
           const deck = P(sgn * (b.width / 2 - 0.6), b.deckY + 0.3, dir * d);
           parts.steel.beam(top, deck, 0.22, 0.22, c.archSteel);
-          if (k % 2 === 0) continue;
           const span = sub(deck, top);
+          if (k % 2 === 0) {
+            // Light running down the cable from the mast.
+            for (let j = 0; j < CABLE_STEPS; j++) {
+              parts.glow.withPulse(1 + k * 0.3 + (CABLE_STEPS - j) * 0.6, () => {
+                parts.glow.beam(
+                  add(top, scale(span, j / CABLE_STEPS)),
+                  add(top, scale(span, (j + 1) / CABLE_STEPS)),
+                  0.07,
+                  0.07,
+                  c.cableLine,
+                );
+              });
+            }
+            continue;
+          }
           const n = Math.floor(len(span) / 12);
           for (let j = 1; j < n; j++) {
             parts.points.push({
