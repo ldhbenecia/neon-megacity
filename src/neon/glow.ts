@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { ADDITIVE_TAIL, COMMON_PARS, PATH_PARS, neonMaterial, type NeonUniforms } from './glsl';
 import { NEON } from '../core/palette';
-import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './placement';
+import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './wallSigns';
 
-/** Halo diameter cap as a share of the shorter screen side: near (≤ HALO_NEAR_M), far (≥ HALO_FAR_M). */
+// 후광 지름 상한(화면 짧은 변 비율): 가까이 ≤ HALO_NEAR_M, 멀리 ≥ HALO_FAR_M
 export const HALO_SCREEN_NEAR = 0.1;
 export const HALO_SCREEN_FAR = 0.006;
 export const HALO_NEAR_M = 250;
 export const HALO_FAR_M = 900;
-/** Far halos keep this share of their brightness and blend this far toward warm window light. */
+// 먼 후광의 밝기 비율과 창문 색 쪽 혼합
 export const HALO_FAR_GAIN = 0.45;
 export const HALO_FAR_WARM = 0.4;
 
@@ -23,9 +23,7 @@ const HALO_DEFS = /* glsl */ `
   #define HALO_WARM vec3(${warm.r.toFixed(3)}, ${warm.g.toFixed(3)}, ${warm.b.toFixed(3)})
 `;
 
-// Halos, holograms, ground reflections, vehicle lights, fountains and wall paint share one shader program (perf budget: every
-// distinct source or define is another program). `uMode` picks the branch at run time, so
-// only uniforms may differ between these materials, never defines or `side`.
+// 여러 효과가 프로그램 하나를 공유(uMode 분기): 재질마다 uniform만 다르고 define, side는 같아야 함
 export const GlowMode = { halo: 0, holo: 1, decal: 2, vehicle: 3, fountain: 4, paint: 5 } as const;
 export type GlowMode = (typeof GlowMode)[keyof typeof GlowMode];
 
@@ -57,18 +55,14 @@ const VERTEX = /* glsl */ `
     if (uMode < 0.5) {
       mvPosition = viewMatrix * vec4(iPos.xyz, 1.0);
       float dist = -mvPosition.z;
-      // Radius capped at max(1.5x, 28 m): far views otherwise bloom big halos into blobs over the
-      // towers, while small halos keep growing enough to read from afar.
+      // 반지름 상한 max(1.5x, 28 m): 멀리서 큰 후광이 덩어리로 번지지 않게
       float r = min(iPos.w * (1.0 + dist / 400.0), max(iPos.w * 1.5, HALO_GROW_MAX_M));
-      // Screen-size cap on the shorter screen side (projectionMatrix[0][0] and [1][1] are
-      // 1 / tan(half fov) across and up), shrinking with distance, so far districts read as small
-      // points next to their windows instead of blobs bigger than towers, on phones too.
+      // 화면 크기 상한(짧은 변 기준), 멀수록 작게
       float far = smoothstep(HALO_NEAR_M, HALO_FAR_M, dist);
       float capFrac = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, far);
       float pMax = max(projectionMatrix[0][0], projectionMatrix[1][1]);
       r = min(r, capFrac * max(dist, 1.0) / pMax);
-      // Pulled toward the camera so the disc does not clip into the wall behind the sign.
-      mvPosition.xyz *= max(0.2, 1.0 - min(r * 0.6, dist * 0.3) / max(dist, 1.0));
+      mvPosition.xyz *= max(0.2, 1.0 - min(r * 0.6, dist * 0.3) / max(dist, 1.0)); // 뒤 벽에 묻히지 않게
       mvPosition.xy += position.xy * r;
       float fogE = 0.0;
       #ifdef USE_FOG
@@ -93,14 +87,13 @@ const VERTEX = /* glsl */ `
       mvPosition = viewMatrix * vec4(world, 1.0);
       vUv = uv; vRect = iRect; vParam = iParam; vWorldY = world.y;
       vPower = powerOn(iParam.w, iParam.z * 30.0);
-      // Fade the edge-on plane of the cross so its mirrored copy never overlaps the readable one.
+      // 십자의 거울 사본이 겹치지 않게 비스듬한 면은 흐림
       vec3 n0 = abs(position.x) < 1e-3 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
       vFace = smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
     } else if (uMode > 4.5) {
-      // Painted wall lettering (iPos = bottom centre on the wall, iParam.xy = wall normal,
-      // iSize = lettering width and height); the quad extends up to the gooseneck lamps.
+      // iPos = 벽 위 아래쪽 중심, iParam.xy = 벽 법선, iSize = 글씨 폭과 높이. 쿼드는 조명까지 늘어남
       vec3 n = vec3(iParam.x, 0.0, iParam.y);
       vec3 t = vec3(iParam.y, 0.0, -iParam.x);
       vec3 world = iPos.xyz + t * (position.x * iSize.x * PAINT_PAD_X)
@@ -110,12 +103,10 @@ const VERTEX = /* glsl */ `
       vRect = iRect;
       vParam = iParam;
     } else if (uMode > 3.5) {
-      // Water jets from the deck edge (iPos, iPos.w long, along iParam.xy, spraying to side
-      // iParam.z): out iSize.x and down iSize.y to the water on a parabola, fanning along the deck.
+      // iParam.xy 방향 iPos.w 길이, iParam.z 쪽으로 iSize.x 나가고 iSize.y 떨어지는 포물선
       vec2 along = iParam.xy;
       vec2 outw = vec2(-along.y, along.x) * iParam.z;
       float sArc = position.y;
-      // Choreography: the reach swells in slow waves along the bridge.
       float wave = 0.72 + 0.28 * sin(uTime * 0.6 + iParam.w * 18.0);
       float v0 = 4.0 * wave;
       float yArc = iPos.y + v0 * sArc - (v0 + iSize.y) * sArc * sArc;
@@ -125,8 +116,7 @@ const VERTEX = /* glsl */ `
       vUv = position.xy;
       vParam = iParam;
       vFade = 1.0 - smoothstep(1800.0, 2400.0, length(cameraPosition.xz - xz));
-      // The curtain on the far edge would show through gaps in the bridge: keep it faint.
-      vec2 toCam = cameraPosition.xz - iPos.xz;
+      vec2 toCam = cameraPosition.xz - iPos.xz; // 반대편 물줄기는 틈으로 비치므로 흐리게
       vFade *= mix(0.2, 1.0, step(0.0, dot(outw, toCam)));
     } else if (uMode > 2.5) {
       vec3 P; vec3 F; vec3 R; float fade;
@@ -144,15 +134,13 @@ const VERTEX = /* glsl */ `
       } else if (aKind < 3.5) {
         col = mix(uGlowA, uGlowB, step(0.5, fract(iExtra.y * 0.618)));
       } else {
-        // Train windows: warm white, some trains with cyan interiors.
         col = mix(uHead * 0.22, uGlowA * 0.45, step(0.7, fract(iExtra.y * 0.317)));
       }
       if (aKind < 1.5 || (aKind > 2.5 && aKind < 3.5)) {
         float size = aKind > 2.5 ? 1.1 : (aKind < 0.5 ? 0.32 : 0.28);
         float vd = -mvPosition.z;
         float k = clamp(vd / 90.0, 1.0, 7.0);
-        // Same far screen-size cap as halos: distant traffic stays a point, not a blob.
-        float vFar = smoothstep(HALO_NEAR_M, HALO_FAR_M, vd);
+        float vFar = smoothstep(HALO_NEAR_M, HALO_FAR_M, vd); // 후광과 같은 화면 크기 상한
         float vCap = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, vFar) * max(vd, 1.0)
           / max(projectionMatrix[0][0], projectionMatrix[1][1]);
         mvPosition.xy += aCorner * min(size * k, vCap);
@@ -218,7 +206,6 @@ const FRAGMENT = /* glsl */ `
       float a = vParam.y * scan * smoothstep(0.03, 0.25, lum) * vPower * uGain * abs(vFace);
       gl_FragColor = vec4(col * a, 1.0);
     } else if (uMode > 4.5) {
-      // Lettering occupies the lower part of the quad; three warm cones fall from lamps above.
       float vy = vUv.y * PAINT_RISE - PAINT_BELOW;
       vec2 tuv = vec2((vUv.x - 0.5) * PAINT_PAD_X + 0.5, vy);
       float inside = step(0.0, tuv.x) * step(tuv.x, 1.0) * step(0.0, tuv.y) * step(tuv.y, 1.0);
@@ -236,8 +223,7 @@ const FRAGMENT = /* glsl */ `
         vec2 hd = vec2((vUv.x - lx) * 8.0, (vy - lampY - 0.05) * 3.0);
         heads += exp(-dot(hd, hd) * 6.0);
       }
-      // The wash fades out well inside the quad, so no rectangle edge shows on the wall.
-      lit *= smoothstep(0.0, 0.15, vUv.x) * smoothstep(0.0, 0.15, 1.0 - vUv.x)
+      lit *= smoothstep(0.0, 0.15, vUv.x) * smoothstep(0.0, 0.15, 1.0 - vUv.x) // 사각형 가장자리가 보이지 않게
         * smoothstep(0.0, 0.2, vUv.y);
       float night = mix(0.25, 1.0, uNight);
       vec3 col = uTail * lit * 0.18 + uHead * letter * lit * 0.9 + uTail * heads * 2.0;
@@ -245,34 +231,25 @@ const FRAGMENT = /* glsl */ `
     } else if (uMode > 3.5) {
       if (vFade <= 0.0) discard;
       float sArc = vUv.y;
-      // Six jets per segment, each a soft band that thickens as it falls; some nozzles idle.
       float cu = vUv.x * 6.0 + vParam.w * 13.0;
       float id = floor(cu);
       float halfW = mix(0.16, 0.34, nHash(id)) * (1.0 + 0.8 * sArc);
-      // fwidth can be 0 (flat-on, no motion): keep the smoothstep edges apart.
-      float aa = max(fwidth(cu), 1e-4);
-      // Soft-edged bands: seen up close from the deck a hard edge reads as drawn white stripes.
+      float aa = max(fwidth(cu), 1e-4); // fwidth가 0일 수 있음
       float core = 1.0 - smoothstep(halfW * 0.35, halfW + aa, abs(fract(cu) - 0.5));
-      // Far away the bands would alias into moire: fade them into an even translucent sheet.
-      float jet = mix(core, 0.4, smoothstep(0.25, 0.8, aa));
-      // Close by (a band many pixels wide) the sheet thins out, so the jets read as spray.
+      float jet = mix(core, 0.4, smoothstep(0.25, 0.8, aa)); // 멀리서는 모아레 대신 고른 막으로
       float nearThin = mix(0.5, 1.0, smoothstep(0.004, 0.04, aa));
       float on = step(0.12, nHash(id + 11.0));
       float flow = 0.75 + 0.25 * sin(sArc * 18.0 - uTime * (4.0 + 2.0 * nHash(id + 3.0)) + id * 1.7);
-      // Dense at the nozzle, thinning as it falls and breaking up before the water.
       float body = (1.0 - 0.55 * sArc) * smoothstep(0.0, 0.04, sArc) * (1.0 - smoothstep(0.5, 0.88, sArc));
       float splash = smoothstep(0.6, 0.85, sArc) * (1.0 - smoothstep(0.85, 0.97, sArc));
-      // Mist where the jets meet the river: a soft drifting band across the whole curtain.
       float mist = smoothstep(0.78, 0.95, sArc) * (1.0 - smoothstep(0.97, 1.0, sArc))
         * (0.55 + 0.45 * vnoise(vec2(vUv.x * 40.0 + vParam.w * 7.0, sArc * 6.0 - uTime * 0.4)));
-      // Cyan, white, magenta drifting along the bridge in soft waves (SEOUL.md 3.3: no rainbow).
-      float k = fract(vParam.w + uTime * 0.03) * 3.0;
+      float k = fract(vParam.w + uTime * 0.03) * 3.0; // SEOUL.md 3.3: 무지개 금지
       float f = smoothstep(0.0, 0.35, fract(k));
       vec3 c0 = k < 1.0 ? uGlowA : (k < 2.0 ? uHead : uGlowB);
       vec3 c1 = k < 1.0 ? uHead : (k < 2.0 ? uGlowB : uGlowA);
       vec3 col = mix(uTail, mix(c0, c1, f), uNight);
-      // Additive light: by day and at dusk keep it a faint veil so the water does not glow.
-      float night = uNight * uNight;
+      float night = uNight * uNight; // 낮에는 물이 빛나지 않게 옅게
       float strength = mix(0.09, 0.6, night);
       float a = strength * (jet * on * flow * body * nearThin + 0.22 * splash + 0.3 * mist) * vFade * uPower;
       gl_FragColor = vec4(col * a, 1.0);
@@ -291,11 +268,8 @@ const FRAGMENT = /* glsl */ `
     } else {
       if (vFade <= 0.0) discard;
       if (vPool > 0.5) {
-        // Most light near the lamp, fading softly to nothing; on wet asphalt it breaks into
-        // patches with the road roughness instead of an even disc.
         float d = dot(vUv, vUv);
         float a = exp(-d * 6.0) * (1.0 - smoothstep(0.6, 1.0, d));
-        // 0.3–1 m grain: wet asphalt texture, not a shadow-sized blot.
         float patchy = 0.72 + 0.28 * vnoise(vWorld * 2.2);
         float wetMix = mix(1.0, patchy, clamp(uWet, 0.0, 1.0));
         vec3 c = mix(vCol, vec3(dot(vCol, vec3(0.2126, 0.7152, 0.0722))), 0.35);

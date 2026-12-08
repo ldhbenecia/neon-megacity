@@ -1,0 +1,160 @@
+import type { Rng } from '../core/random';
+import {
+  baseKindOf,
+  isUnbuilt,
+  type BaseKind,
+  type BuildingSpec,
+  type DistrictKind,
+} from '../city/layout';
+import { baseArchetype, type BaseArchetype } from '../buildings/params';
+
+export interface DistrictSigns {
+  zone: [number, number]; // 부팅 때 구역별 점등 지연 범위
+  street: boolean;
+  shops: boolean; // 오피스 슬래브에도 상가처럼 저층 간판
+  tubes: boolean;
+  vtext: boolean;
+  holos: boolean;
+  shopScale: number; // 1 = v2 밀도
+  bladeScale?: number;
+  vtextMinH?: number; // 세로 간판: 최소 높이, 대상 건물 높이 하한, 건물당 개수
+  vtextFromH?: number;
+  vtextCount?: number;
+  media?: boolean; // 테헤란로 미디어 스크린
+  banners?: boolean;
+  alleyBlades?: boolean; // 홍대 골목 블레이드
+  paint?: boolean; // 성수 창고 벽 페인트 글씨
+}
+
+const MIDTOWN: DistrictSigns = {
+  zone: [0.3, 0.45],
+  street: true,
+  shops: false,
+  tubes: true,
+  vtext: true,
+  holos: true,
+  shopScale: 1,
+};
+
+const SANGGA: DistrictSigns = {
+  zone: [0.4, 0.62],
+  street: true,
+  shops: true,
+  tubes: false,
+  vtext: true,
+  holos: false,
+  shopScale: 1,
+};
+
+const DARK: DistrictSigns = {
+  zone: [0.62, 0.8],
+  street: false,
+  shops: false,
+  tubes: false,
+  vtext: false,
+  holos: false,
+  shopScale: 0,
+};
+
+// 키는 v2 base kind, 미건설 구역(궁궐, 공원)은 DARK
+const DISTRICT_SIGNS: Readonly<Record<Exclude<BaseKind, 'palace' | 'park'>, DistrictSigns>> = {
+  riverside: {
+    zone: [0, 0.12],
+    street: true,
+    shops: false,
+    tubes: false,
+    vtext: true,
+    holos: false,
+    shopScale: 1,
+  },
+  core: { ...MIDTOWN, zone: [0.12, 0.35] },
+  midtown: MIDTOWN,
+  sangga: SANGGA,
+  industrial: {
+    zone: [0.5, 0.65],
+    street: true,
+    shops: false,
+    tubes: false,
+    vtext: true,
+    holos: false,
+    shopScale: 1,
+  },
+  hillside: DARK,
+  apartment: {
+    zone: [0.8, 0.95],
+    street: true,
+    shops: false,
+    tubes: false,
+    vtext: false,
+    holos: false,
+    shopScale: 1,
+  },
+};
+
+// base kind가 같아도 분위기가 다른 구역(SEOUL.md 4.4)
+const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
+  ['oldtown', { shopScale: 0.3, vtext: false }],
+  [
+    'nightlife',
+    {
+      shopScale: 1.3,
+      tubes: true,
+      holos: true,
+      vtextMinH: 8,
+      vtextFromH: 9,
+      vtextCount: 2,
+      banners: true,
+      alleyBlades: true,
+    },
+  ],
+  ['brick', { shopScale: 0.68, bladeScale: 0.15, paint: true }],
+  ['corridor', { media: true }],
+]);
+
+const signsByDistrict = new Map<DistrictKind, DistrictSigns>();
+
+export function districtSigns(district: DistrictKind): DistrictSigns {
+  let rules = signsByDistrict.get(district);
+  if (!rules) signsByDistrict.set(district, (rules = resolveDistrictSigns(district)));
+  return rules;
+}
+
+function resolveDistrictSigns(district: DistrictKind): DistrictSigns {
+  if (isUnbuilt(district)) return DARK;
+  const base = baseKindOf(district);
+  // 표에 없는 구역은 midtown(꺼지지 않게)
+  const rules =
+    base !== undefined && Object.hasOwn(DISTRICT_SIGNS, base)
+      ? DISTRICT_SIGNS[base as keyof typeof DISTRICT_SIGNS]
+      : MIDTOWN;
+  const over = KIND_OVERRIDES.get(district);
+  return over ? { ...rules, ...over } : rules;
+}
+
+export function zoneDelay(district: DistrictKind, rng: Rng): number {
+  const [a, b] = districtSigns(district).zone;
+  return rng.range(a, b);
+}
+
+// 간판 규칙은 v2 형태만 알아서 새 형태는 가장 가까운 형태로 본다
+const SIGN_FORM: ReadonlyMap<string, BaseArchetype> = new Map<string, BaseArchetype>([
+  ['taperTower', 'setbackTower'],
+  ['mediaSlab', 'officeSlab'],
+  ['lowOffice', 'officeSlab'],
+  ['hanokRow', 'sangga'],
+  ['palaceHall', 'pavilion'],
+  ['brickWarehouse', 'sangga'],
+  ['showroomBox', 'sangga'],
+]);
+
+export function signForm(b: BuildingSpec): BaseArchetype {
+  const base = baseArchetype(b);
+  return SIGN_FORM.get(base) ?? base;
+}
+
+export const TOWERS: ReadonlySet<BaseArchetype> = new Set([
+  'setbackTower',
+  'bracedTower',
+  'cantileverTower',
+  'twinTower',
+]);
