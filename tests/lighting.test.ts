@@ -7,15 +7,17 @@ import {
   fillFactorAt,
   keyLightAt,
   moonDirectionAt,
+  skyFillAt,
+  sunDirectionAt,
+  SUN_PATH,
+} from '../src/lighting/sun';
+import {
   shadowFrameFor,
   shadowKnobs,
   shouldRefreshShadow,
-  skyFillAt,
   SHADOW_REFRESH,
-  sunDirectionAt,
   SHADOW_SNAP,
-  SUN_PATH,
-} from '../src/lighting/sun';
+} from '../src/lighting/shadowPolicy';
 
 const len = (v: { x: number; y: number; z: number }) => Math.hypot(v.x, v.y, v.z);
 

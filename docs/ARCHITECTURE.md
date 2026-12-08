@@ -150,6 +150,13 @@ Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `building
 | `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts` |
 | `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`  |
 
+### Environment folders (lighting, terrain, atmosphere)
+
+- `index.ts` only wires `init/update/dispose`; stateful pieces are `createX(ctx, …)` factories returning `{ update, dispose }` (`lighting/sunShadow.ts`, `atmosphere/fogDriver.ts`, `atmosphere/bloom.ts`, `atmosphere/post.ts`).
+- Pure math lives in side-effect-free files tested in `tests/`: `lighting/sun.ts` (sun, moon, fill), `lighting/shadowPolicy.ts`; `atmosphere/fog.ts`, `weather.ts`, `searchlightPath.ts`, `tiers.ts` (quality knobs), `time.ts` (shader time wraps); `terrain/shape.ts`, `groundColor.ts`, `forest.ts`.
+- Geometry builders are separate from materials: `terrain/ground.ts` and `channel.ts` (built in the city worker), `waterGeometry.ts` next to `water.ts` (material and GLSL). Shader strings sit with their material or in their own file (`atmosphere/finalPass.ts`, `fogChunks.ts`, `lighting/horizonGlsl.ts`).
+- Scalar helpers come from `src/city/math.ts` (`clamp`, `smoothstep`); do not redefine them. The two `setSrgb` helpers differ on purpose: lighting scales after the sRGB decode, atmosphere (`fogDriver.ts`) before it.
+
 ## CI and deployment
 
 | workflow                         | trigger                                                   | what it does                                                                                                                                                                                                                       |

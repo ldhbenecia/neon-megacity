@@ -17,17 +17,12 @@ import {
   envKeyAt,
   keyLightAt,
   moonDirectionAt,
-  shadowFrameFor,
-  shadowKnobs,
-  shouldRefreshShadow,
   skyFillAt,
   sunDirectionAt,
   type EnvKey,
-  type ShadowFrame,
 } from './sun';
+import { LIGHT_DISTANCE, createSunShadow } from './sunShadow';
 
-const LIGHT_DISTANCE = 2500;
-const ORIGIN_FRAME = { cx: 0, cz: 0 } as const;
 const TIME_PRESETS: readonly (readonly [label: string, timeOfDay: number])[] = [
   ['Midnight 00:00', 0],
   ['Dawn 06:00', 0.25],
@@ -40,50 +35,20 @@ function setSrgb(color: THREE.Color, rgb: RGB, scale = 1): THREE.Color {
 }
 
 export function init(ctx: Ctx): CityModuleInstance {
-  const { scene, renderer, camera, controls, gui, env } = ctx;
-
-  const low = env.quality === 'ci';
-  renderer.shadowMap.enabled = !low;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
+  const { scene, renderer, gui, env } = ctx;
+  const ci = env.quality === 'ci';
 
   const settings = {
     dayMinutes: 8,
     paused: false,
-    shadows: !low,
+    shadows: !ci,
     exposureTrim: 1,
   };
 
   const key = new THREE.DirectionalLight(0xffffff, 0);
   key.name = 'keyLight';
-  // castShadow never toggles at runtime: flipping it changes every lit material's program variant
-  // (0.6–1.3 s stall with buildings on a day/night scrub). When sun shadows are off (setting,
-  // sunset, night) shadow.intensity goes to 0 and the map stops refreshing instead. Trade-off: lit
-  // materials keep sampling the map; pre-compiling both variants would exceed 50 programs.
-  key.castShadow = !low;
-  key.shadow.intensity = 0;
-  let shadow = shadowKnobs(env.quality);
-  key.shadow.mapSize.set(shadow.mapSize, shadow.mapSize);
-  key.shadow.bias = -0.0004;
-  key.shadow.radius = 1.5;
-  key.shadow.camera.near = 1;
-  key.shadow.camera.far = LIGHT_DISTANCE * 2;
+  const sunShadow = createSunShadow(ctx, key, ci);
   scene.add(key, key.target);
-  // A new map size takes a dispose and reallocation of the map (same program); the frustum fit
-  // and normal bias follow on the next shadow update.
-  const offQuality = ctx.onQuality((q) => {
-    if (low) return;
-    const next = shadowKnobs(q);
-    if (next.mapSize !== shadow.mapSize) {
-      key.shadow.map?.dispose();
-      key.shadow.map = null;
-      key.shadow.mapSize.set(next.mapSize, next.mapSize);
-      resized = true;
-    }
-    shadow = next;
-    if (resized || sunShadowNow) renderer.shadowMap.needsUpdate = true;
-  });
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
   hemi.name = 'hemiLight';
@@ -91,7 +56,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   const sky = createSky();
   scene.add(sky.mesh);
-  const envMaps = createEnvMaps(renderer, low ? 64 : 256);
+  const envMaps = createEnvMaps(renderer, ci ? 64 : 256);
   let envKey: EnvKey | null = null;
 
   const moonDir = new THREE.Vector3();
@@ -103,58 +68,16 @@ export function init(ctx: Ctx): CityModuleInstance {
   env.fillFactor = 0;
   const skyFill = new THREE.Color(0, 0, 0);
   const skyFillRgb: [number, number, number] = [0, 0, 0];
+  const zenithRgb: [number, number, number] = [0, 0, 0];
   env.skyFill = skyFill;
-  const lastShadowSun = new THREE.Vector3(0, -1, 0);
-  let lastShadowFrame: ShadowFrame | null = null;
-  // Set when the map size changes: the next shadow update refits the bias and redraws the map
-  // while the frustum (and the light target) stays where it is.
-  let resized = false;
-  let secondsSinceShadow = 0;
-  let sunShadowNow = false;
-  const defaultRequest = ctx.requestShadowUpdate;
-  // 다른 모듈은 lighting 뒤에 update하므로 같은 프레임에 바로 다시 그린다. 그림자가 꺼져 있으면
-  // 다시 켜질 때 어차피 다시 그린다.
-  ctx.requestShadowUpdate = () => {
-    if (sunShadowNow) renderer.shadowMap.needsUpdate = true;
-  };
   let frame = 0;
   let pal: PaletteSample = paletteAt(env.timeOfDay);
   let palTime = env.timeOfDay;
 
-  function updateShadowCamera(dt: number): void {
-    const dist = camera.position.distanceTo(controls.target);
-    const f = shadowFrameFor(controls.target.x, controls.target.z, dist);
-    const changed =
-      resized ||
-      !lastShadowFrame ||
-      f.cx !== lastShadowFrame.cx ||
-      f.cz !== lastShadowFrame.cz ||
-      f.half !== lastShadowFrame.half;
-    if (changed) {
-      const sc = key.shadow.camera;
-      sc.left = -f.half;
-      sc.right = f.half;
-      sc.top = f.half;
-      sc.bottom = -f.half;
-      sc.updateProjectionMatrix();
-      // ~0.7 texel of normal offset kills acne on large flat roofs without peter-panning.
-      key.shadow.normalBias = ((2 * f.half) / shadow.mapSize) * 0.7;
-      lastShadowFrame = f;
-      resized = false;
-    }
-    secondsSinceShadow += dt;
-    const sunAngle = lastShadowSun.angleTo(env.sunDirection);
-    if (shouldRefreshShadow(changed, sunAngle, secondsSinceShadow, frame < 3, shadow.minInterval)) {
-      renderer.shadowMap.needsUpdate = true;
-      lastShadowSun.copy(env.sunDirection);
-      secondsSinceShadow = 0;
-    }
-  }
-
-  function apply(dt: number): void {
+  function apply(dt: number, warmup: boolean): void {
     const t = env.timeOfDay;
-    // paletteAt allocates; only resample when the time actually moved (never while locked).
     if (t !== palTime) {
+      // paletteAt는 할당하므로 시간이 바뀔 때만 다시 샘플
       pal = paletteAt(t);
       palTime = t;
     }
@@ -169,31 +92,21 @@ export function init(ctx: Ctx): CityModuleInstance {
     setSrgb(env.horizonColor, pal.horizonColor);
     setSrgb(env.skyColor, pal.skyColor);
     setSrgb(horizonAnti, pal.horizonAntiSun);
-    const zenith = env.skyColor;
-    fillColorAt(env.sunElevation, [zenith.r, zenith.g, zenith.b], NIGHT_FILL_AMBIENT, fillRgb);
-    fillColor.setRGB(fillRgb[0], fillRgb[1], fillRgb[2]);
-    skyFillAt(env.sunElevation, [zenith.r, zenith.g, zenith.b], DAY_SKY_FILL, skyFillRgb);
-    skyFill.setRGB(skyFillRgb[0], skyFillRgb[1], skyFillRgb[2]);
+    env.skyColor.toArray(zenithRgb);
+    fillColor.fromArray(fillColorAt(env.sunElevation, zenithRgb, NIGHT_FILL_AMBIENT, fillRgb));
+    skyFill.fromArray(skyFillAt(env.sunElevation, zenithRgb, DAY_SKY_FILL, skyFillRgb));
     env.neonGain = pal.neonGain;
     env.windowLitRatio = pal.windowLitRatio;
 
     const kl = keyLightAt(env.sunElevation, moonDir.y);
-    const sunShadow =
+    const showShadow =
       settings.shadows &&
-      shadow.sunShadows &&
+      sunShadow.allowed &&
       kl.body === 'sun' &&
       pal.shadows > 0.5 &&
       env.sunElevation > 0.02;
-    const shadowIntensity = sunShadow ? 1 : 0;
-    if (shadowIntensity !== key.shadow.intensity) {
-      key.shadow.intensity = shadowIntensity;
-      if (sunShadow) renderer.shadowMap.needsUpdate = true;
-    }
-    sunShadowNow = sunShadow;
-    // Shadow frustum first, so the light target below already sits on this frame's frustum.
-    if (sunShadow) updateShadowCamera(dt);
+    const center = sunShadow.update(dt, showShadow, warmup); // 광원 타깃보다 먼저 절두체를 맞춘다
     const dir = kl.body === 'sun' ? env.sunDirection : moonDir;
-    const center = lastShadowFrame ?? ORIGIN_FRAME;
     key.target.position.set(center.cx, 0, center.cz);
     key.position.copy(dir).multiplyScalar(LIGHT_DISTANCE).add(key.target.position);
     key.target.updateMatrixWorld();
@@ -207,16 +120,16 @@ export function init(ctx: Ctx): CityModuleInstance {
     renderer.toneMappingExposure = pal.toneMappingExposure * settings.exposureTrim * env.powerOn;
 
     const u = sky.uniforms;
-    setSrgb(u.uZenith.value, pal.skyColor);
-    setSrgb(u.uHorizon.value, pal.horizonColor);
+    u.uZenith.value.copy(env.skyColor);
+    u.uHorizon.value.copy(env.horizonColor);
     u.uHorizonAnti.value.copy(horizonAnti);
     setSrgb(u.uGlow.value, pal.cityGlow, pal.cityGlowIntensity);
     setSrgb(u.uGround.value, pal.fogColor);
     u.uSunDir.value.copy(env.sunDirection);
-    setSrgb(u.uSunColor.value, pal.sunColor);
+    u.uSunColor.value.copy(key.color);
     u.uSunVis.value = THREE.MathUtils.clamp((env.sunElevation + 0.03) / 0.06, 0, 1);
     u.uMoonDir.value.copy(moonDir);
-    setSrgb(u.uMoonColor.value, pal.sunColor);
+    u.uMoonColor.value.copy(key.color);
     u.uMoonVis.value = env.nightFactor * THREE.MathUtils.clamp(moonDir.y / 0.05, 0, 1);
 
     const k = envKeyAt(t);
@@ -232,17 +145,15 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.add(settings, 'dayMinutes', 1, 30, 0.5).name('day length (min)');
   folder.add(settings, 'paused').name('pause cycle');
   const shadowToggle = folder.add(settings, 'shadows').name('sun shadows');
-  if (low) shadowToggle.disable();
+  if (ci) shadowToggle.disable();
   folder.add(settings, 'exposureTrim', 0.5, 1.5, 0.01).name('exposure trim');
   for (const [label, time] of TIME_PRESETS) {
     folder.add({ go: () => (env.timeOfDay = time) }, 'go').name(label);
   }
   folder.close();
 
-  // Baking mid-session stalls a frame, so every key is baked at boot (the ci tier bakes lazily).
-  if (!low) envMaps.bakeAll();
-  // Other modules read env during their own init.
-  apply(0);
+  if (!ci) envMaps.bakeAll(); // 세션 중 굽기는 프레임을 멈추므로 부팅 때 모두 굽는다(ci는 지연)
+  apply(0, true); // 다른 모듈이 자기 init에서 env를 읽는다
 
   return {
     update(dt) {
@@ -252,12 +163,11 @@ export function init(ctx: Ctx): CityModuleInstance {
         settings.dayMinutes * 60,
         env.timeLocked || settings.paused,
       );
-      apply(dt);
+      apply(dt, frame < 3);
       frame++;
     },
     dispose() {
-      ctx.requestShadowUpdate = defaultRequest;
-      offQuality();
+      sunShadow.dispose();
       folder.destroy();
       scene.remove(key, key.target, hemi, sky.mesh);
       key.dispose();
@@ -265,7 +175,6 @@ export function init(ctx: Ctx): CityModuleInstance {
       sky.dispose();
       scene.environment = null;
       envMaps.dispose();
-      renderer.shadowMap.autoUpdate = true;
     },
   };
 }
