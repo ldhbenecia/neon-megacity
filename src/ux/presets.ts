@@ -10,6 +10,7 @@ import { CAMERA_LIMITS, cameraPreset, type CameraPreset } from '../core/query';
 import { cameraFloor, resolveCollision, targetFloor } from './collision';
 import { clamp } from '../city/math';
 import { fitPolar, type Pose } from './motion';
+import { poseInLimits, type UxQuery } from './query';
 
 export interface RigPreset extends Pose {
   key: number;
@@ -205,4 +206,20 @@ export function cinematicKeys(presets: readonly Pose[]): { positions: Vec3[]; ta
     });
   });
   return { positions, targets };
+}
+
+// 시작 자세: ?pose > ?district > ?cam > ?preset > 기본 프리셋. 하나라도 주어지면 결정적(인트로 돌리 없음).
+export function startPose(
+  q: Pick<UxQuery, 'pose' | 'district' | 'preset'>,
+  cam: CameraPreset | undefined,
+): { initial: Pose; deterministic: boolean } {
+  // safePose는 타깃을 카메라 쪽으로 내릴 수 있다(예: 바로 위 타깃).
+  const pose = q.pose ? safePose(LAYOUT, q.pose) : undefined;
+  const custom = pose && poseInLimits(pose) ? pose : undefined;
+  const district = q.district ? districtViewById(q.district) : undefined;
+  const deterministic =
+    custom !== undefined || district !== undefined || cam !== undefined || q.preset !== undefined;
+  const initial =
+    custom ?? district ?? (cam ? camPose(cam) : rigPreset(q.preset ?? DEFAULT_PRESET));
+  return { initial, deterministic };
 }

@@ -1,28 +1,15 @@
 import { smoothstep } from '../city/math';
 import type { CameraPreset } from '../core/query';
 import type { Ctx, Quality } from '../core/types';
-import { createCameraRig, type CameraRig, type RigDebug } from './cameraRig';
+import { createCameraRig, type CameraRig } from './cameraRig';
 import { createHud, type Hud } from './hud';
 import { nextFrame, reducedMotion } from './loader';
 import type { UserTier } from './quality';
-import { estimateMemory } from './memory';
-import { createPerf, type FrameStats, type Perf } from './perf';
-import {
-  LAYOUT,
-  buildingContaining,
-  riverSignedDistance,
-  riversideHalfAt,
-  zoneAt,
-} from '../city/layout';
-import {
-  camPose,
-  DEFAULT_PRESET,
-  districtViewById,
-  rigPreset,
-  rigPresets,
-  safePose,
-} from './presets';
-import { parseUxQuery, poseInLimits } from './query';
+import { createPerf, type Perf } from './perf';
+import { riverSignedDistance, riversideHalfAt, zoneAt } from '../city/layout';
+import { startPose } from './presets';
+import { parseUxQuery } from './query';
+import { installStatsHooks } from './statsHooks';
 import type { Ui } from './ui';
 
 export { createLoader, nextFrame } from './loader';
@@ -58,15 +45,7 @@ const POWER_S = 1.2;
 export function initUx(ctx: Ctx, opts: UxOptions): Ux {
   const q = parseUxQuery(window.location.search);
   const reduceMotion = reducedMotion();
-  // safePose may lower the target onto the camera (e.g. a target straight above it).
-  const pose = q.pose ? safePose(LAYOUT, q.pose) : undefined;
-  const custom = pose && poseInLimits(pose) ? pose : undefined;
-  const startDistrict = q.district ? districtViewById(q.district) : undefined;
-  const deterministic =
-    custom !== undefined ||
-    startDistrict !== undefined ||
-    opts.cam !== undefined ||
-    q.preset !== undefined;
+  const { initial, deterministic } = startPose(q, opts.cam);
   const hud = createHud({
     visible: q.hud,
     onDeselect: () => rig.select(null),
@@ -75,13 +54,6 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       else if (rig.mode === 'cinematic') rig.setCinematic(false);
     },
   });
-  const initial = custom
-    ? custom
-    : startDistrict
-      ? startDistrict
-      : opts.cam
-        ? camPose(opts.cam)
-        : rigPreset(q.preset ?? DEFAULT_PRESET);
   const rig = createCameraRig(ctx, {
     initial,
     dollyIn: !deterministic,
@@ -127,37 +99,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       setUiState('failed');
     });
 
-  // ?stats only: frames rendered with the camera inside a building volume (tells a collision
-  // miss apart from a rendering fault when the screen goes black).
-  const inside: { frames: number; last: number | null; at: number[] | null; mode: string | null } =
-    {
-      frames: 0,
-      last: null,
-      at: null,
-      mode: null,
-    };
-  if (q.stats) {
-    window.__hangang = {
-      stats: (): FrameStats => perf.stats(),
-      camera: (): RigDebug => rig.debug(),
-      memory: () => estimateMemory(ctx),
-      preset: (key: number) => {
-        if (!Number.isInteger(key) || key < 1 || key > rigPresets().length) {
-          throw new RangeError(`no rig preset ${key}`);
-        }
-        const { position, target } = rigPreset(key);
-        return { position: { ...position }, target: { ...target } };
-      },
-      buildingPoint: () => rig.buildingPoint(),
-      inside: () => ({ ...inside, at: inside.at && [...inside.at] }),
-      resetInside: () => {
-        inside.frames = 0;
-        inside.last = null;
-        inside.at = null;
-        inside.mode = null;
-      },
-    };
-  }
+  const statsHooks = q.stats ? installStatsHooks(ctx, rig, perf) : null;
 
   let districtFor = 0;
   let power: { t: number } | null = null;
@@ -207,16 +149,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
         hud.setDistrict(zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : '');
         ui?.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
       }
-      if (q.stats) {
-        const p = ctx.camera.position;
-        const id = buildingContaining(LAYOUT, p.x, p.y, p.z);
-        if (id !== null) {
-          inside.frames++;
-          inside.last = id;
-          inside.at = [p.x, p.y, p.z];
-          inside.mode = rig.mode;
-        }
-      }
+      statsHooks?.afterUpdate();
     },
     frameStart() {
       perf.frameStart();
@@ -230,7 +163,7 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       rig.dispose();
       hud.dispose();
       perf.dispose();
-      delete window.__hangang;
+      statsHooks?.dispose();
     },
   };
 }
