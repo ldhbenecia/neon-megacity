@@ -5,7 +5,6 @@ import { setInstanceAttributes, toInstanced } from './geom';
 import type { NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 
-/** Jets per deck side; the one knob a lower quality tier turns down. */
 export const FOUNTAIN_JETS_PER_SIDE = 48;
 const END_INSET = 8;
 const ARC_SEGMENTS = 20;

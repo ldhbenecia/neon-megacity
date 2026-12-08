@@ -104,7 +104,11 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     // style.css dims the static controls while loading and hides them if the chunk never comes,
     // so no button sits on screen without a handler.
     if (hudRoot) hudRoot.dataset.ui = state;
-    document.getElementById('panel-toggle')?.toggleAttribute('aria-disabled', state !== 'ready');
+    const toggle = document.getElementById('panel-toggle');
+    toggle?.toggleAttribute('aria-disabled', state !== 'ready');
+    // pointer-events만으로는 키보드 포커스와 입력이 막히지 않는다.
+    toggle?.toggleAttribute('inert', state !== 'ready');
+    document.getElementById('timeline')?.toggleAttribute('inert', state !== 'ready');
   };
   setUiState('loading');
   // One retry: a flaky network, or a tab left open across a deploy, can miss the hashed chunk once.

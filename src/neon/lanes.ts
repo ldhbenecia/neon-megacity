@@ -40,7 +40,7 @@ export function resample(pts: readonly Vec3[], n: number): { points: Vec3[]; len
   const out: Vec3[] = [];
   let j = 0;
   for (let k = 0; k < n; k++) {
-    const s = (length * k) / (n - 1);
+    const s = n > 1 ? (length * k) / (n - 1) : 0;
     while (j < pts.length - 2 && (cum[j + 1] ?? 0) < s) j++;
     const a = pts[j] as Vec3;
     const b = pts[j + 1] ?? a;
@@ -146,6 +146,7 @@ export function railPaths(
         const p = t.points[k - 1];
         if (p) len += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
       });
+      if (len < 2) return;
       const r = resample([...t.points], Math.min(RAIL_MAX_SAMPLES, Math.ceil(len / 2) + 1));
       out.push({
         id: `rail-${id}-${i}`,
