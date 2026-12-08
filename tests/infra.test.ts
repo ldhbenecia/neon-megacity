@@ -438,7 +438,8 @@ describe('infra: whole build', () => {
       parts.steel.triangleCount +
       parts.markings.triangleCount +
       parts.glow.triangleCount +
-      parts.wash.triangleCount;
+      parts.wash.triangleCount +
+      parts.tube.triangleCount;
     // Instanced: columns 14 tris (+ caps), beams 12, points 8.
     const instanced = parts.columns.length * 28 + parts.beams.length * 12 + parts.points.length * 8;
     const detailTris = (d: BridgeDetail) =>

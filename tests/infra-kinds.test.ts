@@ -15,11 +15,13 @@ import {
   railTracks,
   spanList,
   type BridgeFrame,
+  stationPlan,
 } from '../src/infra/bridges';
 import { trussPlanes } from '../src/infra/bridgeTrusses';
 import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
 import { deckRings, hwPath, sparseRings, visiblePoints } from '../src/infra/highways';
+import { GUIDE_TOP, STATION_LEN } from '../src/infra/maglev';
 import type { MeshData } from '../src/infra/mesh';
 import { createParts, type InfraParts } from '../src/infra/parts';
 import { DECK_THICKNESS } from '../src/infra/profile';
@@ -68,8 +70,12 @@ describe('infra kinds: layout v3 bridges', () => {
         });
         expect(ids, `${id} at ${s}`).toContain('nodeul');
       }
+      // Only 한강철교's maglev station (roof, columns, lift cores) stands there, no truss.
+      const st = stationPlan(b, f)?.plan;
+      const inStation = (s: number): boolean =>
+        st !== undefined && Math.abs(s - st.s) <= STATION_LEN / 2 + 3 + 1e-6;
       const over = sy(build(b).steel, f).filter(
-        ([s, y]) => s > isl!.s0 + 1 && s < isl!.s1 - 1 && y > b.deckY + 2,
+        ([s, y]) => s > isl!.s0 + 1 && s < isl!.s1 - 1 && y > b.deckY + 2 && !inStation(s),
       );
       expect(over, id).toHaveLength(0);
     }
@@ -161,7 +167,7 @@ describe('infra: geometry neon matches (InfraApi)', () => {
     for (const b of LAYOUT.bridges) if (!b.rail) expect(count[b.id], b.id).toBe(0);
     const cd = bridge('br-cheongdam');
     for (const t of railTracks(cd)) {
-      for (const p of t) expect(p[1]).toBeCloseTo(cd.lowerDeckY! + 0.41, 9);
+      for (const p of t) expect(p[1]).toBeCloseTo(cd.lowerDeckY! + GUIDE_TOP, 9);
     }
     // 동호대교's tracks sit inside its center bed, on the deck and its ramps.
     const dh = bridge('br-dongho');
@@ -169,8 +175,8 @@ describe('infra: geometry neon matches (InfraApi)', () => {
     for (const t of railTracks(dh)) {
       const l = (t[0]![0] - f.mid[0]) * f.v[0] + (t[0]![2] - f.mid[2]) * f.v[2];
       expect(Math.abs(l)).toBeLessThan(4);
-      expect(Math.max(...t.map((p) => p[1]))).toBeCloseTo(dh.deckY + 0.46, 9);
-      expect(Math.min(...t.map((p) => p[1]))).toBeLessThan(1);
+      expect(Math.max(...t.map((p) => p[1]))).toBeCloseTo(dh.deckY + GUIDE_TOP, 9);
+      expect(Math.min(...t.map((p) => p[1]))).toBeLessThan(1 + GUIDE_TOP);
     }
   });
 
