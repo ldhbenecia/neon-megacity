@@ -7,10 +7,10 @@ import { COLUMN_TEXT_W, GlowMode, glowMaterial } from './glow';
 import type { NeonUniforms } from './glsl';
 import { skyHoloSpots, type SkyHolo } from './skyHolo';
 
-const COL_W = 256; // 세로 글자 칸
+const COL_W = 128; // 세로 글자 칸
 const BAND_W = 512;
-const TEX_H = 1024;
-const BAND_ROW = 128;
+const TEX_H = 512;
+const BAND_ROW = 64;
 
 // squash: 칸의 세로 m/px가 가로보다 커서 글자를 눌러 그려야 월드에서 정사각형이 된다
 function drawColumn(g: CanvasRenderingContext2D, x0: number, text: string, squash: number): void {
@@ -31,8 +31,8 @@ function drawBand(g: CanvasRenderingContext2D, y0: number, text: string): void {
   const x0 = COL_W * 4;
   g.font = `600 ${BAND_ROW * 0.55}px ${FONT}`;
   g.fillText(text, x0 + BAND_W / 2, y0 + BAND_ROW / 2, BAND_W * 0.9);
-  g.fillRect(x0, y0 + 6, BAND_W, 3);
-  g.fillRect(x0, y0 + BAND_ROW - 9, BAND_W, 3);
+  g.fillRect(x0, y0 + 3, BAND_W, 2);
+  g.fillRect(x0, y0 + BAND_ROW - 5, BAND_W, 2);
 }
 
 // 기둥은 왼쪽 COL_W 칸 넷, 띠는 오른쪽 BAND_W 폭의 행
