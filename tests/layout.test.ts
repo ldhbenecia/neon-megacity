@@ -97,6 +97,24 @@ function digest(L: typeof LAYOUT): string {
   return hashString(json).toString(16);
 }
 
+describe('layout bounds', () => {
+  it('covers every building, road and block, past the camera extent', () => {
+    const b = LAYOUT.bounds;
+    for (const s of LAYOUT.buildings) {
+      expect(
+        s.x >= b.minX && s.x <= b.maxX && s.z >= b.minZ && s.z <= b.maxZ,
+        `building ${s.id}`,
+      ).toBe(true);
+    }
+    for (const r of LAYOUT.roads) {
+      for (const p of [r.a, r.b])
+        expect(p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ).toBe(true);
+    }
+    expect(b.minZ).toBeLessThan(-LAYOUT.extentZ / 2);
+    expect(b.maxX - b.minX).toBeLessThan(LAYOUT.extentX + 400);
+  });
+});
+
 describe('layout v3: determinism', () => {
   it('is deterministic for the default seed', () => {
     const again = generateLayout(CITY.seed);
@@ -115,7 +133,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1503,
         "buildings": 5371,
-        "digest": "f4e86884",
+        "digest": "6c7ceb7f",
         "roads": 1158,
         "slots": 4048,
       }

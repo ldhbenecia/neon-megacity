@@ -394,10 +394,18 @@ export interface StreetSlot {
   seed: number;
 }
 
+export interface Bounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export interface Layout {
   seed: number;
-  extentX: number;
+  extentX: number; // 카메라, 안개, 구름, 네온 예산이 쓰는 지도 크기. 내용은 이보다 넓게 깔린다
   extentZ: number;
+  bounds: Bounds; // 건물, 도로, 블록이 실제로 놓인 범위(m)
   districts: DistrictZone[];
   river: River;
   bridges: Bridge[];
