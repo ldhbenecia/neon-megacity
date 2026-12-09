@@ -3,6 +3,7 @@ import {
   isNorthOfRiver,
   surfaceHeight,
   type DistrictZone,
+  type Landmark,
   type Layout,
   type Vec3,
 } from '../city/layout';
@@ -151,6 +152,39 @@ export function districtViews(): readonly DistrictView[] {
 
 export function districtViewById(id: string): DistrictView | undefined {
   return districtViews().find((d) => d.id === id);
+}
+
+export interface LandmarkView extends Pose {
+  id: string;
+  name: string;
+  north: boolean;
+  buildingId: number | null;
+}
+
+export function landmarkView(L: Layout, lm: Landmark): LandmarkView {
+  const north = isNorthOfRiver(lm.x, lm.z);
+  const size = Math.max(lm.h, Math.hypot(lm.w, lm.d), 60);
+  const back = clamp(size * 1.4 + 120, 220, 900);
+  const ty = surfaceHeight(lm.x, lm.z) + lm.h * 0.4;
+  const pose: Pose = {
+    position: { x: lm.x, y: ty + back * 0.5, z: lm.z + (north ? 1 : -1) * back },
+    target: { x: lm.x, y: ty, z: lm.z },
+  };
+  for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
+  return { id: lm.id, name: lm.name, north, buildingId: lm.buildingId, ...safePose(L, pose) };
+}
+
+let landmarkCache: LandmarkView[] | null = null;
+
+export function landmarkViews(): readonly LandmarkView[] {
+  landmarkCache ??= LAYOUT.landmarks
+    .map((l) => landmarkView(LAYOUT, l))
+    .sort((a, b) => a.target.x - b.target.x);
+  return landmarkCache;
+}
+
+export function landmarkViewById(id: string): LandmarkView | undefined {
+  return landmarkViews().find((l) => l.id === id);
 }
 
 let cache: RigPreset[] | null = null;

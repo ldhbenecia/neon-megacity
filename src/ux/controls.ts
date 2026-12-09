@@ -13,7 +13,7 @@ import { createMinimap } from './minimap';
 import type { Perf } from './perf';
 import { districtViewById } from './presets';
 import { listen } from './dom';
-import { buildDistrictChips, buildPresetChips } from './panelChips';
+import { buildDistrictChips, buildLandmarkChips, buildPresetChips } from './panelChips';
 import { wireQuality } from './panelQuality';
 import { wireTimeline } from './panelTimeline';
 import { wireWeather } from './panelWeather';
@@ -87,11 +87,21 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
     if (compact.matches) setPanel(false);
   };
 
+  const goLandmark = (id: string): void => {
+    rig.goLandmark(id);
+    if (compact.matches) setPanel(false);
+  };
+
   const viewDir = new Vector3();
   const minimapCanvas = document.getElementById('minimap');
   const minimap =
     minimapCanvas instanceof HTMLCanvasElement
-      ? createMinimap(minimapCanvas, goDistrict, (id) => districtViewById(id) !== undefined)
+      ? createMinimap(
+          minimapCanvas,
+          goDistrict,
+          (id) => districtViewById(id) !== undefined,
+          goLandmark,
+        )
       : null;
   if (minimap) cleanup.push(() => minimap.dispose());
   const districtRoot = document.getElementById('district-chips');
@@ -100,6 +110,14 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   if (districtGroup instanceof HTMLDetailsElement && compact.matches) districtGroup.open = false;
   const districtChips = buildDistrictChips(districtRoot, goDistrict, on);
   cleanup.push(() => districtChips.dispose());
+  const landmarkGroup = document.getElementById('landmark-group');
+  if (landmarkGroup instanceof HTMLDetailsElement && compact.matches) landmarkGroup.open = false;
+  const landmarkChips = buildLandmarkChips(
+    document.getElementById('landmark-chips'),
+    goLandmark,
+    on,
+  );
+  cleanup.push(() => landmarkChips.dispose());
 
   const swAnalytics = document.getElementById('sw-analytics');
   // DNT/GPC 방문자는 보내는 것이 없으므로 스위치를 숨긴다.
