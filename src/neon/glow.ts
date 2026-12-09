@@ -32,6 +32,7 @@ export const GlowMode = {
   fountain: 4,
   paint: 5,
   drone: 6,
+  lane: 7,
 } as const;
 export type GlowMode = (typeof GlowMode)[keyof typeof GlowMode];
 const DRONE_CYCLE = 48; // s, 한강 → 서울 2088 → 원 → 흩어짐 → 한강
@@ -102,6 +103,10 @@ const VERTEX = /* glsl */ `
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
       vFace = smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
+    } else if (uMode > 6.5) {
+      mvPosition = viewMatrix * vec4(position, 1.0); // 월드 좌표 그대로인 비인스턴스 띠
+      vUv = uv;
+      vFade = 1.0 - smoothstep(500.0, 1400.0, length(cameraPosition - position)); // 전경에서는 선으로 보이지 않게
     } else if (uMode > 5.5) {
       // iPos.xyz, iColor.xyz, iRect.xyz = 대형 세 개의 자리, iParam.xyz = 흩어진 자리, iPos.w = 시드
       float seed = iPos.w;
@@ -235,6 +240,14 @@ const FRAGMENT = /* glsl */ `
       float scan = 0.55 + 0.45 * step(0.5, fract(vWorldY / 0.4));
       vec3 col = mix(tex, uTint * lum, 0.35) * 3.0;
       float a = vParam.y * scan * smoothstep(0.03, 0.25, lum) * vPower * uGain * abs(vFace);
+      gl_FragColor = vec4(col * a, 1.0);
+    } else if (uMode > 6.5) {
+      if (vFade <= 0.0) discard;
+      float across = exp(-vUv.x * vUv.x * 3.0);
+      float s = fract(vUv.y / 80.0 - uTime * 0.35 * uMotion);
+      float pulse = smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.12, 0.5, s));
+      vec3 col = mix(uGlowA, uGlowB, 0.3 + 0.3 * sin(vUv.y * 0.004));
+      float a = (0.012 + 0.07 * pulse) * across * vFade * smoothstep(0.45, 0.85, uNight) * uPower;
       gl_FragColor = vec4(col * a, 1.0);
     } else if (uMode > 5.5) {
       float d = dot(vUv, vUv);
