@@ -114,7 +114,7 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     for (const b of around('yeouido-gold', 75)) {
       expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(60);
     }
-    for (const id of ['yeouido-assembly']) {
+    for (const id of ['yeouido-assembly', 'sangam-stadium', 'jamsil-stadium']) {
       expect(around(id, 100), id).toEqual([]);
     }
   });

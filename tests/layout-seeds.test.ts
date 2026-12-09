@@ -153,7 +153,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       'apt-ichon': 5,
       'apt-banpo': 20,
       'apt-apgu': 7,
-      'apt-jamsil': 7,
+      'apt-jamsil': 4, // 잠실종합운동장 둘레 광장이 강변 슬래브 몇 동을 비운다
       'apt-gwangjin': 18,
     };
     for (const [id, n] of Object.entries(min)) expect(slabs(id), id).toBeGreaterThanOrEqual(n);

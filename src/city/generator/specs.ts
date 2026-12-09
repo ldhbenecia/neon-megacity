@@ -79,6 +79,8 @@ const LANDMARK_FLOORS: Partial<Record<LandmarkId, number>> = { 'yeouido-gold': 6
 const LANDMARK_YARD: Partial<Record<LandmarkId, number>> = {
   'yeouido-assembly': 130,
   'yeouido-gold': 75, // 동쪽 끝 한강변에 홀로 선다
+  'sangam-stadium': 120, // 부지 반대각선 71 + 광장 약 50
+  'jamsil-stadium': 120,
 };
 
 export function buildSpecs(
