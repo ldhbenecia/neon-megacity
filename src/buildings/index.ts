@@ -109,6 +109,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     update(dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio * params.litScale;
       uniforms.uNight.value = env.nightFactor;
+      uniforms.uLamps.value = env.lampsOn;
       fillColorOrNight(env, uniforms.uFillColor.value);
       if (env.skyFill) uniforms.uSkyFill.value.copy(env.skyFill);
       else uniforms.uSkyFill.value.setRGB(0, 0, 0);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceTime,
   dayFactorAt,
+  lampsOnAt,
   envKeyAt,
   fillColorAt,
   fillFactorAt,
@@ -245,5 +246,15 @@ describe('day sky fill (env.skyFill)', () => {
     const mid = skyFillAt(0.52, sky, 0.35);
     expect(Math.max(...mid)).toBeGreaterThan(0);
     expect(Math.max(...mid)).toBeLessThan(0.35);
+  });
+});
+
+describe('lampsOnAt', () => {
+  it('is off at noon, on at night, and already half on at the sunset key', () => {
+    expect(lampsOnAt(sunDirectionAt(0.5).y)).toBe(0);
+    expect(lampsOnAt(sunDirectionAt(0.02).y)).toBe(1);
+    const sunset = lampsOnAt(sunDirectionAt(0.76).y);
+    expect(sunset).toBeGreaterThan(0.4);
+    expect(sunset).toBeGreaterThan(1 - dayFactorAt(sunDirectionAt(0.76).y));
   });
 });

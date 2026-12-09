@@ -4,7 +4,6 @@ import { LANDMARK_DEFS } from '../landmarks';
 import { onBridge } from '../highways';
 import { clamp, obbCorners, obbOverlap, toLocal, type Obb } from '../math';
 import {
-  HALF_X,
   TALL_GROUND,
   TALL_H,
   bankPoint,
@@ -17,6 +16,7 @@ import { PALACE_BUILDINGS, palaceCenter } from '../palace';
 import type { Bridge, DistrictZone, LandmarkId, Vec2 } from '../types';
 import { type MegaPlan, MAX_SLENDER, crowdsLandmark, TOWER_GAP } from './megaPlan';
 import { LotBook } from './lotBook';
+import { riverSweep } from './ground';
 
 export const MEDIA_SLABS = 8;
 
@@ -216,7 +216,7 @@ export function mediaRow(book: LotBook, zone: DistrictZone, rng: Rng): void {
 export function riversidePavilions(book: LotBook, bridges: readonly Bridge[], rng: Rng): void {
   const riverside = zoneById('riverside');
   for (const side of [-1, 1] as const) {
-    for (let x = -HALF_X + 50; x <= HALF_X - 50; x += 90) {
+    for (const x of riverSweep(50, 90)) {
       if (!rng.chance(0.55)) continue;
       const f = riverFrame(x);
       const p = bankPoint(x, side, 9.5);

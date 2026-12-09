@@ -12,7 +12,7 @@ import {
   type Style,
   type V3,
 } from './builder';
-import { gateTower } from './gyeongbok';
+import { gateTower, wash } from './gyeongbok';
 import {
   beacon,
   cross,
@@ -322,7 +322,6 @@ export function palaceWall(
   if (len < 0.5) return;
   const n = Math.max(1, Math.ceil(len / 16));
   const rot = Math.atan2(-(b.z - a.z), b.x - a.x);
-  const wall = plain(0x5a5650, 0.9);
   const tile = plain(0x1a1d1f, 0.6);
   for (let i = 0; i < n; i++) {
     const at = (k: number): P2 => ({
@@ -333,7 +332,16 @@ export function palaceWall(
     if (gate(at(i), at(i + 1))) continue;
     const seg = len / n;
     const y0 = ground(p.x, p.z) - 0.6;
-    g.box(p.x, y0, p.z, seg + 0.6, height + 0.6, width, rot, wall);
+    g.box(
+      p.x,
+      y0,
+      p.z,
+      seg + 0.6,
+      height + 0.6,
+      width,
+      rot,
+      wash(0x5a5650, y0 + 0.6, 3.2, height * 0.35),
+    );
     g.box(p.x, y0 + height + 0.6, p.z, seg + 0.6, 0.5, width + 0.8, rot, tile);
   }
 }
@@ -372,7 +380,7 @@ function stationHall(c: Ctx): void {
   const y0 = spec.baseY;
   const W = spec.w;
   const D = spec.d;
-  const brick = plain(SEOUL_COLORS.brick[0], 0.85);
+  const brick = wash(SEOUL_COLORS.brick[0], spec.baseY, 3.2, spec.h * 0.16);
   const trim = plain(0xb8b0a0, 0.8);
   const slate = plain(0x3a3f44, 0.7);
   const bodyH = H * 0.5;

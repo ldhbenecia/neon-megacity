@@ -1,7 +1,7 @@
-import { ZONES, zoneAt, zoneBank } from '../districts';
+import { EDGE_ZONE_IDS, ZONES, zoneAt, zoneBank } from '../districts';
 import { MAX_DECK_THICKNESS, MIN_ROAD_CLEARANCE, bridgeDeckY } from '../highways';
 import { toLocal, type Obb } from '../math';
-import { terrainHeight, waterClear } from '../river';
+import { HALF_X, terrainHeight, waterClear } from '../river';
 import type { Bridge, DistrictZone, NamedRoad, Road, RoadKind, Vec2 } from '../types';
 import {
   zoneRng,
@@ -26,6 +26,7 @@ function clipLine(
 ): { a: Vec2; b: Vec2 }[] {
   const runs: { a: Vec2; b: Vec2 }[] = [];
   const half = zone.roadWidth / 2 + 1;
+  const edge = EDGE_ZONE_IDS.has(zone.id); // 확장한 끝 구역 도로는 지도 경계에서 끝낸다
   let start: number | null = null;
   const at = (t: number): Vec2 =>
     along === 'v' ? gridToWorld(zone, fixed, t) : gridToWorld(zone, t, fixed);
@@ -45,6 +46,7 @@ function clipLine(
     const p = at(t);
     const inside =
       i <= n &&
+      (!edge || Math.abs(p.x) <= HALF_X - 6) &&
       zoneAt(p.x, p.z).id === zone.id &&
       edgesOk(p) &&
       !inKeepout(keepout, p.x, p.z, half) &&

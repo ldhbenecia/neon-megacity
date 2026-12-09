@@ -60,6 +60,15 @@ export async function waitForCity(page: Page, minFrames = 3): Promise<void> {
   );
 }
 
+/** Waits for text that the frame loop writes (HUD clock): as long as frames take, not expect's default timeout. */
+export async function waitText(page: Page, selector: string, text: string): Promise<void> {
+  await page.waitForFunction(
+    ([sel, want]) => document.querySelector(sel)?.textContent === want,
+    [selector, text] as const,
+    { timeout: WAIT_MS },
+  );
+}
+
 export async function frameCount(page: Page): Promise<number> {
   return page.evaluate(() => window.__city?.frames ?? 0);
 }

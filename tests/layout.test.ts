@@ -39,6 +39,7 @@ import {
   deckHeightAt,
   districtAt,
   highwaySamples,
+  isNorthOfRiver,
   raycastBuildings,
   ridgeHeight,
   riverSignedDistance,
@@ -79,6 +80,9 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
+import { EAST_EDGE_X, EDGE_ZONE_IDS, WEST_EDGE_X } from '../src/city/districts';
+import { CORE_HALF_X } from '../src/city/constants';
+import { riverSweep } from '../src/city/generate';
 
 const EPS = 1e-6;
 const B = LAYOUT.buildings;
@@ -109,11 +113,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1387,
-        "buildings": 5380,
-        "digest": "7a1782a7",
-        "roads": 1120,
-        "slots": 3314,
+        "blocks": 1405,
+        "buildings": 5397,
+        "digest": "4671c9ae",
+        "roads": 1137,
+        "slots": 3821,
       }
     `);
   });
@@ -129,6 +133,60 @@ describe('layout v3: determinism', () => {
       expect(bl.id).toBe(i);
       for (const id of bl.buildingIds) expect(B[id]!.blockId).toBe(i);
     });
+  });
+});
+
+describe('layout v3: midtown relief', () => {
+  it('구로 mixes low blocks and a height peak instead of an even grid', () => {
+    const g = B.filter((b) => b.zoneId === 'guro');
+    const low = g.filter((b) => b.h < 25).length / g.length;
+    expect(low).toBeGreaterThan(0.15);
+    const means = LAYOUT.blocks
+      .filter((bl) => bl.zoneId === 'guro')
+      .map((bl) => bl.buildingIds.reduce((s, id) => s + B[id]!.h, 0) / bl.buildingIds.length);
+    expect(Math.max(...means) / Math.min(...means)).toBeGreaterThan(4);
+  });
+});
+
+describe('layout v3: west extension', () => {
+  it('fills the new strips south of the river with 마곡, 강서 and 고덕·천호 inside the map', () => {
+    for (const [id, west, min] of [
+      ['magok', true, 10],
+      ['gangseo', true, 6],
+      ['gangdong', false, 15],
+    ] as const) {
+      const zb = B.filter((b) => b.zoneId === id);
+      expect(zb.length, id).toBeGreaterThan(min);
+      for (const b of zb) {
+        if (west) expect(b.x).toBeLessThan(WEST_EDGE_X + 1);
+        else expect(b.x).toBeGreaterThan(EAST_EDGE_X - 150); // 강동은 옛 자리(x 1850..)도 덮는다
+        expect(Math.abs(b.x)).toBeLessThan(CITY.halfX);
+        expect(isNorthOfRiver(b.x, b.z)).toBe(false);
+      }
+    }
+    expect(B.some((b) => b.zoneId === 'botanic')).toBe(false);
+  });
+
+  it('ends the edge-zone roads at the map edge', () => {
+    for (const r of LAYOUT.roads.filter((x) => EDGE_ZONE_IDS.has(x.zoneId))) {
+      expect(Math.max(Math.abs(r.a.x), Math.abs(r.b.x))).toBeLessThan(CITY.halfX);
+    }
+  });
+
+  it('classifies the old overhang as before: beyond the old edge it clamps to the old map', () => {
+    expect(zoneAt(-2090, 1000).id).toBe(zoneAt(-1999, 1000).id);
+    expect(zoneAt(2150, -1100).id).toBe(zoneAt(1999, -1100).id);
+    expect(zoneAt(-2150, 1000).id).toBe('gangseo');
+    expect(zoneAt(2150, 1000).id).toBe('gangdong');
+    expect(zoneAt(2150, -1100).id).not.toBe('gangdong');
+  });
+
+  it('sweeps the old river range first, then the new ends', () => {
+    const xs = riverSweep(40, 75);
+    const core = xs.filter((x) => Math.abs(x) <= CORE_HALF_X - 40);
+    expect(xs.slice(0, core.length)).toEqual(core);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(-CITY.halfX + 40);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(CITY.halfX - 40);
   });
 });
 
@@ -250,7 +308,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
       'hw-naebu-e-ramp',
     ]);
     expect(LAYOUT.ridges.map((r) => r.radius)).toEqual([3200, 4800, 7000]);
-    expect(LAYOUT.extentX).toBe(4000);
+    expect(LAYOUT.extentX).toBe(4400);
     expect(LAYOUT.extentZ).toBe(2600);
     expect(LAYOUT.namedRoads.map((r) => r.name)).toContain('테헤란로');
     expect(LAYOUT.islands.map((i) => i.id)).toEqual([
