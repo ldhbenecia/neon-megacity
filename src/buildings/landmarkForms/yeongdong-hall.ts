@@ -1,8 +1,9 @@
 import { NEON } from '../../core/palette';
 import type { BuildingSpec, Side } from '../../city/types';
 import type { Style } from '../builder';
-import { SEOUL_COLORS, frame } from '../seoul';
-import { band, glow, plain, rectOutline, type P2 } from '../shapes';
+import { frame } from '../seoul';
+import { FACADE } from '../params';
+import { band, glow, plain, rectOutline, style, type P2 } from '../shapes';
 import type { LandmarkCtx } from './kit';
 
 const NORMAL: Record<Side, P2> = {
@@ -126,7 +127,15 @@ export function yeongdongHall(c: LandmarkCtx): void {
     band(g, pod, y0 + 0.8, 3.2, 0.06, glow(NEON.windowWarm.hex, 0.55)); // 상점가 유리 띠, 밤에 기단 둘레가 읽히게
   }
   const m = coexMediaWrap(spec, lv === 2 ? 2 : 6);
-  ribbon(c, m.path, m.y0, m.y1, plain(SEOUL_COLORS.screenOff, 0.25));
+  const led = style(FACADE.curtain, 0x22303a, {
+    cellW: 1.6,
+    cellH: 1.6,
+    winW: 1.3,
+    winH: 1.2,
+    lit: 0.85,
+    seed: 88,
+  }); // 꺼진 LED 판: 낮엔 반사 유리, 밤엔 옅은 픽셀 격자
+  ribbon(c, m.path, m.y0, m.y1, led);
   if (lv === 2) return;
   const lift = m.path.map((p, i) => {
     const q = m.path[Math.min(i + 1, m.path.length - 1)] as P2;
