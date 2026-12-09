@@ -6,8 +6,8 @@ import { ZONES } from '../city/districts';
 import type { Archetype, BuildingSpec, DistrictKind, Side } from '../city/types';
 import type { Quality } from '../core/types';
 
-// Shader type ids decoded in facadeMaterial.ts.
 export const FACADE = {
+  // 셰이더가 읽는 type id
   plain: 0,
   curtain: 1,
   punched: 2,
@@ -50,11 +50,9 @@ const BASE_ARCHETYPES = [
   'showroomBox',
 ] as const;
 
-/** Archetypes this module has dedicated geometry for. */
 export type BaseArchetype = Extract<Archetype, (typeof BASE_ARCHETYPES)[number]>;
 
-// Archetypes from newer layouts without geometry yet draw as a base form by height.
-// A Map, so prototype keys like 'constructor' never match.
+// 객체가 아니라 Map이어야 'constructor' 같은 프로토타입 키에 걸리지 않음
 const BASE_OF = new Map<string, BaseArchetype>(BASE_ARCHETYPES.map((a) => [a, a] as const));
 
 export function baseArchetype(spec: Pick<BuildingSpec, 'archetype' | 'h'>): BaseArchetype {
@@ -109,14 +107,12 @@ export function windowStyle(
         ? { type: FACADE.punched, cellW: 3, winW: 2.2, winH: 1.5 }
         : { type: FACADE.plain, cellW: 3, winW: 0, winH: 0 };
     case 'brickWarehouse':
-      // Blind brick walls (the back, and the sides of every other building) carry painted signs.
       return role === 'back' || (role === 'side' && seed % 2 === 0)
         ? { type: FACADE.brick, cellW: 4.5, winW: 0, winH: 0 }
         : { type: FACADE.brick, cellW: 4.5, winW: 2.2, winH: 2.6 };
   }
 }
 
-/** A wall drawn without any window cells. */
 export function isBlankStyle(ws: WindowStyle): boolean {
   return ws.type === FACADE.plain || ws.winW <= 0;
 }
@@ -128,7 +124,6 @@ export function fitCells(width: number, target: number): { count: number; cellW:
 
 export const NIGHT_MEDIAN_LIT = 0.32;
 
-// v3 kinds light like their closest v2 kind; the palace and parks stay dark.
 export function districtLitFactor(kind: DistrictKind): number {
   if (isUnbuilt(kind)) return 0;
   const d = baseKindOf(kind);
@@ -179,8 +174,6 @@ export function columnOffsets(width: number, maxSpan = 24): number[] {
   return Array.from({ length: n + 1 }, (_, i) => -width / 2 + (width * i) / n);
 }
 
-export const sideNormalXZ: (side: Side, rotY: number) => { x: number; z: number } = sideNormal;
-
 export const OPPOSITE: Record<Side, Side> = { px: 'nx', nx: 'px', pz: 'nz', nz: 'pz' };
 
 export function faceRole(
@@ -191,7 +184,7 @@ export function faceRole(
     const longIsX = spec.w >= spec.d;
     const isLong = longIsX ? side === 'pz' || side === 'nz' : side === 'px' || side === 'nx';
     if (!isLong) return 'gable';
-    return sideNormalXZ(side, spec.rotY).z >= 0 ? 'south' : 'north';
+    return sideNormal(side, spec.rotY).z >= 0 ? 'south' : 'north';
   }
   if (side === spec.front) return 'front';
   if (side === OPPOSITE[spec.front]) return 'back';
@@ -199,13 +192,8 @@ export function faceRole(
 }
 
 export const LOD_DISTANCES = [0, 380, 1100] as const;
-/** LOD0 radius on the medium tier (high uses LOD_DISTANCES[1]). */
 export const LOD0_MEDIUM = 250;
 
-/**
- * LOD start distances per quality tier (perf design #66). 'ci' and 'low' build no LOD0, so no
- * interior mapping either ('ci' also pulls LOD2 in); medium pulls LOD0 in to 250 m.
- */
 export function lodDistancesFor(q: Quality): [number, number, number] {
   if (q === 'ci') return [0, 0, LOD_DISTANCES[1]];
   if (q === 'low') return [0, 0, LOD_DISTANCES[2]];
@@ -224,8 +212,6 @@ export function chunkGrid(layout: { extentX: number; extentZ: number }, size: nu
   return { halfX: layout.extentX / 2, halfZ: layout.extentZ / 2, size };
 }
 
-// The remainder joins the outer chunk when under half a chunk (v2: 2400 / 256 = 9.375 → 9),
-// otherwise it becomes its own short chunk (v3: 2600 / 400 = 6.5 → 7).
 export function chunkCount(half: number, size: number): number {
   return Math.max(1, Math.round((2 * half) / size));
 }
@@ -263,19 +249,7 @@ export function seeded01(seed: number): number {
   return createRng(seed).next();
 }
 
-export function mixHex(a: number, b: number, t: number): number {
-  const ch = (s: number): number => {
-    const x = (a >> s) & 255;
-    const y = (b >> s) & 255;
-    return Math.round(x + (y - x) * t) & 255;
-  };
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
-export function scaleHex(a: number, k: number): number {
-  const ch = (s: number): number => Math.min(255, Math.round(((a >> s) & 255) * k));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
+export { mixHex, scaleHex } from '../core/color';
 
 export function stairSteps(
   length: number,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_LOD_FAR, BRIDGE_LOD_NEAR, bridgeDetailOn, bridgeLodRange } from '../src/infra/lod';
+import {
+  BRIDGE_LOD_FAR,
+  BRIDGE_LOD_NEAR,
+  bridgeDetailOn,
+  bridgeLodRange,
+  segmentDist2,
+} from '../src/infra/lod';
 
 const at = (d: number) => d * d;
 
@@ -33,5 +39,14 @@ describe('infra: bridge detail LOD', () => {
     expect(bridgeDetailOn(false, at(450), medium)).toBe(false);
     expect(bridgeLodRange('low')).toBeNull();
     expect(bridgeLodRange('ci')).toBeNull();
+  });
+
+  it('measures to the deck segment, so an approach far from the span center keeps its detail', () => {
+    const a = [-450, 12, 0] as const;
+    const b = [450, 12, 0] as const;
+    expect(segmentDist2(440, 14, 0, a, b)).toBeCloseTo(4, 9);
+    expect(segmentDist2(0, 12, 30, a, b)).toBeCloseTo(900, 9);
+    expect(segmentDist2(460, 12, 0, a, b)).toBeCloseTo(100, 9);
+    expect(segmentDist2(1, 2, 3, a, a)).toBeCloseTo(451 * 451 + 100 + 9, 6);
   });
 });

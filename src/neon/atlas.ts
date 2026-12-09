@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
 import { glyphSlotY, verticalGlyphs, type Catalog, type Cell } from './catalog';
@@ -7,10 +8,8 @@ export const FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", san
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
 function mixCss(hex: number, toward: number, t: number): string {
-  const a = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
-  const b = [(toward >> 16) & 255, (toward >> 8) & 255, toward & 255];
-  const c = a.map((v, i) => Math.round(v + ((b[i] ?? 0) - v) * t));
-  return `rgb(${c[0] ?? 0},${c[1] ?? 0},${c[2] ?? 0})`;
+  const m = mixHex(hex, toward, t);
+  return `rgb(${(m >> 16) & 255},${(m >> 8) & 255},${m & 255})`;
 }
 const WHITE = 0xffffff;
 const BOARD = MATERIAL.facadeDark;
@@ -75,8 +74,7 @@ function glowText(
   g.shadowBlur = size * 0.22;
   g.fillText(text, x, y, maxW);
   g.shadowBlur = 0;
-  // A tinted core rather than near-white, so strokes do not bloom into each other.
-  g.fillStyle = mixCss(color, WHITE, 0.3);
+  g.fillStyle = mixCss(color, WHITE, 0.3); // 흰색 대신 색 코어라 획끼리 번지지 않음
   g.fillText(text, x, y, maxW);
 }
 
@@ -112,7 +110,6 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
   }
 }
 
-// Plain light lettering on black: the paint shader keeps only the letters (additive).
 function drawPaint(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);

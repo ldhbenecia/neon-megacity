@@ -1,6 +1,7 @@
 // Usage: material.onBeforeCompile = (s) => applyEmissiveFog(s). ShaderMaterials put
 // EMISSIVE_FOG_FRAGMENT where <fog_fragment> would go and spread FOG_UNIFORMS next to
 // UniformsLib.fog (without them the chunk falls back to plain FogExp2).
+import { glslFloat } from './glsl';
 import { FAR_EMISSIVE } from '../palette';
 
 export const EMISSIVE_FOG_DENSITY_SCALE = 0.55;
@@ -63,6 +64,27 @@ export function waterFogBoost(y: number): number {
 
 export const SUN_SCATTER_POWER = 8;
 
+/**
+ * Daytime aerial haze: past `start` metres of horizontal distance from the camera everything
+ * fogged fades toward the near ridge's foot color, fully at `end`, so the city thins into the
+ * same haze the ridge wall stands in instead of ending at the disc's rim.
+ */
+export const FAR_HAZE = {
+  start: 1500,
+  end: 5200,
+  /** Ray steepness (|Δy| / distance) over which the haze fades out, so topdown stays clear. */
+  steep: [0.3, 0.55],
+} as const;
+
+/** Share of the ridge-foot color at horizontal distance `dist` (m), as cityFogFarHaze mixes it. */
+export function farHazeAmount(dist: number, strength: number, steep = 0): number {
+  return (
+    ramp(FAR_HAZE.start, FAR_HAZE.end, dist) *
+    strength *
+    (1 - ramp(FAR_HAZE.steep[0], FAR_HAZE.steep[1], steep))
+  );
+}
+
 // Shared Float32Arrays updated in place by atmosphere: UniformsUtils.clone keeps typed arrays
 // by reference, so every material sees the same values. All zeros means plain FogExp2.
 export const FOG_UNIFORMS = {
@@ -72,25 +94,29 @@ export const FOG_UNIFORMS = {
   },
   cityFogSun: { value: new Float32Array([0, 1, 0, 0]) },
   cityFogSunColor: { value: new Float32Array([0, 0, 0]) },
+  // start, end (m), strength (0 = off), unused. Written by terrain with the two colors below:
+  // the near ridge's foot facing the sun and facing away from it (linear).
+  cityFogFar: { value: new Float32Array([FAR_HAZE.start, FAR_HAZE.end, 0, 0]) },
+  cityFogFarSun: { value: new Float32Array([0, 0, 0]) },
+  cityFogFarAnti: { value: new Float32Array([0, 0, 0]) },
 };
-
-const f = (n: number): string => n.toFixed(4);
 
 export const EMISSIVE_FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
   #ifdef CITY_FOG
-    float fogE = cityFogAmount( ${f(EMISSIVE_FOG_DENSITY_SCALE)} );
-    vec3 glowFog = cityFogTint() + gl_FragColor.rgb * ${f(EMISSIVE_FOG_GLOW)};
+    float fogE = cityFogAmount( ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)} );
+    vec3 glowFog = cityFogTint() + gl_FragColor.rgb * ${glslFloat(EMISSIVE_FOG_GLOW)};
+    gl_FragColor.rgb = cityFogFarHaze( mix( gl_FragColor.rgb, glowFog, fogE ) );
   #else
     #ifdef FOG_EXP2
-      float fogD = fogDensity * ${f(EMISSIVE_FOG_DENSITY_SCALE)} * vFogDepth;
+      float fogD = fogDensity * ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)} * vFogDepth;
       float fogE = 1.0 - exp( - fogD * fogD );
     #else
-      float fogE = smoothstep( fogNear, fogFar, vFogDepth ) * ${f(EMISSIVE_FOG_DENSITY_SCALE)};
+      float fogE = smoothstep( fogNear, fogFar, vFogDepth ) * ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)};
     #endif
-    vec3 glowFog = fogColor + gl_FragColor.rgb * ${f(EMISSIVE_FOG_GLOW)};
+    vec3 glowFog = fogColor + gl_FragColor.rgb * ${glslFloat(EMISSIVE_FOG_GLOW)};
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, glowFog, fogE );
   #endif
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, glowFog, fogE );
 #endif
 `;
 
@@ -158,8 +184,6 @@ export function emissiveFogFactor(
   return fogFactor(fogDensity * EMISSIVE_FOG_DENSITY_SCALE, depth, worldY, cameraY, heightFog);
 }
 
-const f1 = (v: number): string => v.toFixed(3);
-
 /**
  * GLSL `vec3 farEmissive(vec3 color, float dist)` for point-emitter meshes such as lamp heads, not
  * halos or vehicle sprites (glow.ts dims those its own way; both would darken the far city). Apply
@@ -169,9 +193,9 @@ const f1 = (v: number): string => v.toFixed(3);
  */
 export const FAR_EMISSIVE_GLSL = /* glsl */ `
 vec3 farEmissive( vec3 color, float dist ) {
-  float t = smoothstep( ${f1(FAR_EMISSIVE.near)}, ${f1(FAR_EMISSIVE.far)}, dist );
+  float t = smoothstep( ${glslFloat(FAR_EMISSIVE.near, 3)}, ${glslFloat(FAR_EMISSIVE.far, 3)}, dist );
   float lum = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
-  return color * mix( 1.0, min( 1.0, ${f1(FAR_EMISSIVE.peak)} / max( lum, 1e-4 ) ), t );
+  return color * mix( 1.0, min( 1.0, ${glslFloat(FAR_EMISSIVE.peak, 3)} / max( lum, 1e-4 ) ), t );
 }
 `;
 

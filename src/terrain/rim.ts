@@ -1,93 +1,74 @@
+import { glslFloat } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
+import { smoothstep } from '../city/math';
 import { RIDGE_COLORS } from '../core/palette';
-import { HORIZON_SIDE_GLSL } from '../lighting/horizonGlsl';
+import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
 import { MAP_HALF_X, MAP_HALF_Z } from './shape';
 import type { RidgeEnv } from './ridges';
 
-/** Widest band (m) before the near ridge over which ground and water take its base color. */
-export const RIM_BAND = 1800;
-/** Clearance (m) between the map's corners and the start of the band. */
-const RIM_CLEAR = 100;
+export const RIM_BAND = 1800; // m, 지면·수면이 가까운 능선 바닥색으로 바래는 최대 폭
+const RIM_CLEAR = 100; // m, 지도 모서리와 띠 시작 사이 여유
 
-/**
- * Fog the near ridge's bottom carries (ridges.ts: its `fog` plus the 0.22 mist at the base), so
- * ground and water end in the very color the wall starts with.
- */
+// ridges.ts의 능선 바닥 안개(fog + 0.22)와 같아야 지면이 벽과 같은 색으로 끝난다.
 export function rimWallFog(ridge: Pick<Ridge, 'fog'>): number {
   return ridge.fog + (1 - ridge.fog) * 0.22;
 }
 
-/**
- * Radii (m) where the band starts and ends: it ends at the near ridge and starts outside the
- * map's corners, so ground and river under the city's roads and buildings never darken.
- */
+// 띠는 지도 모서리 밖에서 시작해 도시 아래 지면과 강은 어두워지지 않는다.
 export function rimBand(ridge: Pick<Ridge, 'radius'>): { start: number; end: number } {
   const corner = Math.hypot(MAP_HALF_X, MAP_HALF_Z) + RIM_CLEAR;
   return { start: Math.max(ridge.radius - RIM_BAND, corner), end: ridge.radius };
 }
 
-/** 0 inside, 1 at the near ridge: smoothstep over rimBand, as the shader does. */
+// 셰이더의 smoothstep과 같은 식이다.
 export function rimWeight(r: number, band: { start: number; end: number }): number {
-  const t = Math.min(1, Math.max(0, (r - band.start) / (band.end - band.start)));
-  return t * t * (3 - 2 * t);
+  return smoothstep(band.start, band.end, r);
 }
 
 export interface Rim {
-  /** Patches a built-in material's shader (fog chunk present); also sets its program cache key. */
-  patch(material: THREE.Material): void;
-  /** Patches an onBeforeCompile shader that already exists (the water). */
+  patch(material: THREE.Material): void; // onBeforeCompile을 덮어쓰므로 다른 패치보다 먼저 건다
   patchShader(shader: THREE.WebGLProgramParametersWithUniforms): void;
   update(env: RidgeEnv): void;
+  dispose(): void;
 }
 
-/**
- * Ground, river channel and water fade into the near ridge's base color toward the map edge, as
- * the ridge shader colors it (horizon side, day tint, rain fog), so the disc's rim never shows.
- */
+// ridges 셰이더가 칠하는 능선 바닥색과 같은 식이어야 한다(선형).
+export function rimWallColor(
+  horizon: THREE.Color,
+  env: Pick<RidgeEnv, 'dayFactor' | 'rain' | 'fogColor'>,
+  base: THREE.Color,
+  wallFog: number,
+  out: THREE.Color,
+): THREE.Color {
+  const fog = 1 - (1 - wallFog) * (1 - 0.75 * env.rain);
+  const r = env.rain;
+  const day = env.dayFactor;
+  const ch = (b: number, h: number, f: number): number =>
+    (b + (h * 0.28 - b) * day) * (1 - fog) + (h + (f - h) * r) * fog;
+  return out.setRGB(
+    ch(base.r, horizon.r, env.fogColor.r),
+    ch(base.g, horizon.g, env.fogColor.g),
+    ch(base.b, horizon.b, env.fogColor.b),
+  );
+}
+
+// 원판 가장자리가 보이지 않게 지면을 능선 바닥색으로 바랜다. 색은 FOG_UNIFORMS로 모든 안개 재질이 공유한다.
 export function createRim(ridge: Ridge): Rim {
-  const u = {
-    uRimHorizon: { value: new THREE.Color() },
-    uRimHorizonAnti: { value: new THREE.Color() },
-    uRimSunDir: { value: new THREE.Vector3(0, 1, 0) },
-    uRimDay: { value: 0 },
-    uRimRain: { value: 0 },
-    uRimFogColor: { value: new THREE.Color() },
-    uRimBase: { value: new THREE.Color().setHex(RIDGE_COLORS[ridge.id]) },
-  };
-  const f = (v: number): string => v.toFixed(3);
+  const base = new THREE.Color().setHex(RIDGE_COLORS[ridge.id]);
   const band = rimBand(ridge);
   const fog = rimWallFog(ridge);
-  const pars = /* glsl */ `
-uniform vec3 uRimHorizon;
-uniform vec3 uRimHorizonAnti;
-uniform vec3 uRimSunDir;
-uniform float uRimDay;
-uniform float uRimRain;
-uniform vec3 uRimFogColor;
-uniform vec3 uRimBase;
-varying vec3 vRimWorld;
-${HORIZON_SIDE_GLSL}
-`;
+  const sun = new THREE.Color();
+  const anti = new THREE.Color();
+  const far = FOG_UNIFORMS.cityFogFar.value;
+  const farSun = FOG_UNIFORMS.cityFogFarSun.value;
+  const farAnti = FOG_UNIFORMS.cityFogFarAnti.value;
   const tail = /* glsl */ `
-{
-  vec3 rimDir = normalize( vRimWorld - cameraPosition );
-  vec3 rimHz = mix( uRimHorizonAnti, uRimHorizon, pow( horizonSide( rimDir, uRimSunDir ), 2.2 ) );
-  vec3 rimBase = mix( uRimBase, rimHz * 0.28, uRimDay );
-  float rimFog = 1.0 - ( 1.0 - ${f(fog)} ) * ( 1.0 - 0.75 * uRimRain );
-  vec3 rimWall = mix( rimBase, mix( rimHz, uRimFogColor, uRimRain ), rimFog );
-  // Mixed after fog_fragment, i.e. after tone mapping and output encoding: without post (canvas
-  // output) the wall color goes through both, as the ridge shader's own color does.
-  #ifdef TONE_MAPPING
-    rimWall = toneMapping( rimWall );
-  #endif
-  rimWall = linearToOutputTexel( vec4( rimWall, 1.0 ) ).rgb;
-  float rimT = smoothstep( ${f(band.start)}, ${f(band.end)}, length( vRimWorld.xz ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, rimWall, rimT );
-}
+#ifdef CITY_FOG
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, cityFogFarColor(), smoothstep( ${glslFloat(band.start, 3)}, ${glslFloat(band.end, 3)}, length( vRimWorld.xz ) ) );
+#endif
 `;
   const patchShader = (shader: THREE.WebGLProgramParametersWithUniforms): void => {
-    Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRimWorld;')
       .replace(
@@ -95,23 +76,29 @@ ${HORIZON_SIDE_GLSL}
         '#include <project_vertex>\nvRimWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${pars}`)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRimWorld;')
       .replace('#include <fog_fragment>', `#include <fog_fragment>\n${tail}`);
   };
   return {
     patch(material) {
       material.onBeforeCompile = patchShader;
       material.customProgramCacheKey = () =>
-        `terrain-rim:${f(band.start)}:${f(band.end)}:${f(fog)}`;
+        `terrain-rim:${glslFloat(band.start, 3)}:${glslFloat(band.end, 3)}`;
     },
     patchShader,
     update(env) {
-      u.uRimHorizon.value.copy(env.horizon);
-      u.uRimHorizonAnti.value.copy(env.horizonAnti);
-      u.uRimSunDir.value.copy(env.sunDirection);
-      u.uRimDay.value = env.dayFactor;
-      u.uRimRain.value = env.rain;
-      u.uRimFogColor.value.copy(env.fogColor);
+      rimWallColor(env.horizon, env, base, fog, sun);
+      rimWallColor(env.horizonAnti, env, base, fog, anti);
+      farSun[0] = sun.r;
+      farSun[1] = sun.g;
+      farSun[2] = sun.b;
+      farAnti[0] = anti.r;
+      farAnti[1] = anti.g;
+      farAnti[2] = anti.b;
+      far[2] = env.dayFactor;
+    },
+    dispose() {
+      far[2] = 0;
     },
   };
 }

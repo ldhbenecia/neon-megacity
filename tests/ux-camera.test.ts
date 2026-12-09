@@ -37,7 +37,10 @@ import {
   CINEMATIC_ORDER,
   cinematicKeys,
   districtViews,
+  DEFAULT_PRESET,
+  rigPreset,
   rigPresets,
+  startPose,
   terrainClear,
 } from '../src/ux/presets';
 
@@ -323,5 +326,23 @@ describe('framing and cinematic keys', () => {
     expect(positions).toHaveLength(6);
     expect(targets).toHaveLength(6);
     for (let i = 1; i < 6; i += 2) expect(positions[i]!.y).toBeGreaterThanOrEqual(160);
+  });
+});
+
+describe('startPose', () => {
+  it('uses the default preset with the intro dolly unless a start is given', () => {
+    const { initial, deterministic } = startPose({}, undefined);
+    expect(deterministic).toBe(false);
+    expect(initial).toEqual(rigPreset(DEFAULT_PRESET));
+  });
+
+  it('is deterministic for ?preset and ?cam, and drops a ?pose outside the distance limits', () => {
+    expect(startPose({ preset: 3 }, undefined)).toEqual({
+      initial: rigPreset(3),
+      deterministic: true,
+    });
+    expect(startPose({}, 'overview').deterministic).toBe(true);
+    const far = { position: { x: 0, y: 9000, z: 0 }, target: { x: 0, y: 0, z: 1 } };
+    expect(startPose({ pose: far }, undefined).deterministic).toBe(false);
   });
 });

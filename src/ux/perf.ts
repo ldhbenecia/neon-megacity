@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type { Ctx, Quality } from '../core/types';
 import { QualityController, type UserTier } from './quality';
 
@@ -10,22 +9,16 @@ export interface FrameStats {
   geometries: number;
   fps: number;
   dpr: number;
-  /** Current render tier (env.quality). */
   tier: string;
 }
 
-/** The quality picker's view: the current tier and whether the controller may change it. */
 export interface QualityChoice {
   tier: Quality;
   auto: boolean;
 }
 
 export interface Perf {
-  /**
-   * Quality picker: a tier applies it at once (at its DPR cap) and stops automatic changes;
-   * 'auto' returns to the device's tier and lets the controller adjust again. No-op in the ci tier.
-   * Storing the choice is the caller's job (QUALITY_STORAGE_KEY).
-   */
+  // 고른 단계는 DPR 상한과 함께 즉시 적용하고 자동 조절을 끈다. 저장은 호출하는 쪽 몫이다.
   choose(choice: 'auto' | UserTier): void;
   quality(): QualityChoice;
   frameStart(): void;
@@ -34,36 +27,29 @@ export interface Perf {
   dispose(): void;
 }
 
-export const DPR_CAP = 1.5;
 export const LOW_DPR = 0.5;
 
 export interface PerfOptions {
   overlay: boolean;
   resize: () => void;
-  /** The boot tier was picked by the user (?quality=, stored choice): automatic changes start off. */
-  manual: boolean;
-  /** Tier that 'auto' returns to (the renderer-based guess). */
-  autoTier: UserTier;
-  /** Called after a runtime tier change, once env.quality holds the new tier. */
-  emitQuality: (q: Quality) => void;
+  manual: boolean; // 부팅 단계를 사용자가 골랐다(?quality=, 저장값)
+  autoTier: UserTier; // 'auto'가 돌아갈 단계(렌더러 기반 추정)
+  emitQuality: (q: Quality) => void; // env.quality가 바뀐 뒤에 호출된다
 }
 
 export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
   const { renderer, gui, env } = ctx;
   renderer.info.autoReset = false;
-  // The ci tier is fixed; user tiers are driven by one controller (DPR first, then the tier).
   const controller =
     env.quality === 'ci'
       ? null
-      : // Never constructed as manual: `quality.auto` gates it, so the picker can turn it back on.
+      : // 수동으로 만들지 않는다: quality.auto가 막아야 선택기가 다시 켤 수 있다.
         new QualityController(
           env.quality,
           window.devicePixelRatio || 1,
           false,
           undefined,
-          // The screen, not the window: a narrow window on a large screen (iPad split view) keeps
-          // the large screen's caps.
-          window.screen.width * window.screen.height,
+          window.screen.width * window.screen.height, // 창이 아니라 화면: iPad 분할 화면도 큰 화면 상한을 쓴다
         );
   const startDpr = controller ? controller.state.dpr : LOW_DPR;
   renderer.setPixelRatio(startDpr);
@@ -108,8 +94,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     .add(quality, 'auto')
     .name('Auto quality')
     .listen()
-    // On behaves like the picker's 'auto'; off returns to the boot tier (?quality=, the stored
-    // pick or the device guess) at full DPR, not the last lowered step.
+    // 켜면 선택기의 'auto'와 같고, 끄면 마지막에 낮춘 단계가 아니라 부팅 단계(전체 DPR)로 간다.
     .onChange((on: boolean) => {
       if (!controller) return;
       if (on) {
@@ -136,7 +121,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     quality() {
       return { tier: env.quality, auto: quality.auto };
     },
-    // renderer.info.autoReset is off: info then counts the whole frame, post passes included.
+    // autoReset이 꺼져 있어 info가 후처리 패스까지 프레임 전체를 센다.
     frameStart() {
       renderer.info.reset();
     },
@@ -167,8 +152,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
         }
       }
       if (!controller || !quality.auto) return;
-      // Frames of a hidden tab say nothing about the GPU.
-      if (document.hidden) return;
+      if (document.hidden) return; // 숨은 탭의 프레임은 GPU 성능을 말해 주지 않는다
       applyChange(controller.step(dt));
     },
     stats() {
@@ -180,105 +164,4 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     },
   };
   return perf;
-}
-
-export interface MemoryEstimate {
-  geometryBytes: number;
-  textureBytes: number;
-  canvasBytes: number;
-  /** MSAA samples of the canvas framebuffer (1 = none). */
-  samples: number;
-}
-
-// RGB is padded to 4 channels by most drivers, so it is not listed (falls back to 4).
-const CHANNELS = new Map<THREE.AnyPixelFormat, number>([
-  [THREE.RedFormat, 1],
-  [THREE.RedIntegerFormat, 1],
-  [THREE.AlphaFormat, 1],
-  [THREE.RGFormat, 2],
-  [THREE.RGIntegerFormat, 2],
-]);
-const MIPMAP_FILTERS = new Set<THREE.TextureFilter>([
-  THREE.NearestMipmapNearestFilter,
-  THREE.NearestMipmapLinearFilter,
-  THREE.LinearMipmapNearestFilter,
-  THREE.LinearMipmapLinearFilter,
-]);
-
-function textureBytes(tex: THREE.Texture): number {
-  const img: unknown = tex.image;
-  const images = Array.isArray(img) ? img : [img];
-  let texels = 0;
-  for (const i of images) {
-    const {
-      width = 0,
-      height = 0,
-      depth = 1,
-    } = (i ?? {}) as {
-      width?: number;
-      height?: number;
-      depth?: number;
-    };
-    texels += width * height * depth;
-  }
-  const channel = tex.type === THREE.FloatType ? 4 : tex.type === THREE.HalfFloatType ? 2 : 1;
-  const mip = tex.generateMipmaps && MIPMAP_FILTERS.has(tex.minFilter) ? 4 / 3 : 1;
-  return texels * channel * (CHANNELS.get(tex.format) ?? 4) * mip;
-}
-
-/**
- * Bytes of geometry and textures reachable from the scene graph (plus scene.environment /
- * background). Not counted: render targets owned by post-processing, and textures that only live
- * in an `onBeforeCompile` closure (not on the material or its `uniforms`).
- */
-export function estimateMemory(ctx: Ctx): MemoryEstimate {
-  const { scene, renderer } = ctx;
-  const buffers = new Set<ArrayBufferLike>();
-  const textures = new Set<THREE.Texture>();
-  let geometryBytes = 0;
-  const addArray = (a: { array: ArrayLike<number> & { buffer: ArrayBufferLike } }): void => {
-    if (buffers.has(a.array.buffer)) return;
-    buffers.add(a.array.buffer);
-    geometryBytes += a.array.buffer.byteLength;
-  };
-  const addTextures = (o: object): void => {
-    for (const v of Object.values(o) as unknown[]) {
-      const inner: unknown = v && typeof v === 'object' && 'value' in v ? v.value : v;
-      for (const t of Array.isArray(inner) ? (inner as unknown[]) : [inner]) {
-        if (t instanceof THREE.Texture) textures.add(t as THREE.Texture);
-      }
-    }
-  };
-  scene.traverse((obj) => {
-    const mesh = obj as Partial<THREE.Mesh> & Partial<THREE.InstancedMesh>;
-    if (mesh.geometry) {
-      for (const attr of Object.values(mesh.geometry.attributes)) {
-        addArray('data' in attr ? attr.data : attr);
-      }
-      if (mesh.geometry.index) addArray(mesh.geometry.index);
-    }
-    if (mesh.instanceMatrix) addArray(mesh.instanceMatrix);
-    if (mesh.instanceColor) addArray(mesh.instanceColor);
-    const mats = mesh.material ? [mesh.material].flat() : [];
-    for (const m of mats) {
-      addTextures(m);
-      if (m instanceof THREE.ShaderMaterial) addTextures(m.uniforms);
-    }
-  });
-  addTextures([scene.environment, scene.background]);
-  let texBytes = 0;
-  for (const t of textures) texBytes += textureBytes(t);
-  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const gl = renderer.getContext();
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(null);
-  const samples = Math.max(1, Number(gl.getParameter(gl.SAMPLES)));
-  renderer.setRenderTarget(prev);
-  return {
-    geometryBytes,
-    textureBytes: texBytes,
-    // Color + depth/stencil, 4 bytes each, per sample.
-    canvasBytes: size.x * size.y * 8 * samples,
-    samples,
-  };
 }

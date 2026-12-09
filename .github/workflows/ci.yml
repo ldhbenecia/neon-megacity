@@ -14,8 +14,9 @@ permissions:
 concurrency:
   # One group per PR and one for main: a newer commit cancels the run in progress, so a batch of
   # merges only runs CI to the end on its last commit. Pages deploys only a green run of the
-  # current main head (pages.yml gate); cancelled runs are skipped there.
-  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && 'main') || github.ref }}
+  # current main head (pages.yml gate); cancelled runs are skipped there. A dispatch on main gets
+  # its own group so it never cancels the push run that pages.yml waits for.
+  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.event_name == 'push' && 'main') || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: true
 
 jobs:

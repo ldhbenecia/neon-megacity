@@ -1,15 +1,9 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MATERIAL, NEON } from '../core/palette';
-import { hdrColor } from './geom';
+import { linearRgb } from '../core/color';
+import { mergeParts as merge } from './geom';
 import { buildEmissiveSolids, type SolidInstance } from './signs';
 import { LAMP, type Pool, type StreetPlan } from './streetPlan';
-
-function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const g = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  return g;
-}
 
 function lampBodyGeometry(): THREE.BufferGeometry {
   return merge([
@@ -88,9 +82,9 @@ function trs(
 }
 
 export function poolColor(p: Pool): [number, number, number] {
-  if (p.color === 'core') return hdrColor(MATERIAL.streetLightCore, p.strength);
-  if (p.color === 'sodium') return hdrColor(MATERIAL.streetLightSodium, p.strength);
-  return hdrColor(NEON[p.color].hex, p.strength);
+  if (p.color === 'core') return linearRgb(MATERIAL.streetLightCore, p.strength);
+  if (p.color === 'sodium') return linearRgb(MATERIAL.streetLightSodium, p.strength);
+  return linearRgb(NEON[p.color].hex, p.strength);
 }
 
 export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): StreetMeshes {
@@ -156,7 +150,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
       sy: 0.08 * l.scale,
       sz: 0.38 * l.scale,
       rotY: l.yaw,
-      color: hdrColor(hex, 3),
+      color: linearRgb(hex, 3),
       anim: 0,
       seed: Math.floor(l.x * 13 + l.z * 7),
       zone: 0.1,
@@ -171,7 +165,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
       sy: 0.04,
       sz: 0.12,
       rotY: b.yaw,
-      color: hdrColor(NEON.neonWhite.hex, 2.5),
+      color: linearRgb(NEON.neonWhite.hex, 2.5),
       anim: 0,
       seed: 1,
       zone: 0.3,
@@ -191,7 +185,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
         sy: 0.16,
         sz: 0.14,
         rotY: s.yaw,
-        color: hdrColor(MATERIAL.streetLightSodium, 6),
+        color: linearRgb(MATERIAL.streetLightSodium, 6),
         anim: 0,
         seed: s.seed,
         zone: s.river ? 0.05 : 0.5,
@@ -199,8 +193,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
     }
   }
   const headGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  // Lamp heads alone dim with distance: far away they would bloom into soft blobs (signs keep
-  // their glow). Same uniforms by reference plus uFarDim, so the clone shares the program.
+  // 가로등 머리만 멀리서 흐리게(블룸 덩어리 방지). clone은 프로그램 공유
   const headMat = solidMat.clone();
   headMat.uniforms = { ...solidMat.uniforms, uFarDim: { value: 1 } };
   disposables.push(headMat);
@@ -216,7 +209,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
     sy: 1,
     sz: 1,
     rotY: s.yaw,
-    color: hdrColor(NEON.neonOrange.hex, 1.8),
+    color: linearRgb(NEON.neonOrange.hex, 1.8),
     anim: 0,
     seed: s.seed,
     zone: s.river ? 0.04 : 0.5,

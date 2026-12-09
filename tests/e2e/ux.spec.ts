@@ -2,6 +2,7 @@ import { errors, expect, test, type Page } from '@playwright/test';
 import { cameraFloor, targetFloor } from '../../src/ux/collision';
 import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
+import { districtViews } from '../../src/ux/presets';
 import { app, collectErrors, waitForCity, waitFrames } from './helpers';
 
 type Cam = NonNullable<Window['__hangang']>;
@@ -251,7 +252,7 @@ test('?district= starts at a zone and the title names the zone in view', async (
   await waitForCity(page);
   await expect(page.locator('#hud-district')).toHaveText('종로·광화문');
   await page.click('#panel-toggle');
-  await expect(page.locator('#district-chips button')).toHaveCount(21);
+  await expect(page.locator('#district-chips button')).toHaveCount(districtViews().length);
   await expect(page.locator('#district-chips button[aria-current="true"]')).toHaveText(
     '종로·광화문',
   );
@@ -396,6 +397,42 @@ test('zone labels: a drag that starts on a label orbits the camera instead of fl
   await waitFrames(page, 30);
   expect(await page.locator('#hud-district').textContent()).toBe(title);
   expect(await page.locator('#zone-labels').getAttribute('class')).not.toContain('is-passing');
+});
+
+test('UI chunk: attached before the loader lifts; if it never loads, no dead controls stay', async ({
+  page,
+}) => {
+  // Two full boots in one test.
+  test.setTimeout(300_000);
+  // Order of events: the boot overlay leaves only once the UI is ready (powered waits for it).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __order: string[] };
+    w.__order = [];
+    let seen = false;
+    new MutationObserver(() => {
+      const boot = document.getElementById('boot');
+      if (boot) seen = true;
+      else if (seen && w.__order.length === 0) {
+        w.__order.push(`boot-gone:${window.__city?.ui ?? 'none'}`);
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  const order = await page.evaluate(() => (window as unknown as { __order: string[] }).__order);
+  test.info().annotations.push({ type: 'ui at boot-gone', description: order.join(',') });
+  expect(order[0]).toMatch(/^boot-gone:(ready|loading)$/);
+  expect(await page.evaluate(() => window.__city?.ui)).toBe('ready');
+
+  // Same page, chunk blocked (one page rendering at a time keeps software GL fast enough).
+  await page.route(/\/assets\/ui-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui&time=0'));
+  await page.waitForFunction(() => window.__city?.ui === 'failed', null, { timeout: 120_000 });
+  await expect(page.locator('#panel-toggle')).toBeHidden();
+  await expect(page.locator('#timeline')).toBeHidden();
+  // The city itself keeps rendering.
+  const f = await page.evaluate(() => window.__city?.frames ?? 0);
+  await page.waitForFunction((n) => (window.__city?.frames ?? 0) > n + 10, f);
 });
 
 test.describe('camera rig', () => {

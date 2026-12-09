@@ -22,9 +22,7 @@ export interface Shop {
   color: NeonName;
 }
 
-// Copy rule: no hanja; high-rise kinds (crown, ring, line, logo, koi) are English except apartment
-// complex crowns, which keep their Korean name; street-level kinds are at least 85% Korean.
-// Business names are fictional; real Seoul place names are allowed (tests/neonCopy.test.ts).
+// 고층은 영어(아파트 단지명 제외), 저층은 한글 85% 이상, 상호는 가상: tests/neonCopy.test.ts
 export const SHOPS: readonly Shop[] = [
   { name: '노량진 새벽수산', sub: '', kind: 'vtext', color: 'neonCyan' },
   { name: '달무리 코인노래방', sub: '', kind: 'band', color: 'neonMagenta' },
@@ -90,7 +88,6 @@ export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
   { name: 'NIGHT OWL', sub: '' },
 ];
 
-/** Painted names on Seongsu warehouse walls: old factory trade names, all fictional. */
 export const PAINT_COPY: readonly string[] = [
   '새벽 제화',
   '한강 인쇄',

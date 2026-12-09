@@ -5,12 +5,13 @@ import {
   type Layout,
   type Road,
   type StreetSlot,
-  type Vec2,
 } from '../city/layout';
-import { closestSegmentT } from '../city/math';
+import { closestSegmentPoint } from '../city/math';
 import type { NeonName } from '../core/palette';
 import { createRng } from '../core/random';
-import { Anim, roadGapIndex, signBudget, type FlatSign } from './placement';
+import { signBudget } from './budget';
+import { roadGapIndex } from './roadIndex';
+import { Anim, type FlatSign } from './signBase';
 import type { Catalog } from './catalog';
 
 export type LampKind = 'core' | 'sodium';
@@ -71,13 +72,6 @@ export interface StreetPlan {
 export const LAMP = { height: 9, arm: 2.8, headDrop: 0.35 } as const;
 export const POOL_LIFT = 0.03;
 
-export function pointSegment(p: Vec2, a: Vec2, b: Vec2): { x: number; z: number; d: number } {
-  const t = closestSegmentT(p, a, b);
-  const x = a.x + (b.x - a.x) * t;
-  const z = a.z + (b.z - a.z) * t;
-  return { x, z, d: Math.hypot(p.x - x, p.z - z) };
-}
-
 export const yawToward = (dx: number, dz: number): number => Math.atan2(-dz, dx);
 
 function makeRoadIndex(roads: readonly Road[]): (x: number, z: number) => Road | null {
@@ -106,7 +100,7 @@ function makeRoadIndex(roads: readonly Road[]): (x: number, z: number) => Road |
     for (let i = ci - 1; i <= ci + 1; i++) {
       for (let j = cj - 1; j <= cj + 1; j++) {
         for (const r of grid.get(`${i},${j}`) ?? []) {
-          const d = pointSegment({ x, z }, r.a, r.b).d - r.width / 2;
+          const d = closestSegmentPoint({ x, z }, r.a, r.b).d - r.width / 2;
           if (d < bestD) {
             bestD = d;
             best = r;
@@ -124,7 +118,7 @@ export function towardRoad(
 ): { x: number; z: number } {
   const r = nearest(s.x, s.z);
   if (r) {
-    const p = pointSegment({ x: s.x, z: s.z }, r.a, r.b);
+    const p = closestSegmentPoint({ x: s.x, z: s.z }, r.a, r.b);
     const dx = p.x - s.x;
     const dz = p.z - s.z;
     const len = Math.hypot(dx, dz);
@@ -133,8 +127,7 @@ export function towardRoad(
   return { x: -Math.sin(s.rotY), z: -Math.cos(s.rotY) };
 }
 
-/** Street lights: one per 40 m of arterial and 60 m of street (alleys use stair lamps only). */
-export const LAMP_CAP = 1500;
+export const LAMP_CAP = 1500; // 간선 40 m, 일반 60 m마다 하나
 
 export function lampBudget(L: Pick<Layout, 'roads'>): number {
   let n = 0;
@@ -146,12 +139,10 @@ export function lampBudget(L: Pick<Layout, 'roads'>): number {
   return Math.min(LAMP_CAP, Math.round(n));
 }
 
-/** Street panels and ads may take this share of the sign budget; building signs keep the rest. */
-export const STREET_SIGN_SHARE = 0.13;
+export const STREET_SIGN_SHARE = 0.13; // 거리 패널과 광고의 간판 예산 몫
 const BUSY_KINDS: ReadonlySet<string> = new Set(['nightlife', 'sangga', 'corridor', 'brick']);
 
-// Over the share, drop whole sign poles (pole and panels), quiet side streets first. A no-op
-// when the layout fits (v2), so its plan stays identical.
+// 몫을 넘으면 조용한 이면도로의 간판 기둥부터 통째로 뺀다
 function thinPoles(
   L: Layout,
   out: StreetPlan,
@@ -180,7 +171,7 @@ function thinPoles(
   out.poles = out.poles.filter((_, i) => !dropPoles.has(i));
 }
 
-// `groundAt` must match `L` (bare ground or road surface); the default is the built-in map's.
+// `groundAt`은 `L`과 맞아야 한다
 export function planStreet(
   L: Layout,
   cat: Catalog,
@@ -197,7 +188,6 @@ export function planStreet(
   const lift = (_s: StreetSlot): number => sidewalkH;
 
   const poleFlats: { pole: number; from: number; to?: number; slot: StreetSlot }[] = [];
-  // Over budget, keep an even subset of street lights; a no-op when the layout fits.
   const lights = L.slots.filter((s) => s.kind === 'streetLight').length;
   const lampKeep = Math.min(1, lampBudget(L) / Math.max(1, lights));
   let lampAcc = 0;
@@ -207,8 +197,7 @@ export function planStreet(
       if (lampAcc < 1) continue;
       lampAcc -= 1;
     }
-    // Palace grounds and parks keep street lights but carry no signs or stalls.
-    const quiet = s.kind !== 'streetLight' && s.kind !== 'stairLamp';
+    const quiet = s.kind !== 'streetLight' && s.kind !== 'stairLamp'; // 궁궐, 공원은 가로등만
     if (quiet && isUnbuilt(districtAt(s.x, s.z))) continue;
     if (s.kind === 'streetLight' || s.kind === 'stairLamp') {
       const stair = s.kind === 'stairLamp';
@@ -352,8 +341,7 @@ export function planStreet(
     }
   }
   thinPoles(L, out, poleFlats);
-  // On slopes the pool centre (under the lamp head or sign) can sit higher than the slot it
-  // came from; never let a pool sink into the ground.
+  // 경사면에서 웅덩이가 땅에 묻히지 않게
   for (const p of out.pools) p.y = Math.max(p.y, groundAt(p.x, p.z) + POOL_LIFT);
   return out;
 }

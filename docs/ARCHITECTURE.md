@@ -75,7 +75,7 @@ The only moon disc is drawn by lighting's sky dome; atmosphere draws stars (and 
 
 ## URL query hooks
 
-Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`.
+Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`. Camera presets and limits live in `src/core/cameraPoses.ts` (re-exported by `query.ts`).
 They exist for deterministic screenshots, e2e tests and debugging.
 
 | param         | effect                                                                            |
@@ -123,19 +123,26 @@ Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-1
 
 `src/city/` is the single source of truth (data types in `src/city/types.ts`, all re-exported by `src/city/layout.ts`):
 
-| data               | what                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| `LAYOUT.districts` | zone polygons partitioning the map (`zoneAt`, `districtAt`), each with its own rotated road grid |
-| `LAYOUT.river`     | 한강 centerline (33 points), channel 240 m incl. 40 m parks, water y -4                          |
-| `LAYOUT.bridges`   | 3 bridges: abutments `a/b`, approach landings `landA/landB`, deck heights                        |
-| `LAYOUT.highways`  | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                          |
-| `LAYOUT.ridges`    | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                  |
-| `LAYOUT.roads`     | straight segments in any direction (`a`, `b`, `width`, `kind`)                                   |
-| `LAYOUT.buildings` | `BuildingSpec`: footprint, `rotY`, `baseY`, archetype, `tiers` (setbacks), tags                  |
-| `LAYOUT.slots`     | street prop slots (street lights, trees, sign poles, 포장마차, bus stops, stair lamps)           |
+| data               | what                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `LAYOUT.districts` | zone outlines; `zoneAt` / `districtAt` classify (riverside band first, then definition order), each zone with its own rotated road grid |
+| `LAYOUT.river`     | 한강 control points (x increasing), width and park width per point, 샛강, water y -4                                                    |
+| `LAYOUT.bridges`   | the real 한강 bridges: abutments `a/b`, approach landings `landA/landB`, deck heights                                                   |
+| `LAYOUT.highways`  | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                                                                 |
+| `LAYOUT.ridges`    | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                                                         |
+| `LAYOUT.roads`     | straight segments in any direction (`a`, `b`, `width`, `kind`)                                                                          |
+| `LAYOUT.buildings` | `BuildingSpec`: footprint, `rotY`, `baseY`, archetype, `tiers` (setbacks), tags                                                         |
+| `LAYOUT.slots`     | street prop slots (street lights, trees, sign poles, 포장마차, bus stops, stair lamps)                                                  |
 
 Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `buildingsInAabb`, `buildingContaining`,
 `raycastBuildings`, `buildingFaces`, `deckHeightAt`. Never place objects with hard-coded coordinates that bypass them.
+
+Files: `generate.ts` wires the generator steps (`generateLayout`, `makeRidges`), and `src/city/generator/` holds one step per file
+(`roads`, `lots` with `lotBook` / `lotGrid` / `singleLots`, `drafts`, `heightRules`, `specs`, `slots`, `skyLanes`, `landmarks`; shared
+ground rules in `ground.ts`, tower clusters in `megaPlan.ts`). Only `generate.ts` imports `generator/`; tests import its re-exports, and
+neither may enter the first-load graph (`tests/first-load-graph.test.ts`). `river.ts` is the 한강 and 샛강, `mountains.ts` the ranges and
+`terrainHeight` (re-exported by `river.ts`). Generator output is pinned by the snapshot in `tests/layout.test.ts`: a refactor keeps it, and
+a layout change updates it on purpose. Comments are short Korean notes on units, constraints and traps only.
 
 ## Ownership
 
@@ -145,10 +152,31 @@ Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `building
 | `src/lighting/`   | sky, sun/moon, hemisphere, shadows, exposure, environment map; also `src/core/palette.ts`         |
 | `src/terrain/`    | ground heightfield, river water, embankments and parks, far ridges and their beacons              |
 | `src/buildings/`  | roads, sidewalks, stairs, building geometry, window shader, rooftop/facade props, trees, LOD      |
-| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the three bridges                            |
+| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the Han bridges, maglev stations             |
 | `src/neon/`       | signs, screens, holograms, halos, street lights, reflections, traffic, PointLights, selection     |
 | `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts` |
 | `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`  |
+
+### Environment folders (lighting, terrain, atmosphere)
+
+- `index.ts` only wires `init/update/dispose`; stateful pieces are `createX(ctx, …)` factories returning `{ update, dispose }` (`lighting/sunShadow.ts`, `atmosphere/fogDriver.ts`, `atmosphere/bloom.ts`, `atmosphere/post.ts`).
+- Pure math lives in side-effect-free files tested in `tests/`: `lighting/sun.ts` (sun, moon, fill), `lighting/shadowPolicy.ts`; `atmosphere/fog.ts`, `weather.ts`, `searchlightPath.ts`, `tiers.ts` (quality knobs), `time.ts` (shader time wraps); `terrain/shape.ts`, `groundColor.ts`, `forest.ts`.
+- Geometry builders are separate from materials: `terrain/ground.ts` and `channel.ts` (built in the city worker), `waterGeometry.ts` next to `water.ts` (material and GLSL). Shader strings sit with their material or in their own file (`atmosphere/finalPass.ts`, `fogChunks.ts`, `lighting/horizonGlsl.ts`).
+- Scalar helpers come from `src/city/math.ts` (`clamp`, `smoothstep`); do not redefine them. The two `setSrgb` helpers differ on purpose: lighting scales after the sRGB decode, atmosphere (`fogDriver.ts`) before it.
+
+### `src/neon/` files
+
+- `index.ts` only wires `init/update/dispose`; `instances.ts` turns the placement into halo, reflection, light and cable lists.
+- Placement is pure and seeded: `placement.ts` (`placeSigns`) assembles `wallSigns.ts`, `towerSigns.ts`, `banners.ts` and `budget.ts` on top of `signBase.ts` (types, face fit, collision volumes, reservation), `districtRules.ts` and `roadIndex.ts`. `placement.ts` re-exports the names tests use. Street props come from `streetPlan.ts`, bulb strings from `strings.ts`, lanes and vehicles from `lanes.ts`.
+- GPU builders (`signs.ts`, `screens.ts`, `street.ts`, `traffic.ts`, `fountain.ts`, `paint.ts`, `selection.ts`) share uniforms and GLSL chunks from `glsl.ts`. Halos, holograms, reflections, vehicle lights, fountains and wall paint share one program in `glow.ts`, and only their uniforms may differ.
+- Refactors must keep placement output identical: same seeds, rng calls in the same order, same float expressions.
+
+### File layout: buildings and infra
+
+- `index.ts` only wires `init/update/dispose`. buildings: `chunks.ts` collects specs per chunk, `chunkLod.ts` owns the LOD1/2 meshes and time-sliced LOD0 jobs; infra: `build.ts` runs the pure builders, `index.ts` turns `InfraParts` into meshes.
+- Geometry emitters are pure (write into `GeoBuilder` / `MeshData`, no THREE objects) and grouped by what they draw: buildings `archetypes.ts` (assembly, face API), `facade.ts` (walls), `towerProps.ts`, `roofs.ts`, `lowRise.ts`, `industrial.ts`, `landmarks.ts`, `gyeongbok.ts`; infra `highwayPath.ts` (path math) apart from `highways.ts` (meshes), and one `bridge*.ts` per structure kind.
+- Materials and GLSL live apart from geometry: `facadeMaterial.ts` + `facadeGlsl.ts`, `wetSurface.ts`. Colors come from `colors.ts`, tuning numbers from `params.ts` / `profile.ts`.
+- Types shared inside a folder go in a small file (`bld.ts`, `parts.ts`); a moved export stays importable from its old path when another folder or an open branch uses it.
 
 ## CI and deployment
 
@@ -164,3 +192,10 @@ Local e2e, `npm run shots` and `npm run perf` each serve `dist/` on a per-worktr
 hash to the same port the server fails to start: set `E2E_PORT`, `SHOTS_PORT` or `PERF_PORT`.
 
 `vite.config.ts` uses `base: process.env.BASE_PATH ?? './'`, so dev, preview, e2e and screenshots run with a relative base.
+
+## ux folder layout
+
+- `src/ux/index.ts` wires the rig, HUD, perf and the lazy UI chunk (`ui.ts`); pure decisions sit in tested functions (`startPose` in `presets.ts`, `QualityController` in `quality.ts`, `cardInfo.ts`), `?stats` hooks in `statsHooks.ts`.
+- The camera rig keeps modes and input events in `cameraRig.ts`; self-contained parts are factories next to it: `rigPicker.ts` (pointer rays, picking), `rigZoom.ts` (cursor-anchored log zoom), `rigWheel.ts` (wheel and Safari pinch), `rigCinematic.ts`, `rigKeys.ts` (move keys).
+- The control panel (`controls.ts`) wires sections from `panelWeather.ts`, `panelTimeline.ts`, `panelChips.ts`, `panelQuality.ts`; listeners go through `listen()` in `dom.ts`, which collects their removal for `dispose()`.
+- `src/main.ts` keeps `boot()` as the stage sequence; renderer, view, initial env, warm-up and the frame loop are named functions beside it. `scripts/cli.ts` holds what `shots` and `perf` share (argument parsing, label, build, preview server).

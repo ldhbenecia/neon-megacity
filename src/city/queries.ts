@@ -1,5 +1,3 @@
-// Pure queries over a generated Layout (ART_DIRECTION 2.6). Per-layout indices are built
-// lazily and cached in WeakMaps, so calling these never mutates the layout itself.
 import { fbm1 } from './noise';
 import {
   closestSegmentT,
@@ -10,6 +8,7 @@ import {
   sideNormal,
   toLocal,
   type Obb,
+  wrap01,
 } from './math';
 import { bridgeDeckY, highwaySamples } from './highways';
 import { terrainHeight } from './river';
@@ -30,10 +29,8 @@ export type Vec3Like = Readonly<Vec3>;
 
 interface BuildingIndex {
   hash: GridHash;
-  /** Footprint OBB and its bounds per building id. */
   obbs: Obb[];
   bounds: Bounds[];
-  /** Padded 3D bounds of all tiers per building: minX, minY, minZ, maxX, maxY, maxZ. */
   boxes: Float64Array;
 }
 
@@ -67,7 +64,6 @@ function buildingIndex(L: Layout): BuildingIndex {
   return idx;
 }
 
-/** Conservative ray / padded box test: false only when the ray cannot hit building `id`. */
 function rayMayHitBox(boxes: Float64Array, id: number, o: Vec3Like, d: Vec3Like): boolean {
   let t0 = 0;
   let t1 = Infinity;
@@ -90,7 +86,6 @@ function rayMayHitBox(boxes: Float64Array, id: number, o: Vec3Like, d: Vec3Like)
   return true;
 }
 
-/** Ids of buildings whose footprint overlaps the axis-aligned rectangle (64 m spatial hash). */
 export function buildingsInAabb(
   L: Layout,
   minX: number,
@@ -114,18 +109,12 @@ export function buildingsInAabb(
     );
 }
 
-/** All tiers of a building (both stacks for twin towers). */
 export function allTiers(b: BuildingSpec): Tier[] {
   return b.twin ? [...b.tiers, ...b.twin] : b.tiers;
 }
 
-/** Spire / antenna radius used for picking and collision (m). */
-const SPIRE_RADIUS = 1.5;
+const SPIRE_RADIUS = 1.5; // m
 
-/**
- * Every solid volume of a building as tier-like boxes / cylinders: both tier stacks, plus the
- * cantilever mass, the twin-tower skybridge and the spire. Used by picking and collision.
- */
 export function buildingVolumes(b: BuildingSpec): Tier[] {
   const out = [...allTiers(b)];
   const top = b.tiers[b.tiers.length - 1];
@@ -149,7 +138,6 @@ export function buildingVolumes(b: BuildingSpec): Tier[] {
   const a = b.tiers[0];
   const t = b.twin?.[0];
   if (b.skybridge && a && t) {
-    // Stacks sit side by side along the local X axis; the bridge spans the gap between them.
     const gap = Math.hypot(t.x - a.x, t.z - a.z) - (a.w + t.w) / 2;
     out.push({
       x: (a.x + t.x) / 2,
@@ -177,25 +165,19 @@ export function buildingVolumes(b: BuildingSpec): Tier[] {
   return out;
 }
 
-/** Street surface above the ground (m): just above it so it never z-fights the ground. */
-export const ROAD_Y = 0.03;
-/** Hillside-village streets (stairs and lanes on the slope) sit higher, over the coarser mesh. */
+export const ROAD_Y = 0.03; // m, 지면 바로 위(z-fighting 방지)
 export const HILL_ROAD_Y = 0.08;
 
-/**
- * Height of the street surface at (x, z) on `road` (or on a city street when omitted): the
- * terrain plus ROAD_Y, ROAD_Y on flat ground; hillside-village streets use HILL_ROAD_Y. Continuous
- * along any street, so crossings and slopes meet without steps. The single source for roads,
- * sidewalks and markings (buildings) and for traffic and street furniture (neon). Raised
- * stretches must be drawn finely enough (buildings splits them every 3 m) to follow the ground.
- */
 export function roadSurfaceY(x: number, z: number, road?: Pick<Road, 'district'>): number {
   return terrainHeight(x, z) + (road?.district === 'hillside' ? HILL_ROAD_Y : ROAD_Y);
 }
 
-/** World y of the highest point (spire included). */
 export function buildingTop(b: BuildingSpec): number {
   return b.baseY + b.h + b.spireH;
+}
+
+export function topTier(b: BuildingSpec): Tier | undefined {
+  return b.tiers[b.tiers.length - 1];
 }
 
 function insideTier(b: BuildingSpec, t: Tier, x: number, y: number, z: number): boolean {
@@ -205,10 +187,6 @@ function insideTier(b: BuildingSpec, t: Tier, x: number, y: number, z: number): 
   return Math.abs(l.x) <= t.w / 2 && Math.abs(l.z) <= t.d / 2;
 }
 
-/**
- * Id of the building whose volume (tiers, cantilever, skybridge, spire) contains the point,
- * or null (camera collision).
- */
 export function buildingContaining(L: Layout, x: number, y: number, z: number): number | null {
   for (const id of buildingIndex(L).hash.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
     const b = L.buildings[id] as BuildingSpec;
@@ -217,7 +195,6 @@ export function buildingContaining(L: Layout, x: number, y: number, z: number): 
   return null;
 }
 
-/** Ray parameter of the first hit with a volume; 0 when the origin is inside (box and cylinder alike). */
 function rayTier(b: BuildingSpec, t: Tier, o: Vec3Like, d: Vec3Like): number {
   if (t.shape === 'cylinder') {
     if (insideTier(b, t, o.x, o.y, o.z)) return 0;
@@ -246,7 +223,6 @@ function rayTier(b: BuildingSpec, t: Tier, o: Vec3Like, d: Vec3Like): number {
     }
     return best;
   }
-  // Box (chamfers ignored): slab test in the building's local frame.
   const lo = toLocal(o.x - t.x, o.z - t.z, b.rotY);
   const ld = toLocal(d.x, d.z, b.rotY);
   const axes: [number, number, number, number][] = [
@@ -271,10 +247,6 @@ function rayTier(b: BuildingSpec, t: Tier, o: Vec3Like, d: Vec3Like): number {
   return t0;
 }
 
-/**
- * Nearest building hit by the ray (dir need not be normalized; `t` is in units of dir).
- * Tests every volume (`buildingVolumes`) as an OBB or cylinder; t = 0 when the origin is inside.
- */
 export function raycastBuildings(
   L: Layout,
   origin: Vec3Like,
@@ -294,7 +266,6 @@ export function raycastBuildings(
 
 const SIDES: readonly Side[] = ['px', 'nx', 'pz', 'nz'];
 
-/** Wall faces of every tier, for sign placement. Pure function of the spec. */
 export function buildingFaces(b: BuildingSpec): BuildingFace[] {
   const out: BuildingFace[] = [];
   const stacks: [0 | 1, Tier[]][] = [[0, b.tiers]];
@@ -360,10 +331,6 @@ function deckIndex(L: Layout): DeckIndex {
   return idx;
 }
 
-/**
- * Highest deck surface (highway, ramp, bridge or bridge approach) over (x, z), or null.
- * Used for camera clamps and snapping presets onto decks.
- */
 export function deckHeightAt(L: Layout, x: number, z: number): number | null {
   const p: Vec2 = { x, z };
   let best: number | null = null;
@@ -385,17 +352,13 @@ export function deckHeightAt(L: Layout, x: number, z: number): number | null {
   return best;
 }
 
-/**
- * Ridge silhouette height (m above y = 0) at a bearing around the city center.
- * `angle` = atan2(z, x); north (-Z) is the highest side. Seamless over 2π.
- */
+// angle = atan2(z, x). 북쪽(-Z)이 가장 높다
 export function ridgeHeight(r: Ridge, angle: number): number {
   const north = (1 - Math.sin(angle)) / 2;
   const peak = r.peakSouth + (r.peakNorth - r.peakSouth) * north;
-  const u = ((((angle / (Math.PI * 2)) % 1) + 1) % 1) * 16;
+  const u = wrap01(angle / (Math.PI * 2)) * 16;
   const n = fbm1(u, r.seed, 4, 16);
   let h = peak * Math.min(1, Math.pow(n / 0.8, 1.6));
-  // Named peaks (북한산, 관악산 …) rise above the noise profile as sharp bumps.
   for (const p of r.peaks) {
     const da = Math.atan2(Math.sin(angle - p.angle), Math.cos(angle - p.angle)) / p.width;
     h = Math.max(h, p.height * Math.exp(-da * da) * (0.85 + 0.15 * n));
@@ -403,7 +366,6 @@ export function ridgeHeight(r: Ridge, angle: number): number {
   return h;
 }
 
-/** World position of a point on a ridge ring at `angle` (top of the silhouette). */
 export function ridgePoint(r: Ridge, angle: number): Vec3 {
   return { x: Math.cos(angle) * r.radius, y: ridgeHeight(r, angle), z: Math.sin(angle) * r.radius };
 }

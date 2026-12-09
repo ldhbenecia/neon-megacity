@@ -3,18 +3,15 @@ import type { Pose } from './motion';
 
 export interface UxQuery {
   preset?: number;
-  /** `?district=<zone id>` (e.g. jongno): start at that zone's view; unknown ids are ignored. */
   district?: string;
-  /** `?pose=px,py,pz,tx,ty,tz`; ignored unless 6 finite numbers within the orbit distance limits. */
   pose?: Pose;
   hud: boolean;
   stats: boolean;
   debug: boolean;
-  /** `?debug&nan`: paint NaN/Inf HDR pixels (atmosphere post), passed on as `ctx.debug.nan`. */
-  nan: boolean;
+  nan: boolean; // NaN/Inf HDR 픽셀 표시, ctx.debug.nan으로 넘어간다
 }
 
-/** OrbitControls would silently move a pose outside these on its first update. */
+// 범위 밖 자세는 OrbitControls가 첫 update에서 말없이 옮긴다.
 export function poseInLimits({ position: p, target: t }: Pose): boolean {
   const d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
   return d >= CAMERA_LIMITS.minDistance && d <= CAMERA_LIMITS.maxDistance;

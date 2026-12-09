@@ -1,5 +1,4 @@
-// Gyeongbokgung halls by name (SEOUL.md 4.5, user request): silhouette and proportion of each
-// hall, not its ornament. Rank reads from size and roof count: main hall > council > quarters.
+// 경복궁 전각은 실제 이름과 배치를 따르되 장식 없이 실루엣과 비례만 (SEOUL.md 4.5)
 import type { BuildingSpec } from '../city/types';
 import type { GeoBuilder, Style, V3 } from './builder';
 import { SEOUL_COLORS, face, frame, hipRoof } from './seoul';
@@ -15,7 +14,6 @@ export type PalaceForm =
   | 'gyeonghoeru'
   | 'hyangwonjeong';
 
-/** Form of a palace building from its layout id (tags.palaceId) and rank (tags.palacePart). */
 export function palaceForm(id: string | undefined, part: string | undefined): PalaceForm {
   switch (id) {
     case 'geunjeongjeon':
@@ -38,7 +36,7 @@ export function palaceForm(id: string | undefined, part: string | undefined): Pa
   }
 }
 
-/** Forms drawn entirely here: the generic tier shell would put walls where there are none. */
+// 일반 tier 외벽을 쓰면 벽이 없어야 할 곳에 벽이 생기는 형태
 export function isCustomForm(f: PalaceForm): boolean {
   return f === 'gwanghwamun' || f === 'gyeonghoeru' || f === 'hyangwonjeong';
 }
@@ -99,10 +97,6 @@ function columns(
   }
 }
 
-/**
- * Halls and gates on a plinth (tier 0) with a body (tier 1). `main` and `gate` carry an upper
- * storey under a second roof; `quarters` have no ridge line (the royal quarters' roofs).
- */
 export function palaceBody(
   g: GeoBuilder,
   spec: BuildingSpec,
@@ -201,15 +195,28 @@ export function palaceBody(
     0.55,
     column(),
   );
-  // Low warm light along the plinth edge at night.
   if (lv === 0) {
     const o = tierOutline(plinth, spec.rotY, 8);
     band(g, o, plinth.y1 - 0.25, 0.2, 0.06, glow(SEOUL_COLORS.uplight, 0.6));
   }
 }
 
-/** Gwanghwamun: high stone base with three arched openings, a two-roof gate tower on top. */
 function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
+  const W = spec.w;
+  gateTower(g, spec, lv, [
+    [0, W * 0.08],
+    [-W * 0.22, W * 0.055],
+    [W * 0.22, W * 0.055],
+  ]);
+}
+
+export function gateTower(
+  g: GeoBuilder,
+  spec: BuildingSpec,
+  lv: 0 | 1 | 2,
+  arches: readonly (readonly [number, number])[], // [중심 x, 반폭]
+  fit = false, // 좁은 성문 부지에서 처마를 spec.d 안에 둠
+): void {
   const y0 = spec.baseY;
   const W = spec.w;
   const D = spec.d;
@@ -217,16 +224,12 @@ function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   g.box(spec.x, y0, spec.z, W, baseH, D, spec.rotY, stone(), true);
   const P = frame(spec.x, spec.z, spec.rotY);
   if (lv < 2) {
-    // Dark arch openings on both long faces; the centre one (the king's) is wider.
     const dark = plain(0x0a0b0c, 0.9);
+    const widest = Math.max(...arches.map(([, hw]) => hw));
     for (const sgn of [-1, 1]) {
       const z = sgn * (D / 2 + 0.05);
-      for (const [cx, hw] of [
-        [0, W * 0.08],
-        [-W * 0.22, W * 0.055],
-        [W * 0.22, W * 0.055],
-      ] as const) {
-        const top = y0 + baseH * (hw > W * 0.06 ? 0.7 : 0.6);
+      for (const [cx, hw] of arches) {
+        const top = y0 + baseH * (hw >= widest ? 0.7 : 0.6);
         const spring = top - hw;
         const pts: V3[] = [
           P(cx - hw, y0, z),
@@ -275,7 +278,7 @@ function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
     g,
     P,
     towerW / 2 + 2.6,
-    towerD / 2 + 2.6,
+    towerD / 2 + (fit ? Math.min(2.6, D / 2 - towerD / 2) : 2.6),
     yT + bodyH,
     rise * 0.3,
     tile(),
@@ -318,7 +321,6 @@ function gwanghwamun(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
     );
 }
 
-/** Gyeonghoeru: an open ground floor of 48 stone pillars carrying the hall and a wide roof. */
 function gyeonghoeru(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   const y0 = spec.baseY;
   const W = spec.w;
@@ -397,7 +399,6 @@ function hexPoints(cx: number, cz: number, r: number, y: number, lift = 0): V3[]
   return out;
 }
 
-/** Hexagonal hip roof from radius r at y up to an apex, eave corners lifted. */
 function hexRoof(
   g: GeoBuilder,
   cx: number,
@@ -422,7 +423,6 @@ function hexRoof(
   face(g, [...outer].reverse(), s, [cx, y + lift + 1, cz]);
 }
 
-/** Hyangwonjeong: a small two-storey hexagonal pavilion. */
 function hyangwonjeong(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   const y0 = spec.baseY;
   const r = spec.w / 2;
@@ -430,7 +430,6 @@ function hyangwonjeong(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   const cz = spec.z;
   const wood = plain(SEOUL_COLORS.wood, 0.9);
   if (lv === 2) {
-    // Far away: one hexagonal mass and roof, nothing hanging in the air.
     const ring = hexPoints(cx, cz, r * 0.8, y0);
     const top = y0 + spec.h * 0.6;
     const inside: V3 = [cx, (y0 + top) / 2, cz];
@@ -447,7 +446,6 @@ function hyangwonjeong(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   for (const p of hexPoints(cx, cz, r * 0.85, y0)) {
     g.box(p[0], y0, p[2], 0.35, y1 - y0, 0.35, 0, column());
   }
-  // The lower roof sits on the post tops; only the upper roof lifts its eaves.
   hexRoof(g, cx, cz, r + 1, y1, (y2 - y1) * 0.45, 0, tile(), r * 0.6);
   const upper = hexPoints(cx, cz, r * 0.6, y1);
   const inside: V3 = [cx, (y1 + y2) / 2, cz];
@@ -460,7 +458,6 @@ function hyangwonjeong(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
   if (lv === 0) g.box(cx, y1 - 0.5, cz, r * 1.4, 0.2, r * 1.4, 0, glow(SEOUL_COLORS.uplight, 0.35));
 }
 
-/** Draws a custom-form palace building at one LOD. */
 export function emitPalaceCustom(
   g: GeoBuilder,
   spec: BuildingSpec,

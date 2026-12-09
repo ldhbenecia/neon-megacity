@@ -10,14 +10,13 @@ export interface NeonUniforms {
   uScroll: THREE.IUniform<number>;
   uWet: THREE.IUniform<number>;
   uNight: THREE.IUniform<number>;
-  /** env.skyFill (linear day sky fill for shade, 0 at dusk and night); screens read it. */
-  uSkyFill: THREE.IUniform<THREE.Color>;
+  uSkyFill: THREE.IUniform<THREE.Color>; // 낮 하늘 채움(선형)
+  uViewH: THREE.IUniform<number>; // 얇은 튜브 화면 폭 계산용
 }
 
-/** Albedo of dark sign boards and LED panels under the day sky fill (env.skyFill). */
 export const PANEL_ALBEDO = 0.06;
 
-// Every neon material holds these uniform objects by reference: one write per frame updates all.
+// 모든 재질이 같은 uniform 객체를 참조: 프레임당 한 번 쓰기
 export function createNeonUniforms(): NeonUniforms {
   return {
     uTime: { value: 0 },
@@ -29,6 +28,7 @@ export function createNeonUniforms(): NeonUniforms {
     uWet: { value: 0.55 },
     uNight: { value: 1 },
     uSkyFill: { value: new THREE.Color(0, 0, 0) },
+    uViewH: { value: 1080 },
   };
 }
 
@@ -41,8 +41,7 @@ uniform float uMotion;
 uniform float uScroll;
 uniform float uWet;
 uniform float uNight;
-// NaN guards: bloom spreads a single NaN pixel into a black block, so never normalize a zero
-// vector, never pow a negative base (GLSL leaves it undefined).
+// NaN 방지: 블룸이 NaN 한 픽셀을 검은 블록으로 키움. 0 벡터 정규화, 음수 pow 금지
 vec3 safeNormalize(vec3 v, vec3 fallback) {
   float l2 = dot(v, v);
   return l2 > 1e-12 ? v * inversesqrt(l2) : fallback;
@@ -65,7 +64,6 @@ float flicker(float seed) {
 }
 `;
 
-// Vehicle frame from the packed path texture (traffic lights and bodies).
 export const PATH_PARS = /* glsl */ `
 uniform sampler2D uPath;
 attribute vec4 iPath;
@@ -92,8 +90,7 @@ void vehicleFrame(out vec3 P, out vec3 F, out vec3 R, out float fade) {
   vec3 p1 = pathAt(iPath.x, wrapU(uu + du, iPath.y));
   vec3 d = (p1 - p0) * iMotion.z;
   F = length(d) > 1e-4 ? normalize(d) : vec3(1.0, 0.0, 0.0);
-  // A vertical tangent has no horizontal right vector; fall back instead of normalizing zero.
-  vec3 r = vec3(-F.z, 0.0, F.x);
+  vec3 r = vec3(-F.z, 0.0, F.x); // 수직 접선은 오른쪽 벡터가 없음
   R = dot(r, r) > 1e-12 ? normalize(r) : vec3(0.0, 0.0, 1.0);
   P = pathAt(iPath.x, uu) + R * iMotion.w + vec3(0.0, iExtra.x, 0.0);
   if (iPath.w > 0.5) P.y += sin(uTime * 0.8 + iExtra.y) * 1.2;
@@ -150,8 +147,7 @@ export function neonMaterial(
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     side: opts.side ?? THREE.FrontSide,
   });
-  // Transparent DoubleSide meshes are drawn in two passes (back, then front). Additive blending
-  // is order independent, so one pass gives the same image at half the draw and fill cost.
+  // 가산 블렌딩은 순서와 무관해 한 패스로 충분
   m.forceSinglePass = additive;
   return m;
 }

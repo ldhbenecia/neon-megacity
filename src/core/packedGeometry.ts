@@ -1,5 +1,4 @@
-// BufferGeometry as transferable typed arrays: the city worker builds geometry and the main
-// thread wraps the same arrays again (no copy, identical values).
+// 워커가 만든 지오메트리를 복사 없이 주고받는다(transferable 배열을 그대로 다시 감싼다)
 import { BufferAttribute, BufferGeometry, type TypedArray } from 'three';
 
 export interface PackedGeometry {
@@ -27,7 +26,6 @@ export function packGeometry(g: BufferGeometry): PackedGeometry {
   return { attributes, index: idx, groups: g.groups.map((gr) => ({ ...gr })) };
 }
 
-/** Buffers to pass as the transfer list of postMessage. */
 export function packedBuffers(p: PackedGeometry): ArrayBuffer[] {
   const out = Object.values(p.attributes).map((a) => a.array.buffer as ArrayBuffer);
   if (p.index) out.push(p.index.buffer as ArrayBuffer);

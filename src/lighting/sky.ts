@@ -1,4 +1,5 @@
-// Lighting owns the only moon disc; atmosphere draws stars on top.
+// 달 원반은 여기 하나뿐. 별은 atmosphere가 그 위에 그린다.
+import { VALUE_NOISE_GLSL } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import { HORIZON_SIDE_GLSL } from './horizonGlsl';
 
@@ -26,18 +27,7 @@ uniform float uMoonVis;
 uniform float uLinearOut;
 varying vec3 vDir;
 ${HORIZON_SIDE_GLSL}
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
-             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+${VALUE_NOISE_GLSL}
 
 void main() {
   vec3 dir = normalize(vDir);
@@ -47,7 +37,7 @@ void main() {
 
   float up = max(h, 0.0);
   vec3 col = mix(horizon, uZenith, 1.0 - exp(-up * 3.2));
-  col += uGlow * exp(-up / 0.075);
+  col += uGlow * exp(-abs(h) / 0.075);
 
   float cs = max(dot(dir, uSunDir), 0.0);
   float horizonMask = smoothstep(-0.015, 0.01, h);
@@ -69,15 +59,13 @@ void main() {
     col += uMoonColor * (moon * 2.4 + halo) * uMoonVis * horizonMask;
   }
 
-  // Below the horizon the haze and the city glow hold for a few degrees: between the ridge rings
-  // the sky shows through, and it must read as fog with a low band of light, not as dark water.
-  col = mix(col, uGround, smoothstep(-0.1, -0.4, h));
+  // 능선 사이로 보이는 지평선 아래: 지면 안개로 가라앉게 섞는다(검게 뚫리지 않게)
+  col = mix(col, uGround, smoothstep(0.0, -0.3, h));
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  // Dither must be one sRGB step: in a linear target (composer) it is applied in sRGB space,
-  // otherwise it sparkles after OutputPass.
+  // 디더는 sRGB 한 단계: 선형 타깃(컴포저)에선 sRGB로 바꿔 더해야 OutputPass 뒤 반짝이지 않는다
   float dither = (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
   if (uLinearOut > 0.5) {
     vec3 s = pow(max(gl_FragColor.rgb, 0.0), vec3(1.0 / 2.2));
@@ -137,8 +125,7 @@ export function createSky(): Sky {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'sky';
   mesh.frustumCulled = false;
-  // z = w plus last opaque object: early-z skips every pixel the city already covers.
-  mesh.renderOrder = 1e6;
+  mesh.renderOrder = 1e6; // z = w + 마지막 렌더: early-z로 도시가 덮은 픽셀을 건너뛴다
   mesh.matrixAutoUpdate = false;
   mesh.onBeforeRender = (renderer) => {
     const target = renderer.getRenderTarget();

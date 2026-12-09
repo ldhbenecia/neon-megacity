@@ -1,6 +1,4 @@
-// Shared by the sky dome and the far ridges so their horizons match. Returns 0 facing away from
-// the sun and 1 toward it, already clamped: rounding can push the raw value just below 0, and
-// a power of a negative base is NaN, which bloom spreads into black blocks.
+// 하늘과 먼 능선 공용. clamp 필수: 음수의 pow는 NaN이 되고 블룸이 검은 블록으로 번진다
 export const HORIZON_SIDE_GLSL = /* glsl */ `
 float horizonSide(vec3 dir, vec3 sunDir) {
   float sl = length(sunDir.xz);

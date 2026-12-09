@@ -1,20 +1,19 @@
 import * as THREE from 'three';
 import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NEON, type NeonName } from '../core/palette';
+import { FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
 import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
-import { hdrColor, setInstanceAttributes, toInstanced } from './geom';
+import { linearRgb } from '../core/color';
+import { mergeParts, setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
-import type { FlatSign } from './placement';
+import type { FlatSign } from './signBase';
 
 export function neonHdr(name: NeonName, t: number): number {
   const [a, b] = NEON[name].hdr;
   return a + (b - a) * t;
 }
 
-/** HDR multiplier cap for signs seen up close (bloom starts just above). */
-const NEAR_HDR = 1.1;
+const NEAR_HDR = 1.1; // 가까이서의 HDR 상한(블룸 직전)
 
 const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
 
@@ -39,8 +38,7 @@ export function buildFlatSigns(
         s.w,
         s.h,
         cell?.aspect ?? 1,
-        // Glyph count for the broken-glyph animation; negative marks vertical text (index by y).
-        Math.max(1, cell?.chars || Array.from(cell?.text ?? 'x').length) *
+        Math.max(1, cell?.chars || Array.from(cell?.text ?? 'x').length) * // 글자 수, 음수는 세로 글자
           (s.kind === 'vtext' || s.kind === 'blade' ? -1 : 1),
       ],
       i * 4,
@@ -80,8 +78,7 @@ export function buildFlatSigns(
         vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z;
         float dist = length(cameraPosition - iPos);
         vFar = iDir.w > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
-        // Close up, keep strokes under bloom saturation so Korean lettering stays legible.
-        vNear = 1.0 - smoothstep(25.0, 140.0, dist);
+        vNear = 1.0 - smoothstep(25.0, 140.0, dist); // 가까이서는 블룸 아래로 눌러 한글 가독성 유지
         vPower = powerOn(iAnim.z, iAnim.y * 50.0);
         #include <fog_vertex>
       }
@@ -133,7 +130,6 @@ export function buildFlatSigns(
         float hdr = mix(vAnim.w, min(vAnim.w, NEAR_HDR), vNear);
         float boost = mix(1.0, hdr, smoothstep(0.08, 0.55, lum));
         vec3 board = col * 0.6;
-        // By day the dark board takes the sky fill like the wall behind it (same as media screens).
         gl_FragColor = vec4(mix(board, col * boost * uGain, on) + uSkyFill * SIGN_BOARD_ALBEDO, 1.0);
         ${EMISSIVE_TAIL}
       }
@@ -160,6 +156,10 @@ export interface SolidInstance {
   minPx?: number;
 }
 
+// 얇은 튜브의 화면 폭(px)별 밝기 상한: dot까지 작은 점, bar부터 블룸 직전, fall에서 사라짐
+export const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
+const f1 = (v: number): string => v.toFixed(1);
+
 export function emissiveSolidMaterial(
   shared: NeonUniforms,
   opts: { additive?: boolean; alpha?: number } = {},
@@ -167,8 +167,7 @@ export function emissiveSolidMaterial(
   return neonMaterial(shared, {
     additive: opts.additive ?? false,
     side: opts.additive ? THREE.DoubleSide : THREE.FrontSide,
-    // uFarDim 1 dims a far emitter under the bloom threshold (core farEmissive); a clone of this
-    // material with only that uniform changed shares the program.
+    // uFarDim만 바꾼 clone은 같은 프로그램을 공유
     uniforms: { uAlpha: { value: opts.alpha ?? 1 }, uFarDim: { value: 0 } },
     vertexShader: /* glsl */ `
       ${COMMON_PARS}
@@ -176,18 +175,24 @@ export function emissiveSolidMaterial(
       attribute vec3 iScale;
       attribute vec3 iColor;
       attribute vec4 iAnim;
-      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower;
+      uniform float uViewH;
+      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower; varying float vPx;
       #include <fog_pars_vertex>
       void main() {
         float c = cos(iPos.w); float s = sin(iPos.w);
         vec3 p = position * iScale;
+        float widen = 1.0;
         if (iAnim.w > 0.5) {
           float dist = length(cameraPosition - iPos.xyz - vec3(0.0, p.y, 0.0));
-          p.xz *= max(1.0, dist * 0.0012 / max(iScale.x, 1e-3));
+          widen = max(1.0, dist * 0.0012 / max(iScale.x, 1e-3));
+          p.xz *= widen;
         }
         vec3 world = iPos.xyz + vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
         gl_Position = projectionMatrix * mvPosition;
+        vPx = iAnim.w > 0.5
+          ? iScale.x * widen * projectionMatrix[1][1] * uViewH / max(-mvPosition.z, 1.0)
+          : 1e4;
         vCol = iColor; vY = position.y; vAnim = iAnim;
         vPower = powerOn(iAnim.z, iAnim.y * 50.0);
         #include <fog_vertex>
@@ -197,7 +202,7 @@ export function emissiveSolidMaterial(
       ${COMMON_PARS}
       uniform float uAlpha;
       uniform float uFarDim;
-      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower;
+      varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower; varying float vPx;
       #include <fog_pars_fragment>
       ${FAR_EMISSIVE_GLSL}
       void main() {
@@ -211,6 +216,9 @@ export function emissiveSolidMaterial(
           on *= mix(0.12, 1.0, step(vY, level));
         }
         vec3 col = vCol * uGain * on * uAlpha;
+        float thin = 1.0 - smoothstep(${f1(THIN_TUBE.fall[0])}, ${f1(THIN_TUBE.fall[1])}, vPx);
+        float peak = mix(${f1(THIN_TUBE.dotPeak)}, ${f1(FAR_EMISSIVE.peak)}, smoothstep(${f1(THIN_TUBE.dot)}, ${f1(THIN_TUBE.bar)}, vPx));
+        col *= mix(1.0, min(1.0, peak / max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 1e-4)), thin);
         #ifdef USE_FOG
           if (uFarDim > 0.5) col = farEmissive(col, vFogDepth);
         #endif
@@ -262,9 +270,7 @@ export function crossGeometry(): THREE.BufferGeometry {
     new THREE.BoxGeometry(t, h, t).translate(0, h / 2, 0),
     new THREE.BoxGeometry(0.55 * h, t, t).translate(0, h * 0.7, 0),
   ];
-  const g = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  return g;
+  return mergeParts(parts);
 }
 
 export interface HaloInstance {
@@ -301,8 +307,7 @@ export interface DecalInstance {
   y: number;
   z: number;
   width: number;
-  /** Negative marks a round light pool of radius `width` (no camera stretch). */
-  length: number;
+  length: number; // 음수면 반지름 width의 원형 웅덩이
   color: [number, number, number];
 }
 
@@ -337,5 +342,5 @@ export function buildReflections(shared: NeonUniforms, list: readonly DecalInsta
 }
 
 export function signColor(name: NeonName, mult: number): [number, number, number] {
-  return hdrColor(NEON[name].hex, mult);
+  return linearRgb(NEON[name].hex, mult);
 }

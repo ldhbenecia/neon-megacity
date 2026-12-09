@@ -112,7 +112,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       band('yeouido', 300, 361),
       band('yeouido', 120, 221),
     ]).toEqual([1, 4, 18]);
-    expect([band('jamsil', 500, 501), band('jamsil', 150, 301)]).toEqual([1, 10]);
+    expect([band('jamsil', 555, 556), band('jamsil', 150, 301)]).toEqual([1, 10]);
     for (const id of ['yongsan', 'yeouido', 'jamsil']) {
       expect(band(id, 0, 120), `${id} podiums`).toBeGreaterThan(0);
     }
@@ -178,10 +178,19 @@ describe.each(SEEDS)('seed %i', (seed) => {
       jongno: 230,
       seongsu: 180,
       wangsimni: 160,
-      seocho: 250,
-      yeongdeungpo: 1200,
-      'fill-north': 1600,
-      'fill-south': 330,
+      seocho: 126,
+      yeongdeungpo: 450,
+      'fill-north': 810,
+      'fill-south': 225,
+      seodaemun: 210,
+      seongbuk: 160,
+      'dongdaemun-gu': 180,
+      dongjak: 120,
+      gwanak: 300,
+      'gwanak-campus': 11,
+      guro: 400,
+      yangcheon: 16,
+      gangdong: 4,
       riverside: 20,
       palace: 4,
     };
@@ -195,7 +204,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
   it('keeps non-megatower heights under their zone caps (heights.tallMax)', () => {
     const cap = new Map(ZONES.map((z) => [z.id, z.heights.tallMax]));
     for (const b of B) {
-      if (b.tags.corp) continue;
+      if (b.tags.corp || b.tags.landmark) continue;
       // A piloti ground floor can add 2.2 m to an apartment slab.
       const extra = b.archetype === 'apartmentSlab' ? 2.2 : 0;
       expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(cap.get(b.zoneId)! + extra + 1e-9);

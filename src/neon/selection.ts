@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toWorld, type BuildingSpec, type Tier } from '../city/layout';
+import { allTiers, toWorld, type BuildingSpec } from '../city/layout';
 import { NEON } from '../core/palette';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms } from './glsl';
 
@@ -12,8 +12,7 @@ export interface Segment3 {
 
 export function tierEdges(b: BuildingSpec): Segment3[] {
   const out: Segment3[] = [];
-  const tiers: Tier[] = b.twin ? [...b.tiers, ...b.twin] : b.tiers;
-  for (const t of tiers) {
+  for (const t of allTiers(b)) {
     const ring: [number, number][] = [];
     if (t.shape === 'cylinder') {
       for (let i = 0; i < 24; i++) {

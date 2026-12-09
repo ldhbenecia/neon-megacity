@@ -1,5 +1,3 @@
-// Small map of the city in the control panel: zones, river and bridges drawn once from the
-// layout, plus the camera's position and heading. Clicking a zone flies there.
 import { CITY, LAYOUT, riverWidthAt, zoneAt } from '../city/layout';
 import { MAJOR_KINDS } from './presets';
 
@@ -8,7 +6,7 @@ export interface MapTransform {
   toWorld(px: number, py: number): { x: number; z: number };
 }
 
-/** World XZ (north = -Z up) to canvas pixels, the map's extent filling `w` x `h`. */
+// 북쪽(-Z)이 위
 export function mapTransform(halfX: number, halfZ: number, w: number, h: number): MapTransform {
   const sx = w / (halfX * 2);
   const sz = h / (halfZ * 2);
@@ -19,7 +17,6 @@ export function mapTransform(halfX: number, halfZ: number, w: number, h: number)
 }
 
 export interface Minimap {
-  /** Camera ground position and view direction (XZ); redraws only when the change would show. */
   update(x: number, z: number, dirX: number, dirZ: number): void;
   dispose(): void;
 }
@@ -29,14 +26,13 @@ export function createMinimap(
   onPick: (zoneId: string) => void,
   canPick: (zoneId: string) => boolean,
 ): Minimap {
-  // Set once here, not in the resize callback: changing the observed box there loops the observer.
+  // resize 콜백에서 바꾸면 관찰 상자가 바뀌어 ResizeObserver가 무한 반복한다.
   canvas.style.aspectRatio = `${CITY.halfX} / ${CITY.halfZ}`;
   const ctx = canvas.getContext('2d');
   const base = document.createElement('canvas');
   let t = mapTransform(CITY.halfX, CITY.halfZ, 1, 1);
   let cam = { x: NaN, z: NaN };
-  // null while looking almost straight down: no meaningful heading to show.
-  let yaw: number | null = null;
+  let yaw: number | null = null; // 거의 수직으로 내려다보면 null
   let width = 0;
   let dpr = 0;
 
@@ -65,7 +61,6 @@ export function createMinimap(
       g.lineWidth = dpr;
       g.stroke();
     }
-    // River: the centre line stroked at the local channel width.
     const scale = canvas.width / (CITY.halfX * 2);
     g.strokeStyle = 'rgba(24, 66, 84, 0.95)';
     g.lineCap = 'round';
@@ -132,8 +127,7 @@ export function createMinimap(
   canvas.addEventListener('click', onClick as EventListener);
   canvas.addEventListener('pointermove', onMove);
 
-  // The panel starts hidden (0 px wide): draw once it has a size, and again when its width or the
-  // pixel ratio changes. The height comes from CSS aspect-ratio, never from here.
+  // 패널이 숨은 채(폭 0 px) 시작하므로 크기가 생긴 뒤 그린다. 높이는 CSS aspect-ratio가 정한다.
   const resize = (): void => {
     const w = canvas.clientWidth;
     const r = Math.min(window.devicePixelRatio || 1, 2);

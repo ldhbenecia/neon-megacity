@@ -1,18 +1,15 @@
-// Usage: npm run perf -- [label] [--swiftshader] [--no-build] [--quality=ci|low|medium|high] [--frames=240]
-//   [--only=<substring>]
-// Boots the production build in headless Chromium on the real GPU (Metal ANGLE) for each scenario
-// and prints a markdown table (docs/PERF.md) plus perf-results/<label>.json.
-import { execSync } from 'node:child_process';
+// 사용법: npm run perf -- [label] [--swiftshader] [--no-build] [--no-screen]
+//   [--quality=ci|low|medium|high] [--frames=240] [--only=<substring>]
+// 실제 GPU(Metal ANGLE)의 헤드리스 Chromium에서 재고 표(docs/PERF.md)와 perf-results/<label>.json을 낸다.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
-import { preview } from 'vite';
 import { SWIFTSHADER_ARGS, collectErrors, localPort } from '../tests/e2e/helpers';
 import { TIER_DPR, type UserTier } from '../src/ux/quality';
 import { bundleGzip } from './bundle';
+import { buildDist, parseCli, safeLabel, startPreview } from './cli';
 import { checkScreen, lightAt, type ScreenCheck } from './screen';
 
-/** Camera views: number-key presets (src/ux/presets.ts) and ?cam= poses (src/core/query.ts). */
 const VIEWS = [
   ['preset=1', '1 한강과 용산'],
   ['preset=2', '2 여의도 상공'],
@@ -28,22 +25,14 @@ const TIMES = [
 ] as const;
 const BUDGET = { calls: 300, triangles: 2_000_000, programs: 50, textures: 40, gpuMB: 320 };
 
-const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith('--')));
-const opt = (name: string): string | undefined =>
-  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const KNOWN = ['--swiftshader', '--no-build', '--no-screen', '--quality=', '--frames=', '--only='];
-const unknown = [...flags].filter(
-  (f) => !KNOWN.some((k) => (k.endsWith('=') ? f.startsWith(k) : f === k)),
-);
-const positional = args.filter((a) => !a.startsWith('--'));
-// `--only topdown` (space instead of =) would otherwise turn the value into the label.
-if (unknown.length || positional.length > 1) {
-  console.error(
-    `usage: npm run perf -- [label] ${KNOWN.map((k) => (k.endsWith('=') ? `[${k}…]` : `[${k}]`)).join(' ')}`,
-  );
-  process.exit(2);
-}
+const { flags, positional, opt } = parseCli('perf', [
+  '--swiftshader',
+  '--no-build',
+  '--no-screen',
+  '--quality=',
+  '--frames=',
+  '--only=',
+]);
 const swiftshader = flags.has('--swiftshader');
 const screen = !flags.has('--no-screen');
 const quality = opt('quality');
@@ -53,17 +42,15 @@ if (!Number.isInteger(frames) || frames <= 0) {
   process.exit(2);
 }
 const only = opt('only');
-const label = (positional[0] ?? new Date().toISOString()).replace(/[^\p{L}\p{N}_.-]+/gu, '-');
+const label = safeLabel(positional[0] ?? new Date().toISOString());
 const PORT = localPort('perf');
 const BASE = `http://localhost:${PORT}/`;
-// 1600×900 at DPR 2 (a retina laptop): the app caps it to 1.5.
-const VIEWPORT = { width: 1600, height: 900 };
+const VIEWPORT = { width: 1600, height: 900 }; // DPR 2(레티나 노트북)로 띄우고 앱이 1.5로 제한한다
 const GPU_ARGS = [
   '--use-angle=metal',
   '--enable-gpu',
   '--ignore-gpu-blocklist',
-  // Unthrottled rAF: the frame interval is then the real cost, not the 60 Hz vsync.
-  '--disable-gpu-vsync',
+  '--disable-gpu-vsync', // rAF 제한을 풀어 프레임 간격이 vsync가 아닌 실제 비용이 되게
   '--disable-frame-rate-limit',
 ];
 
@@ -101,7 +88,7 @@ async function measure(
     timeout: swiftshader ? 600_000 : 120_000,
   });
   const result = await page.evaluate(async (n) => {
-    // No named helpers in here: tsx (esbuild keepNames) would reference an undefined __name.
+    // 이름 붙은 헬퍼 금지: tsx(esbuild keepNames)가 정의되지 않은 __name을 참조한다.
     for (let i = 0; i < 60; i++) await new Promise<number>((r) => requestAnimationFrame(r));
     const deltas: number[] = [];
     let last = await new Promise<number>((r) => requestAnimationFrame(r));
@@ -121,7 +108,7 @@ async function measure(
     if (!r) throw new Error('__hangang missing (needs ?stats)');
     return { deltas, boot, stats: r.stats(), memory: r.memory(), cpu: window.__city?.cpu ?? {} };
   }, frames);
-  // After the frame timing: the motion burst moves the camera.
+  // 프레임 측정 뒤에 한다: 화면 검사가 카메라를 움직인다.
   let screenCheck: ScreenCheck | null = null;
   if (screen) {
     try {
@@ -155,7 +142,7 @@ function screenCell(c: ScreenCheck | null): string {
   return `${c.rest.maxBlack} / ${c.move.maxBlack}, ${lum.toFixed(1)}${warn(c.failures.length > 0)}`;
 }
 
-/** DPR the tier should run at on the device-scale-2 page (ci: 0.5); anything else means a step down. */
+// device-scale 2 페이지에서 이 단계가 돌아야 할 DPR. 다르면 단계가 내려간 것이다.
 function expectedDpr(tier: string): number {
   if (tier === 'ci') return 0.5;
   return Math.min(tier in TIER_DPR ? TIER_DPR[tier as UserTier] : 1.5, 2);
@@ -175,7 +162,7 @@ function table(results: Result[]): string {
     const cpu = Object.values(r.cpu).reduce((a, b) => a + b, 0);
     rows.push(
       `| ${r.name} | ${r.frame.mean.toFixed(1)} / ${r.frame.p95.toFixed(1)} | ${r.frame.fps.toFixed(0)} | ` +
-        // Adaptive DPR may have stepped down during the run: the numbers are then not at 1.5.
+        // 적응형 DPR이 측정 중 내려갔으면 수치가 1.5 기준이 아니다.
         `${s.dpr} ${s.tier}${warn(s.dpr !== expectedDpr(s.tier))} | ` +
         `${s.calls}${warn(s.calls > BUDGET.calls)} | ${(s.triangles / 1e6).toFixed(2)} M${warn(s.triangles > BUDGET.triangles)} | ` +
         `${s.programs}${warn(s.programs > BUDGET.programs)} | ${s.textures}${warn(s.textures > BUDGET.textures)} | ` +
@@ -199,20 +186,12 @@ function table(results: Result[]): string {
 }
 
 async function main(): Promise<void> {
-  if (!flags.has('--no-build')) {
-    const { BASE_PATH: _unused, ...env } = process.env;
-    execSync('npx vite build', { stdio: 'inherit', env });
-  }
-  // base './' as in dev and e2e: BASE below has no BASE_PATH prefix.
-  const server = await preview({
-    base: './',
-    preview: { port: PORT, strictPort: true },
-    logLevel: 'warn',
-  });
+  if (!flags.has('--no-build')) buildDist();
+  const server = await startPreview(PORT);
   const browser = await chromium.launch({ args: swiftshader ? SWIFTSHADER_ARGS : GPU_ARGS });
   const results: Result[] = [];
   try {
-    // Blank page, not the app: booting the city here would warm the shader cache for scenario 1.
+    // 앱이 아닌 빈 페이지: 여기서 도시를 띄우면 첫 시나리오의 셰이더 캐시가 데워진다.
     const probe = await browser.newPage();
     const gpu = await probe.evaluate(() => {
       const gl = document.createElement('canvas').getContext('webgl2');

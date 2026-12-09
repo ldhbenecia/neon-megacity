@@ -24,8 +24,7 @@ export interface Solid {
 
 const solidCache = new WeakMap<BuildingSpec, Solid[]>();
 
-// Own cantilever / skybridge boxes plus the layout's buildingVolumes extras (spire): a
-// deliberately conservative union.
+// 보수적 합집합: 자체 캔틸레버, 스카이브리지 + buildingVolumes 부속
 export function buildingSolids(b: BuildingSpec): Solid[] {
   const hit = solidCache.get(b);
   if (hit) return hit;

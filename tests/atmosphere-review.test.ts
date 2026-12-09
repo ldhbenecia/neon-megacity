@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { cloudsSeenFromAbove } from '../src/atmosphere/clouds';
 import { LAYOUT, allTiers, buildingContaining, buildingTop } from '../src/city/layout';
-import {
-  CLOUD_LAYERS,
-  RAIN,
-  TIME_WRAP,
-  TUNED_EXTENT,
-  mapFogScale,
-  searchlightMounts,
-  wrapTime,
-} from '../src/atmosphere/logic';
+import { CLOUD_LAYERS, TIME_WRAP, wrapTime } from '../src/atmosphere/time';
+import { RAIN } from '../src/atmosphere/weather';
+import { TUNED_EXTENT, mapFogScale } from '../src/atmosphere/fog';
+import { searchlightMounts } from '../src/atmosphere/searchlightPath';
 import {
   FOG_UNIFORMS,
   HEIGHT_FOG,

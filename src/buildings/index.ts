@@ -1,135 +1,47 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
-import { buildingFaces, buildingTop, terrainHeight } from '../city/layout';
-import { NIGHT_FILL_AMBIENT } from '../core/palette';
-import { pointSegmentDistance } from '../city/math';
-import { GridHash, segmentBounds } from '../city/spatial';
-import type { BuildingsApi, CityModuleInstance, Ctx, Road } from '../core/types';
-import { GeoBuilder } from './builder';
-import {
-  LOD0_BUDGET_MS,
-  LOD0_KEEP,
-  LOD0_RELEASE_FACTOR,
-  NullBuilder,
-  lod0Job,
-  pickLevel,
-  type Level,
-  type Lod0Job,
-} from './lod';
-import { emitBuilding, faceBlank, industrialStacks } from './archetypes';
-import { namsanMast } from './landmarks';
-import { palaceGrounds, palacePlan } from './palace';
+import { buildingTop } from '../city/layout';
+import { fillColorOrNight } from '../core/color';
+import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
+import { LOD0_BUDGET_MS } from './lod';
+import { apiFaces } from './archetypes';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
-import {
-  lodDistancesFor,
-  LOD_HYSTERESIS,
-  chunkCenter,
-  chunkGrid,
-  chunkIndex,
-  type ChunkGrid,
-} from './params';
-import {
-  ROAD_Y,
-  SIDEWALK_H,
-  buildRoads,
-  buildSidewalks,
-  createWetMaterial,
-  puddleTexture,
-} from './roads';
-import { alleyRetaining, stair, tree } from './street';
+import { chunkGrid } from './params';
+import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
+import { createWetMaterial, puddleTexture } from './wetSurface';
+import { streetTest, collectChunks } from './chunks';
+import { createChunkLods } from './chunkLod';
 
-function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
-  const surfaces = roads.filter((r) => r.kind !== 'stair');
-  const grid = new GridHash(32);
-  surfaces.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
-  return (x, z) =>
-    grid.query({ minX: x, minZ: z, maxX: x, maxZ: z }).some((id) => {
-      const r = surfaces[id];
-      return !!r && pointSegmentDistance({ x, z }, r.a, r.b) <= r.width / 2 + 2;
-    });
-}
-
-interface Chunk {
-  i: number;
-  j: number;
-  o: { x: number; z: number };
-  l1: GeoBuilder;
-  l2: GeoBuilder;
-  /** LOD0 emitters, run later by a `lod0Job` into a fresh builder. */
-  lod0: ((b: GeoBuilder) => void)[];
-}
-
-const NULL = new NullBuilder(0, 0);
-
-function collectChunks(
-  LAYOUT: Ctx['LAYOUT'],
-  grid: ChunkGrid,
-  onStreet: (x: number, z: number) => boolean,
-): Chunk[] {
-  const chunks = new Map<string, Chunk>();
-  const chunkAt = (x: number, z: number): Chunk => {
-    const { i, j } = chunkIndex(x, z, grid);
-    const key = `${i},${j}`;
-    let c = chunks.get(key);
-    if (!c) {
-      const o = chunkCenter(i, j, grid);
-      c = { i, j, o, l1: new GeoBuilder(o.x, o.z), l2: new GeoBuilder(o.x, o.z), lod0: [] };
-      chunks.set(key, c);
-    }
-    return c;
+function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
+  const pre = takePrebuilt('buildings', LAYOUT);
+  const puddle = puddleTexture(LAYOUT.seed, pre?.puddle);
+  const wet = { value: 0.55 };
+  const puddleNight = { value: 1 };
+  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
+  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
+  const roadGeo = pre ? unpackGeometry(pre.roads) : buildRoads(LAYOUT);
+  const walkGeo = pre ? unpackGeometry(pre.walks) : buildSidewalks(LAYOUT);
+  const roads = new THREE.Mesh(roadGeo, roadMat);
+  roads.name = 'roads';
+  roads.receiveShadow = true;
+  const walks = new THREE.Mesh(walkGeo, walkMat);
+  walks.name = 'sidewalks';
+  walks.receiveShadow = true;
+  return {
+    meshes: [roads, walks] as const,
+    roadMat,
+    walkMat,
+    wet,
+    puddleNight,
+    dispose(): void {
+      roadGeo.dispose();
+      walkGeo.dispose();
+      roadMat.dispose();
+      walkMat.dispose();
+      puddle.dispose();
+    },
   };
-
-  for (const spec of LAYOUT.buildings) {
-    const c = chunkAt(spec.x, spec.z);
-    const far = { l0: NULL, l1: c.l1, l2: c.l2 };
-    emitBuilding(spec, far, onStreet);
-    industrialStacks(spec, far);
-    c.lod0.push((b) => {
-      const near = { l0: b, l1: NULL, l2: NULL };
-      emitBuilding(spec, near, onStreet);
-      industrialStacks(spec, near);
-    });
-  }
-  for (const s of LAYOUT.slots) {
-    if (s.kind === 'tree') chunkAt(s.x, s.z).lod0.push((b) => tree(b, s));
-  }
-  for (const r of LAYOUT.roads) {
-    const mx = (r.a.x + r.b.x) / 2;
-    const mz = (r.a.z + r.b.z) / 2;
-    if (r.kind === 'stair') chunkAt(mx, mz).lod0.push((b) => stair(b, r));
-    else if (r.district === 'hillside' && r.kind === 'alley')
-      chunkAt(mx, mz).lod0.push((b) => alleyRetaining(b, r));
-  }
-  for (const l of LAYOUT.landmarks) {
-    if (l.id !== 'namsan-mast') continue;
-    const c = chunkAt(l.x, l.z);
-    const y0 = terrainHeight(l.x, l.z);
-    // LOD0 replaces LOD1 near the camera, so the near job must draw it too.
-    namsanMast(c.l1, l.x, y0, l.z, l.h, 1);
-    namsanMast(c.l2, l.x, y0, l.z, l.h, 2);
-    c.lod0.push((g) => namsanMast(g, l.x, y0, l.z, l.h, 1));
-  }
-  // Palace walls, corridors and terrace come from layout.palaceWalls via palaceGrounds.
-  const plan = palacePlan(LAYOUT);
-  if (plan) {
-    const c = chunkAt((plan.x0 + plan.x1) / 2, (plan.z0 + plan.z1) / 2);
-    palaceGrounds(c.l1, plan, 1);
-    palaceGrounds(c.l2, plan, 2);
-    c.lod0.push((g) => palaceGrounds(g, plan, 0));
-  }
-  return [...chunks.values()];
-}
-
-interface ChunkLod {
-  chunk: Chunk;
-  group: THREE.Group;
-  pos: THREE.Vector3;
-  l1: THREE.Object3D;
-  l2: THREE.Object3D;
-  /** null: not built; Object3D without geometry: built but empty. */
-  l0: THREE.Object3D | null;
-  level: Level;
 }
 
 export function init(ctx: Ctx): CityModuleInstance {
@@ -140,189 +52,32 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   const onStreet = streetTest(LAYOUT.roads);
   const chunks = collectChunks(LAYOUT, chunkGrid(LAYOUT, CITY.chunkSize), onStreet);
-  // CI tier (SwiftShader, fixed at boot): no LOD0 detail and no interior-mapped facade program.
-  const ci = env.quality === 'ci';
+  const ci = env.quality === 'ci'; // 부팅 때 고정, 중간에 바뀌지 않음
 
   const uniforms = createFacadeUniforms();
   const facade = createFacadeMaterial(uniforms, false);
   const facadeNear = ci ? facade : createFacadeMaterial(uniforms, true);
-  const geometries: THREE.BufferGeometry[] = [];
-  const triangles = [0, 0];
+  const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
   const info = {
     chunks: chunks.length,
-    'tris LOD1': 0,
-    'tris LOD2': 0,
+    'tris LOD1': lods.triangles.l1,
+    'tris LOD2': lods.triangles.l2,
     'LOD0 chunks': 0,
   };
 
-  const makeMesh = (g: THREE.BufferGeometry | null, level: Level): THREE.Object3D => {
-    if (!g) return new THREE.Object3D();
-    const mesh = new THREE.Mesh(g, level === 0 ? facadeNear : facade);
-    mesh.castShadow = true;
-    mesh.receiveShadow = level < 2;
-    mesh.matrixAutoUpdate = false;
-    return mesh;
-  };
-  let distances = lodDistancesFor(env.quality);
-  const lods: ChunkLod[] = chunks.map((chunk) => {
-    const group = new THREE.Group();
-    group.name = `chunk ${chunk.i},${chunk.j}`;
-    group.position.set(chunk.o.x, 0, chunk.o.z);
-    const built = [chunk.l1.build(), chunk.l2.build()];
-    built.forEach((g, k) => {
-      if (!g) return;
-      geometries.push(g);
-      triangles[k] = (triangles[k] ?? 0) + (g.index ? g.index.count / 3 : 0);
-    });
-    const l1 = makeMesh(built[0] ?? null, 1);
-    const l2 = makeMesh(built[1] ?? null, 2);
-    l2.visible = false;
-    group.add(l1, l2);
-    group.updateMatrix();
-    group.matrixAutoUpdate = false;
-    group.traverse((o2) => o2.updateMatrix());
-    group.updateMatrixWorld(true);
-    return { chunk, group, pos: group.position.clone(), l1, l2, l0: null, level: 1 };
-  });
-  for (const c of lods) group.add(c.group);
-  info['tris LOD1'] = triangles[0] ?? 0;
-  info['tris LOD2'] = triangles[1] ?? 0;
-
-  let lod0Count = 0;
-  // Casters that appear or vanish ask lighting to redraw the shadow map.
-  const shadowsChanged = (): void => ctx.requestShadowUpdate();
-  const attachLod0 = (c: ChunkLod, g: THREE.BufferGeometry | null): void => {
-    const obj = makeMesh(g, 0);
-    obj.visible = false;
-    c.group.add(obj);
-    obj.updateMatrixWorld(true);
-    c.l0 = obj;
-    lod0Count++;
-    shadowsChanged();
-  };
-  const releaseLod0 = (c: ChunkLod): void => {
-    if (!c.l0) return;
-    c.group.remove(c.l0);
-    if (c.l0 instanceof THREE.Mesh) (c.l0.geometry as THREE.BufferGeometry).dispose();
-    c.l0 = null;
-    lod0Count--;
-    shadowsChanged();
-  };
-  // Tier changes come from the frame-time controller; dropping to a tier without LOD0 releases
-  // every LOD0 at once so the shadow map is redrawn once, not once per frame.
-  const offQuality = ctx.onQuality((q) => {
-    distances = lodDistancesFor(q);
-    if (distances[1] === 0) {
-      job = null;
-      for (const c of lods) releaseLod0(c);
-    }
-  });
-  const newJob = (c: ChunkLod): Lod0Job =>
-    lod0Job(new GeoBuilder(c.chunk.o.x, c.chunk.o.z), c.chunk.lod0);
-  let job: { c: ChunkLod; job: Lod0Job } | null = null;
-  /** Chunk whose LOD0 exists only for the boot compile; released like any far LOD0. */
-  let warm: ChunkLod | null = null;
-  /** 1 while a chunk in LOD0 range still shows LOD1 (screenshots wait for 0). */
-  let pending = 0;
-
-  const camPos = new THREE.Vector3();
-  /** Levels, visibility, LOD0 release and at most one time-sliced LOD0 job per frame. */
-  const updateLods = (budgetMs: number): void => {
-    ctx.camera.getWorldPosition(camPos);
-    let nearest: ChunkLod | null = null;
-    let nearestD = Infinity;
-    let farthest: ChunkLod | null = null;
-    const noLod0 = distances[1] === 0;
-    let farthestD = noLod0 ? -1 : distances[1] * LOD0_RELEASE_FACTOR;
-    for (const c of lods) {
-      // Same metric as THREE.LOD: distance over zoom (the rig keeps zoom at 1; fov changes instead).
-      const d = camPos.distanceTo(c.pos) / ctx.camera.zoom;
-      c.level = pickLevel(d, c.level, distances, LOD_HYSTERESIS);
-      if (c.l0 && d > farthestD) {
-        farthest = c;
-        farthestD = d;
-      }
-      if (c.level === 0 && !c.l0 && d < nearestD) {
-        nearest = c;
-        nearestD = d;
-      }
-      const shown = c.level === 0 && !c.l0 ? 1 : c.level;
-      if (c.l0) c.l0.visible = shown === 0;
-      c.l1.visible = shown === 1;
-      c.l2.visible = shown === 2;
-    }
-    // Tiers without LOD0 release every built one (one per frame); otherwise keep a small cache.
-    if (farthest && (noLod0 || lod0Count > LOD0_KEEP)) releaseLod0(farthest);
-    // The boot-compile LOD0 has done its job once the first frame runs (after the compile stage).
-    if (warm) {
-      if (warm.level !== 0) releaseLod0(warm);
-      warm = null;
-    }
-    pending = job || nearest ? 1 : 0;
-    if (job && job.c.level !== 0) job = null;
-    if (!job && nearest) job = { c: nearest, job: newJob(nearest) };
-    if (!job) return;
-    const g = job.job.step(performance.now() + budgetMs);
-    if (g === undefined) return;
-    attachLod0(job.c, g);
-    job = null;
-  };
-  // Boot: LOD0 for the chunks around the starting camera at once, so the first view is final and
-  // the near (interior-mapped) facade program is compiled with the rest during the boot stage.
-  for (let k = 0; k < lods.length && !ci; k++) {
-    updateLods(Infinity);
-    if (!lods.some((c) => c.level === 0 && !c.l0)) break;
-  }
-  updateLods(0);
-  // A far start pose has no LOD0 yet: build the nearest chunk's anyway and leave it visible for
-  // the boot compile; the first update hides it again.
-  if (!ci && lod0Count === 0) {
-    let first: ChunkLod | null = null;
-    for (const c of lods) {
-      if (!first || camPos.distanceTo(c.pos) < camPos.distanceTo(first.pos)) first = c;
-    }
-    if (first) {
-      attachLod0(first, newJob(first).step(Infinity) ?? null);
-      if (first.l0) first.l0.visible = true;
-      warm = first;
-    }
-  }
-
-  const pre = takePrebuilt('buildings', LAYOUT);
-  const puddle = puddleTexture(LAYOUT.seed, pre?.puddle);
-  const wet = { value: 0.55 };
-  const puddleNight = { value: 1 };
-  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
-  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
-  const roadGeo = pre ? unpackGeometry(pre.roads) : buildRoads(LAYOUT);
-  const walkGeo = pre ? unpackGeometry(pre.walks) : buildSidewalks(LAYOUT);
-  geometries.push(roadGeo, walkGeo);
-  const roads = new THREE.Mesh(roadGeo, roadMat);
-  roads.name = 'roads';
-  roads.receiveShadow = true;
-  const walks = new THREE.Mesh(walkGeo, walkMat);
-  walks.name = 'sidewalks';
-  walks.receiveShadow = true;
-  group.add(roads, walks);
+  const street = streetSurfaces(LAYOUT);
+  group.add(...street.meshes);
 
   const specs = LAYOUT.buildings;
   const api: BuildingsApi = {
     group,
     specs,
-    // Landmark towers are drawn from their own geometry, not the tier boxes buildingFaces sees:
-    // their faces are not usable for signs.
-    faces: specs.map((s) =>
-      buildingFaces(s).map((f) => ({
-        ...f,
-        blank: faceBlank(s, f.side, onStreet),
-        usable: !s.tags.landmark,
-      })),
-    ),
+    faces: specs.map((s) => apiFaces(s, onStreet)),
     maxHeight: specs.reduce((m, s) => Math.max(m, buildingTop(s)), 0),
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
-    materials: { facade, facadeNear, road: roadMat, sidewalk: walkMat },
-    lod0Pending: () => pending,
+    materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
+    lod0Pending: lods.pending,
   };
   ctx.buildings = api;
 
@@ -337,29 +92,23 @@ export function init(ctx: Ctx): CityModuleInstance {
     update(_dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio * params.litScale;
       uniforms.uNight.value = env.nightFactor;
-      // Lighting owns the fill curve; before it sets one, fall back to the night teal floor.
-      if (env.fillColor) uniforms.uFillColor.value.copy(env.fillColor);
-      else uniforms.uFillColor.value.fromArray(NIGHT_FILL_AMBIENT).multiplyScalar(env.nightFactor);
+      fillColorOrNight(env, uniforms.uFillColor.value);
       if (env.skyFill) uniforms.uSkyFill.value.copy(env.skyFill);
       else uniforms.uSkyFill.value.setRGB(0, 0, 0);
       uniforms.uPower.value = env.powerOn;
       uniforms.uTime.value = elapsed;
-      wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
-      puddleNight.value = env.nightFactor;
-      updateLods(ci ? 0 : LOD0_BUDGET_MS);
-      info['LOD0 chunks'] = lod0Count;
+      street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
+      street.puddleNight.value = env.nightFactor;
+      lods.update(ci ? 0 : LOD0_BUDGET_MS);
+      info['LOD0 chunks'] = lods.lod0Count();
     },
     dispose() {
-      offQuality();
       scene.remove(group);
-      for (const g of geometries) g.dispose();
-      for (const c of lods) releaseLod0(c);
+      lods.dispose();
+      street.dispose();
       facade.dispose();
       if (facadeNear !== facade) facadeNear.dispose();
       uniforms.uDigits.value.dispose();
-      roadMat.dispose();
-      walkMat.dispose();
-      puddle.dispose();
       folder.destroy();
       if (ctx.buildings === api) delete ctx.buildings;
     },

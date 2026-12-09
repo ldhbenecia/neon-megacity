@@ -1,6 +1,4 @@
-// Arch bridges: the layout v2 two-span arch, the deck arch (faceted half-moon ribs under the deck,
-// 성산대교) and the tied arch (ribs over the deck tied by edge girders: low arches on every span,
-// or one tall landmark arch over the middle span, 양화·서강·한강대교).
+// 데크 아래 아치는 성산대교, 타이드 아치는 양화·서강·한강대교.
 import { RIVER } from '../city/layout';
 import {
   archY,
@@ -17,7 +15,6 @@ import {
 import { framesAlong, type RGB, type V3 } from './mesh';
 import { DECK_THICKNESS, boxEdges, openBoxEdges } from './profile';
 
-/** n + 1 rib points from s0 to s1 at lateral l, heights from y(s). */
 function ribPoints(
   f: BridgeFrame,
   s0: number,
@@ -32,7 +29,6 @@ function ribPoints(
   });
 }
 
-/** v2: two parabolic arch spans over a center pier, white ribs, cyan points, white hangers. */
 export const buildArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const h = f.spanHalf;
   const springY = b.deckY - 1;
@@ -66,7 +62,6 @@ export const buildArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
         );
       }
     }
-    // Wind bracing between the ribs near the crown.
     for (let s = s0 + 12; s < s1 - 6; s += 12) {
       const ry = archY(s, s0, s1, springY, crownY);
       if (ry - b.deckY < 10) continue;
@@ -79,20 +74,13 @@ export const buildArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
       );
     }
   }
-  // Rib springings rest on wide pier / abutment heads.
   pushPiers(b, f, parts, b.deckY - DECK_THICKNESS, b.width + 5, 6, obstacles);
 };
 
-/** Straight chords per deck-arch rib: the faceted look. */
-const FACETS = 8;
-const DECK_ARCH_RISE = 12;
-const DECK_ARCH_PIER_D = 5;
+const FACETS = 8; // 리브 하나의 직선 마디 수
+const DECK_ARCH_RISE = 12; // m
+const DECK_ARCH_PIER_D = 5; // m
 
-/**
- * Deck arch: two faceted ribs per span under the deck, springing from the piers just above the
- * water and meeting the deck underside at the crown, with cyan points along their undersides
- * (five half moons on the water). Spandrel posts and rib bracing are detail.
- */
 export const buildDeckArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const ribW = 1.4;
   const ribH = 1.8;
@@ -104,7 +92,7 @@ export const buildDeckArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const placed = pushPiers(b, f, parts, under, b.width * 0.7, DECK_ARCH_PIER_D, obstacles);
   const spans = spanList(b, f, placed);
   for (const [i, sp] of spans.entries()) {
-    // Ribs start at the pier faces; the abutment blocks hide the outer ends.
+    // 바깥 끝은 교대 블록이 가린다.
     const s0 = sp.s0 + (i === 0 ? 0 : DECK_ARCH_PIER_D / 2);
     const s1 = sp.s1 - (i === spans.length - 1 ? 0 : DECK_ARCH_PIER_D / 2);
     if (crown - spring < 1 || s1 - s0 < 8) continue;
@@ -147,18 +135,12 @@ export const buildDeckArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
   }
 };
 
-/**
- * A tied arch steeper than this (rise / span) is a landmark arch: one over the middle span only,
- * the side spans are plain girders.
- */
-const LANDMARK_RISE = 0.25;
+const LANDMARK_RISE = 0.25; // 높이/경간이 이보다 크면 가운데 경간 하나에만 아치를 놓는다
 
-/** Spans that get an arch: every water span, or the landmark span. */
 export function archSpans(spans: readonly Span[], rise: number): Span[] {
   const water = spans.filter((sp) => !sp.island);
   const longest = Math.max(0, ...water.map((sp) => sp.s1 - sp.s0));
   if (longest <= 0 || rise / longest <= LANDMARK_RISE) return water;
-  // Closest to the middle among the longest spans.
   const mid = (sp: Span): number => Math.abs(sp.s0 + sp.s1);
   const best = water
     .filter((sp) => sp.s1 - sp.s0 >= longest - 1)
@@ -166,16 +148,10 @@ export function archSpans(spans: readonly Span[], rise: number): Span[] {
   return best ? [best] : [];
 }
 
-const TIED_RISE = 14;
+const TIED_RISE = 14; // m
 const TIED_SEGMENTS = 16;
-/** Clearance over the deck below which the ribs carry no bracing (m). */
-const BRACE_CLEAR = 7;
+const BRACE_CLEAR = 7; // 데크 위 여유가 이보다 낮으면 가새 없음(m)
 
-/**
- * Tied arch: two vertical ribs per arched span just outside the deck edges, tied by steel edge
- * girders, with hangers every 6 m and a glow line along the rib crest. Spans over a stop island
- * have no arch; their deck edges get orange lights instead.
- */
 export const buildTiedArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const rise = b.structureH > 0 ? b.structureH : TIED_RISE;
   const ribL = b.width / 2 + 1;
@@ -198,11 +174,10 @@ export const buildTiedArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
       const pts = ribPoints(f, sp.s0, sp.s1, l, TIED_SEGMENTS, y);
       const frames = framesAlong(pts);
       parts.steel.sweep(frames, boxEdges(-ribHalf, ribHalf, -ribTop, ribTop, c.archSteel));
-      // Landmark arch: the whole crest glows; low arches: a thin line.
       const lw = landmark ? ribHalf : 0.22;
       parts.glow.sweep(
         frames,
-        // Glow is single-sided: keep the sides so the line still shows from below.
+        // glow는 한쪽 면만 그리므로 옆면을 남겨 아래에서도 보이게 한다.
         openBoxEdges(-lw, lw, ribTop - 0.02, ribTop + 0.12, line),
       );
       parts.steel.beam(
@@ -228,7 +203,7 @@ export const buildTiedArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
     for (let s = sp.s0 + 10; s < sp.s1 - 5; s += 10) {
       const ry = y(s);
       if (ry - b.deckY < BRACE_CLEAR) continue;
-      // A landmark arch's bracing is part of its silhouette.
+      // 랜드마크 아치의 가새는 실루엣이라 detail에 넣지 않는다.
       (landmark ? parts.steel : parts.detail.steel).beam(
         bridgePoint(f, s, -ribL, ry),
         bridgePoint(f, s, ribL, ry),

@@ -1,12 +1,21 @@
-// Landmark towers (SEOUL.md 4.5): location and height ratio follow the real skyline; the forms
-// are this city's own. Each replaces the spec's tier stack and stays inside its footprint.
+// 위치와 높이 비율만 실제 스카이라인을 따르고 형태는 고유하게, 부지 안에서만 (SEOUL.md 4.5)
 import { NEON } from '../core/palette';
-import type { BuildingSpec, LandmarkId } from '../city/types';
-import { UNIT_CYL12, UNIT_CYL8, type GeoBuilder, type Style, type V3 } from './builder';
+import { LANDMARK_DEFS } from '../city/landmarks';
+import type { BuildingSpec, LandmarkId, LandmarkKind } from '../city/types';
+import {
+  UNIT_CONE8,
+  UNIT_CYL12,
+  UNIT_CYL8,
+  UNIT_DOME,
+  UNIT_DOME_FINE,
+  type GeoBuilder,
+  type Style,
+  type V3,
+} from './builder';
+import { gateTower } from './gyeongbok';
 import { band, glow, plain, rectOutline, walls, type Outline, type P2 } from './shapes';
-import { face, frame } from './seoul';
+import { SEOUL_COLORS, frame } from './seoul';
 
-/** Curtain-wall style for a wall of length `len`; tier 0 gets the lobby storefront. */
 export type WallStyle = (len: number, tier: number) => Style;
 
 interface Ctx {
@@ -26,6 +35,14 @@ export function emitLandmark(
   lv: 0 | 1 | 2,
 ): boolean {
   const c: Ctx = { g, spec, wall, roof, lv };
+  switch (KIND.get(id)) {
+    case 'cityGate':
+      cityGate(c, id === 'heunginjimun');
+      return true;
+    case 'stationHall':
+      stationHall(c);
+      return true;
+  }
   switch (id) {
     case 'yongsan-apex':
       yongsanApex(c);
@@ -41,6 +58,8 @@ export function emitLandmark(
   }
 }
 
+const KIND = new Map<LandmarkId, LandmarkKind>(LANDMARK_DEFS.map((d) => [d.id, d.kind]));
+
 function prism(c: Ctx, o: Outline, y0: number, y1: number, tier: number, bottom = false): void {
   walls(c.g, o, y0, y1, (_i, len) => c.wall(len, tier));
   c.g.cap(o.pts, y1, c.roof);
@@ -51,7 +70,6 @@ function beacon(c: Ctx, x: number, y: number, z: number): void {
   c.g.box(x, y, z, 1.2, 1.2, 1.2, 0, glow(NEON.neonRed.hex, 1.4));
 }
 
-/** Twin legs joined above an arch into one stepped crown; two ring frames at the waist. */
 function yongsanApex(c: Ctx): void {
   const { spec, g } = c;
   const W = spec.w;
@@ -109,69 +127,99 @@ function yongsanApex(c: Ctx): void {
   }
 }
 
-function triangle(cx: number, cz: number, r: number, a0: number): Outline {
-  const pts: P2[] = [];
-  for (let i = 0; i < 3; i++) {
-    const a = a0 + (i * Math.PI * 2) / 3;
-    pts.push({ x: cx + r * Math.cos(a), z: cz - r * Math.sin(a) });
-  }
-  return { pts, sides: [null, null, null], curved: false, cx, cz };
-}
-
-/** Three-sided prism twisting a little per segment, orange helix, two tilted blades on top. */
+// 실루엣만 연상: 실제 타워의 이음매, 패턴, 크라운 디테일은 넣지 않음 (SEOUL.md 4.5)
 function jamsilBlade(c: Ctx): void {
   const { spec, g } = c;
   const H = spec.h;
   const y0 = spec.baseY;
-  const R0 = (Math.min(spec.w, spec.d) / 2) * 0.96;
-  const bodyH = H * 0.9;
-  const n = c.lv === 2 ? 10 : 24;
-  const segH = bodyH / n;
-  const helix = glow(NEON.neonOrange.hex, 1.2);
-  let last: Outline | null = null;
-  for (let k = 0; k < n; k++) {
-    const t = k / n;
-    const o = triangle(spec.x, spec.z, R0 * (1 - 0.1 * t), spec.rotY + t * (Math.PI / 3));
-    const ya = y0 + k * segH;
-    prism(c, o, ya, ya + segH, k === 0 ? 0 : 1, k > 0);
-    last = o;
-    if (c.lv === 2) continue;
-    const e = k % 3;
-    const a = o.pts[e] as P2;
-    const b = o.pts[(e + 1) % 3] as P2;
-    const nx = (a.x + b.x) / 2 - spec.x;
-    const nz = (a.z + b.z) / 2 - spec.z;
-    const nl = Math.hypot(nx, nz) || 1;
-    const ox = (nx / nl) * 0.2;
-    const oz = (nz / nl) * 0.2;
-    const q = (p: P2, yy: number): V3 => [p.x + ox, yy, p.z + oz];
-    face(g, [q(a, ya), q(b, ya + segH - 1.4), q(b, ya + segH), q(a, ya + 1.4)], helix, [
-      spec.x,
-      ya + segH / 2,
-      spec.z,
-    ]);
+  const S0 = Math.min(spec.w, spec.d) * 0.92;
+  const bodyH = H * 0.82;
+  const width = (t: number): number => S0 * (1 - 0.6 * Math.pow(t, 1.7));
+  const arc = c.lv === 2 ? 2 : 4;
+  const n = c.lv === 2 ? 8 : 24;
+  const podium = 1 / 24; // 로비 띠 높이를 LOD와 무관하게 고정
+  const ts = [0, podium];
+  for (let k = 1; k <= n; k++) if (k / n > podium + 1e-6) ts.push(k / n);
+  const q = roundedSquare(0.5, 0.22, arc);
+  const N = q.length;
+  const f = [0];
+  for (let i = 0; i < N; i++) {
+    const a = q[i] as RoundPt;
+    const b = q[(i + 1) % N] as RoundPt;
+    f.push((f[i] as number) + Math.hypot(b.x - a.x, b.z - a.z));
   }
-  if (!last) return;
+  const perim = f[N] as number;
+  const cs = Math.cos(spec.rotY);
+  const sn = Math.sin(spec.rotY);
+  const P = frame(spec.x, spec.z, spec.rotY);
+  const ringAt = (t: number): { p: V3[]; n: V3[] } => {
+    const w = width(t);
+    const dw = (-S0 * 0.6 * 1.7 * Math.pow(t, 0.7)) / bodyH;
+    const y = y0 + t * bodyH;
+    return {
+      p: q.map((v) => P(v.x * w, y, v.z * w)),
+      n: q.map((v) => {
+        const hx = Math.cos(v.a);
+        const hz = Math.sin(v.a);
+        const ny = -dw * (hx * v.x + hz * v.z);
+        const l = Math.hypot(1, ny);
+        return [(hx * cs + hz * sn) / l, ny / l, (hz * cs - hx * sn) / l] as V3;
+      }),
+    };
+  };
+  let lo = ringAt(0);
+  for (let k = 1; k < ts.length; k++) {
+    const hi = ringAt(ts[k] as number);
+    const pl = width(ts[k - 1] as number) * perim;
+    const st = c.wall(pl, k === 1 ? 0 : 1);
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N;
+      const u0 = ((f[i] as number) / perim) * pl;
+      const u1 = ((f[i + 1] as number) / perim) * pl;
+      const a0 = g.vertex(lo.p[i] as V3, lo.n[i] as V3, u0, st);
+      const b0 = g.vertex(lo.p[j] as V3, lo.n[j] as V3, u1, st);
+      const b1 = g.vertex(hi.p[j] as V3, hi.n[j] as V3, u1, st);
+      const a1 = g.vertex(hi.p[i] as V3, hi.n[i] as V3, u0, st);
+      g.tri(a0, b0, b1);
+      g.tri(a0, b1, a1);
+    }
+    lo = hi;
+  }
+  g.cap(
+    lo.p.map((p) => ({ x: p[0], z: p[2] })),
+    y0 + bodyH,
+    c.roof,
+  );
   const yT = y0 + bodyH;
-  const P = frame(spec.x, spec.z, spec.rotY + Math.PI / 3);
-  const r = R0 * 0.9 * 0.5;
-  const blade = glow(NEON.neonRed.hex, 1.3);
-  const top = y0 + H + 25;
+  const top = y0 + H;
+  const wT = width(1);
+  const gap = wT * 0.3;
+  const ux = Math.cos(spec.rotY);
+  const uz = -Math.sin(spec.rotY);
+  const m = c.lv === 2 ? 3 : 8;
+  const ring = glow(NEON.windowWarm.hex, 2.2);
+  const steel = plain(0x8f9aa3, 0.35);
+  const slot = glow(NEON.windowWarm.hex, 1.6);
   for (const sgn of [-1, 1]) {
-    const base = sgn * r * 0.35;
-    const quad: V3[] = [
-      P(-r, yT, base),
-      P(r, yT, base),
-      P(r * 0.15, top, base + sgn * 12),
-      P(-r * 0.35, top - 6, base + sgn * 11),
-    ];
-    face(g, quad, blade, P(0, yT, base - sgn));
-    face(g, quad, blade, P(0, yT, base + sgn));
+    for (let k = 0; k < m; k++) {
+      const t = (k + 0.5) / m;
+      const hw = (wT / 2 - gap / 2) * (1 - 0.5 * t);
+      const off = gap / 2 + hw / 2 + t * t * wT * 0.3;
+      const d = wT * (1 - 0.45 * t);
+      const o = rectOutline(spec.x + sgn * ux * off, spec.z + sgn * uz * off, hw, d, spec.rotY);
+      const ya = yT + ((top - yT) * k) / m;
+      const yb = yT + ((top - yT) * (k + 1)) / m;
+      walls(g, o, ya, yb, () => steel);
+      if (k === m - 1) c.g.cap(o.pts, yb, steel);
+      band(g, o, yb - 0.8, 0.8, 0.2, ring); // 먼 스카이라인에서 읽히도록 모든 LOD에 그림
+      if (sgn === 1) {
+        g.box(spec.x, ya, spec.z, gap * 0.7, yb - ya, d * 0.85, spec.rotY, slot);
+      }
+      if (k === m - 1) beacon(c, o.cx, yb, o.cz);
+    }
   }
-  beacon(c, spec.x, top - 1, spec.z);
 }
 
-/** Riverside slab tower stepping round floor by floor; cyan and amber bands between steps. */
 function yeouidoSlab(c: Ctx): void {
   const { spec, g } = c;
   const W = Math.min(spec.w, spec.d);
@@ -194,11 +242,7 @@ function yeouidoSlab(c: Ctx): void {
   beacon(c, spec.x, y0 + H, spec.z);
 }
 
-/**
- * Namsan tower (SEOUL.md 4.5): a thick shaft, a disc-shaped viewing pod near its top and an
- * antenna above, so it reads as a tower on the hill. Silhouette and proportion only: no windows,
- * colour bands or logos from the real tower.
- */
+// 실루엣과 비례만: 실제 타워의 창, 색띠, 로고는 넣지 않음 (SEOUL.md 4.5)
 export function namsanMast(
   g: GeoBuilder,
   x: number,
@@ -211,22 +255,18 @@ export function namsanMast(
   const dark = plain(0x14181c, 0.4);
   const segs = lv === 2 ? UNIT_CYL8 : UNIT_CYL12;
   const shaftTop = y0 + h * 0.62;
-  // Base pavilion, then a shaft that narrows a little toward the pod.
   g.place(segs, x, y0, z, 9, h * 0.04, 9, 0, dark);
   g.place(segs, x, y0, z, 4.2, h * 0.35, 4.2, 0, concrete);
   g.place(segs, x, y0 + h * 0.35, z, 3.4, shaftTop - (y0 + h * 0.35), 3.4, 0, concrete);
-  // Viewing pod: wide disc, a dark glass band and a teal lit rim at night.
   const podY = y0 + h * 0.52;
   g.place(segs, x, podY, z, 10, h * 0.025, 10, 0, concrete);
   g.place(segs, x, podY + h * 0.025, z, 9.4, h * 0.045, 9.4, 0, dark);
   g.place(segs, x, podY + h * 0.07, z, 10.5, h * 0.03, 10.5, 0, concrete);
-  // Night markers are drawn at every LOD so the hilltop still reads from the overview.
+  // 오버뷰에서도 산 위 타워가 읽히도록 야간 표식은 모든 LOD에 그림
   g.place(segs, x, podY + h * 0.06, z, 10.6, 0.8, 10.6, 0, glow(NEON.neonCyan.hex, 1.2));
   g.place(segs, x, shaftTop, z, 6, 1.5, 6, 0, concrete);
   {
-    // Night wash up the shaft: thin lit sleeves, strongest at the foot and fading toward the pod,
-    // all below the bloom threshold; a faint warm glow under the pod.
-    const wash = 0x5fb8b0;
+    const wash = 0x5fb8b0; // 모두 블룸 문턱 아래로 유지
     const steps = lv === 2 ? 3 : 6;
     for (let i = 0; i < steps; i++) {
       const ya = y0 + h * 0.04 + ((podY - y0 - h * 0.04) * i) / steps;
@@ -236,7 +276,6 @@ export function namsanMast(
     }
     g.place(segs, x, podY - 0.3, z, 9.8, 0.3, 9.8, 0, glow(0xfff0d8, 0.35));
   }
-  // Antenna: two stepped thin masts and the red obstacle light.
   g.place(segs, x, shaftTop + 1.5, z, 1.6, h * 0.16, 1.6, 0, plain(0xb8bab6, 0.6));
   g.place(
     segs,
@@ -253,7 +292,6 @@ export function namsanMast(
   g.box(x, y0 + h, z, 1.4, 1.4, 1.4, 0, glow(NEON.neonRed.hex, 1.4));
 }
 
-/** Low palace wall with a dark tile coping from a to b; a piece is left out where `gate` says so. */
 export function palaceWall(
   g: GeoBuilder,
   a: P2,
@@ -281,4 +319,98 @@ export function palaceWall(
     g.box(p.x, y0, p.z, seg + 0.6, height + 0.6, width, rot, wall);
     g.box(p.x, y0 + height + 0.6, p.z, seg + 0.6, 0.5, width + 0.8, rot, tile);
   }
+}
+
+function cityGate(c: Ctx, ongseong: boolean): void {
+  const { spec, g } = c;
+  const P = frame(spec.x, spec.z, spec.rotY);
+  const gateD = Math.min(spec.d, spec.w * 0.46);
+  const r = spec.w * 0.38;
+  const wallT = 3;
+  const roomy = spec.d >= gateD + r * 0.75 + wallT;
+  const oz = ongseong && roomy ? -(spec.d - gateD) / 2 : 0;
+  const [gx, , gz] = P(0, 0, oz);
+  const gate: BuildingSpec = { ...spec, x: gx, z: gz, d: gateD };
+  gateTower(g, gate, c.lv, [[0, spec.w * 0.09]], true);
+  if (ongseong && roomy) {
+    const stone = plain(0x7a766c, 0.9);
+    const n = c.lv === 2 ? 5 : 9;
+    const z0 = oz + gateD / 2;
+    const seg = (Math.PI * r) / n + 0.6;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * ((i + 0.5) / n);
+      const [x, , z] = P(Math.cos(a) * r, 0, z0 + Math.sin(a) * r * 0.75);
+      g.box(x, spec.baseY, z, seg, spec.h * 0.3, wallT, spec.rotY - (a - Math.PI / 2), stone);
+    }
+  }
+  if (c.lv === 0) {
+    const o = rectOutline(gx, gz, spec.w + 0.4, gateD + 0.4, spec.rotY);
+    band(g, o, spec.baseY + spec.h * 0.42 - 0.4, 0.25, 0.08, glow(SEOUL_COLORS.uplight, 0.7));
+  }
+}
+
+function stationHall(c: Ctx): void {
+  const { spec, g } = c;
+  const H = spec.h;
+  const y0 = spec.baseY;
+  const W = spec.w;
+  const D = spec.d;
+  const brick = plain(SEOUL_COLORS.brick[0], 0.85);
+  const trim = plain(0xb8b0a0, 0.8);
+  const slate = plain(0x3a3f44, 0.7);
+  const bodyH = H * 0.5;
+  g.box(spec.x, y0, spec.z, W, bodyH, D, spec.rotY, brick, true);
+  const P = frame(spec.x, spec.z, spec.rotY);
+  for (const sgn of [-1, 1]) {
+    const [x, , z] = P(sgn * W * 0.41, 0, 0);
+    g.box(x, y0, z, W * 0.16, H * 0.6, D, spec.rotY, brick);
+    g.place(UNIT_CONE8, x, y0 + H * 0.6, z, W * 0.08, H * 0.08, D * 0.45, spec.rotY, slate);
+  }
+  const body = rectOutline(spec.x, spec.z, W, D, spec.rotY);
+  band(g, body, y0 + bodyH - 0.8, 0.8, 0.25, trim);
+  if (c.lv < 2) band(g, body, y0 + bodyH * 0.45, 0.5, 0.15, trim);
+  const r = D * 0.3;
+  const drumH = H * 0.14;
+  g.place(UNIT_CYL12, spec.x, y0 + bodyH, spec.z, r, drumH, r, spec.rotY, trim);
+  const domeY = y0 + bodyH + drumH;
+  const domeRise = H * 0.26;
+  const dome = c.lv === 0 ? UNIT_DOME_FINE : UNIT_DOME;
+  g.place(dome, spec.x, domeY, spec.z, r * 1.05, domeRise, r * 1.05, 0, plain(0x4a5a52, 0.6));
+  const lantern = y0 + H - (domeY + domeRise);
+  g.place(UNIT_CYL8, spec.x, domeY + domeRise, spec.z, r * 0.18, lantern, r * 0.18, 0, trim);
+  if (c.lv === 2) return;
+  const dark = plain(0x0e0d0c, 0.6);
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const lx = -W * 0.32 + (W * 0.64 * i) / (n - 1);
+    for (const sgn of [-1, 1]) {
+      const [x, , z] = P(lx, 0, sgn * (D / 2 + 0.05));
+      g.box(x, y0 + H * 0.08, z, 1.6, H * 0.26, 0.2, spec.rotY, dark);
+    }
+  }
+  if (c.lv === 0) band(g, body, y0 + 0.2, 0.25, 0.1, glow(SEOUL_COLORS.uplight, 0.6));
+}
+
+interface RoundPt {
+  x: number;
+  z: number;
+  a: number; // 바깥 법선 각도(로컬)
+}
+
+// rectOutline처럼 시계 방향(shoelace 음수)이어야 벽 법선이 바깥을 향함
+export function roundedSquare(h: number, r: number, arc: number): RoundPt[] {
+  const out: RoundPt[] = [];
+  const k = h - r;
+  for (const [cx, cz, a0] of [
+    [k, -k, 2 * Math.PI],
+    [-k, -k, (3 * Math.PI) / 2],
+    [-k, k, Math.PI],
+    [k, k, Math.PI / 2],
+  ] as const) {
+    for (let i = 0; i <= arc; i++) {
+      const a = a0 - ((Math.PI / 2) * i) / arc;
+      out.push({ x: cx + r * Math.cos(a), z: cz + r * Math.sin(a), a });
+    }
+  }
+  return out;
 }
