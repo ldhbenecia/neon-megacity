@@ -62,12 +62,30 @@ export interface InfraColors {
   cableLine: RGB;
   freightEdge: RGB;
   freightLane: RGB;
+  deckWood: RGB;
+  pontoon: RGB;
+  riverRail: RGB;
+  canopyDark: RGB;
+  pierLine: RGB;
+  pierSign: RGB;
+  hull: RGB;
+  cabin: RGB;
+  cabinGlass: RGB;
+  hullLine: RGB;
+  stageRing: RGB;
+  stageFloor: RGB;
+  stageLine: RGB;
+  poolWater: RGB;
+  poolLane: RGB;
 }
 
 const GUIDEWAY = 0x9fabb2;
 const CORE_GLASS = 0x0d171c;
 const JACKET = 0x5a6468; // 풍화한 재킷 강재
 const GANTRY = 0xb89a2a; // 안전 노랑
+const DECK_WOOD = 0x4a3c2e;
+const PONTOON = 0x5c6266;
+const HULL = 0xc8ccce;
 
 function mix(a: RGB, b: RGB): RGB {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -131,5 +149,20 @@ export function infraColors(): InfraColors {
     cableLine: lin(NEON.neonWhite.hex, 1.2),
     freightEdge: lin(NEON.neonTeal.hex, 1.3), // 가려지는 아래층 방음벽 띠를 잇는다
     freightLane: lin(NEON.neonAmber.hex, 1.8),
+    deckWood: lin(DECK_WOOD),
+    pontoon: lin(PONTOON),
+    riverRail: lin(NEON.neonTeal.hex, 1.6),
+    canopyDark: lin(MATERIAL.bracing),
+    pierLine: lin(NEON.neonCyan.hex, 2.4),
+    pierSign: lin(NEON.neonAmber.hex, 2.2),
+    hull: lin(HULL),
+    cabin: lin(CORE_GLASS),
+    cabinGlass: lin(NEON.windowWarm.hex, 1.1),
+    hullLine: lin(NEON.neonCyan.hex, 1.8),
+    stageRing: lin(NEON.neonMagenta.hex, 2.2),
+    stageFloor: lin(MATERIAL.deckUnderside),
+    stageLine: lin(NEON.neonMagenta.hex, 2.8),
+    poolWater: lin(NEON.neonCyan.hex, 0.45), // 수영장 바닥 조명, 면이 넓어 낮게
+    poolLane: lin(NEON.neonWhite.hex, 0.9),
   };
 }
