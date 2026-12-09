@@ -87,6 +87,26 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
     }
   });
 
+  it('yeouido-assembly (국회의사당) stays inside its site at every LOD, also on a wider site', () => {
+    const real = byLandmark('yeouido-assembly');
+    for (const spec of [real, { ...real, w: 110, d: 90 }]) {
+      const T = targets();
+      emitBuilding(spec, T, () => true);
+      for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+        expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+        const p = g!.getAttribute('position');
+        for (let i = 0; i < p.count; i++) {
+          const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+          expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.3);
+          expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.3);
+        }
+        g!.computeBoundingBox();
+        expect(g!.boundingBox!.max.y).toBeGreaterThan(spec.baseY + spec.h * 0.85);
+        expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 0.5);
+      }
+    }
+  });
+
   it('roundedSquare winds like rectOutline, with outward normals', () => {
     for (const arc of [2, 4]) {
       const q = roundedSquare(10, 2, arc);
