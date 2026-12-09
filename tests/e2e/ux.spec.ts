@@ -2,7 +2,7 @@ import { errors, expect, test, type Page } from '@playwright/test';
 import { cameraFloor, targetFloor } from '../../src/ux/collision';
 import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
-import { districtViews } from '../../src/ux/presets';
+import { districtViews, landmarkViews } from '../../src/ux/presets';
 import { app, collectErrors, waitForCity, waitFrames } from './helpers';
 
 type Cam = NonNullable<Window['__hangang']>;
@@ -256,6 +256,26 @@ test('?district= starts at a zone and the title names the zone in view', async (
   await expect(page.locator('#district-chips button[aria-current="true"]')).toHaveText(
     '종로·광화문',
   );
+});
+
+test('landmark chips: one per landmark; a tower opens its card, a non-building flies there', async ({
+  page,
+}) => {
+  await page.goto(app('nogui&district=jongno&time=0'));
+  await waitForCity(page);
+  await page.click('#panel-toggle');
+  await page.click('#landmark-label');
+  await expect(page.locator('#landmark-chips button')).toHaveCount(landmarkViews().length);
+  await page.click('#landmark-chips button[data-landmark="jamsil-blade"]');
+  await expect(page.locator('#hud-toast')).toContainText('롯데월드타워');
+  await expect(page.locator('#hud-card [data-field="name"]')).toHaveText('롯데월드타워', {
+    timeout: 30_000,
+  });
+  if ((await page.locator('#panel-toggle').getAttribute('aria-expanded')) !== 'true') {
+    await page.click('#panel-toggle');
+  }
+  await page.click('#landmark-chips button[data-landmark="palace"]');
+  await expect(page.locator('#hud-district')).toHaveText('경복궁', { timeout: 30_000 });
 });
 
 test('minimap: drawn in the panel, and clicking a zone flies there', async ({ page }) => {

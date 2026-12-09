@@ -22,7 +22,13 @@ import {
   type Flight,
   type Pose,
 } from './motion';
-import { DEFAULT_PRESET, districtViewById, rigPreset, rigPresets } from './presets';
+import {
+  DEFAULT_PRESET,
+  districtViewById,
+  landmarkViewById,
+  rigPreset,
+  rigPresets,
+} from './presets';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraRing } from '../core/query';
 import { createRigCinematic } from './rigCinematic';
 import { MOVE_KEYS, isHudButton, isTyping, keyboardStep } from './rigKeys';
@@ -43,6 +49,7 @@ export interface CameraRig {
   readonly mode: RigMode;
   goPreset(key: number): void;
   goDistrict(id: string): boolean;
+  goLandmark(id: string): boolean;
   readonly preset: number | null;
   setCinematic(on: boolean): void;
   setFly(on: boolean): void;
@@ -205,6 +212,17 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     hud.toast(d.name);
     track('district_used', { district: d.name });
     flyTo(d);
+    return true;
+  };
+
+  const goLandmark = (id: string): boolean => {
+    const l = landmarkViewById(id);
+    if (!l) return false;
+    presetKey = null;
+    hud.toast(l.name);
+    track('landmark_used', { landmark: l.name });
+    if (l.buildingId !== null) select(l.buildingId);
+    else flyTo(l);
     return true;
   };
 
@@ -632,6 +650,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     },
     goPreset,
     goDistrict,
+    goLandmark,
     get preset() {
       return presetKey;
     },

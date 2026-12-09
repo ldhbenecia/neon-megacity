@@ -1,5 +1,5 @@
 import { CITY, LAYOUT, riverWidthAt, zoneAt } from '../city/layout';
-import { MAJOR_KINDS } from './presets';
+import { MAJOR_KINDS, landmarkViews, type LandmarkView } from './presets';
 
 export interface MapTransform {
   toMap(x: number, z: number): { px: number; py: number };
@@ -25,6 +25,7 @@ export function createMinimap(
   canvas: HTMLCanvasElement,
   onPick: (zoneId: string) => void,
   canPick: (zoneId: string) => boolean,
+  onLandmark: (id: string) => void = () => {},
 ): Minimap {
   // resize 콜백에서 바꾸면 관찰 상자가 바뀌어 ResizeObserver가 무한 반복한다.
   canvas.style.aspectRatio = `${CITY.halfX} / ${CITY.halfZ}`;
@@ -87,6 +88,13 @@ export function createMinimap(
       g.lineTo(pb.px, pb.py);
       g.stroke();
     }
+    g.fillStyle = 'rgba(255, 196, 92, 0.95)';
+    for (const l of LAYOUT.landmarks) {
+      const p = t.toMap(l.x, l.z);
+      g.beginPath();
+      g.arc(p.px, p.py, 2.5 * dpr, 0, Math.PI * 2);
+      g.fill();
+    }
   };
 
   const draw = (): void => {
@@ -109,20 +117,48 @@ export function createMinimap(
     ctx.fill();
   };
 
-  const zoneUnder = (e: PointerEvent): string | null => {
+  const mapPoint = (e: PointerEvent): { px: number; py: number } => {
     const r = canvas.getBoundingClientRect();
-    const px = ((e.clientX - r.left) / r.width) * canvas.width;
-    const py = ((e.clientY - r.top) / r.height) * canvas.height;
+    return {
+      px: ((e.clientX - r.left) / r.width) * canvas.width,
+      py: ((e.clientY - r.top) / r.height) * canvas.height,
+    };
+  };
+  const landmarkUnder = (e: PointerEvent): LandmarkView | null => {
+    const { px, py } = mapPoint(e);
+    let best: LandmarkView | null = null;
+    let bestD = 7 * dpr; // 점보다 넉넉한 손가락 반경(px)
+    for (const l of landmarkViews()) {
+      const lm = LAYOUT.landmarks.find((q) => q.id === l.id);
+      if (!lm) continue;
+      const p = t.toMap(lm.x, lm.z);
+      const d = Math.hypot(p.px - px, p.py - py);
+      if (d < bestD) {
+        bestD = d;
+        best = l;
+      }
+    }
+    return best;
+  };
+  const zoneUnder = (e: PointerEvent): string | null => {
+    const { px, py } = mapPoint(e);
     const w = t.toWorld(px, py);
     const id = zoneAt(w.x, w.z).id;
     return canPick(id) ? id : null;
   };
   const onClick = (e: PointerEvent): void => {
+    const l = landmarkUnder(e);
+    if (l) {
+      onLandmark(l.id);
+      return;
+    }
     const id = zoneUnder(e);
     if (id) onPick(id);
   };
   const onMove = (e: PointerEvent): void => {
-    canvas.style.cursor = zoneUnder(e) ? 'pointer' : 'default';
+    const l = landmarkUnder(e);
+    canvas.title = l?.name ?? '';
+    canvas.style.cursor = l || zoneUnder(e) ? 'pointer' : 'default';
   };
   canvas.addEventListener('click', onClick as EventListener);
   canvas.addEventListener('pointermove', onMove);
