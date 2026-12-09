@@ -32,8 +32,11 @@ export const GlowMode = {
   fountain: 4,
   paint: 5,
   drone: 6,
+  lane: 7,
+  sky: 8,
 } as const;
 export type GlowMode = (typeof GlowMode)[keyof typeof GlowMode];
+export const COLUMN_TEXT_W = 0.72; // 기둥 지름 중 글자가 차지하는 비율
 const DRONE_CYCLE = 48; // s, 한강 → 서울 2088 → 원 → 흩어짐 → 한강
 
 const PAINT_DEFS = /* glsl */ `
@@ -102,6 +105,23 @@ const VERTEX = /* glsl */ `
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
       vFace = smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
+    } else if (uMode > 7.5) {
+      // iPos = 축 바닥과 반지름, iParam = (높이, 띠 여부, 시드, 오르는 거리), iColor.w = 회전 rad/s
+      float t = uTime * uMotion;
+      float ang = t * iColor.w + iParam.z * 6.28;
+      float c = cos(ang); float s = sin(ang);
+      float phase = fract(t / 90.0 + iParam.z);
+      float lift = iParam.y > 0.5 ? phase * iParam.w : sin(t * 0.25 + iParam.z * 9.0) * 3.0;
+      vec3 p = vec3(position.x * iPos.w, position.y * iParam.x + lift, position.z * iPos.w);
+      vec3 world = iPos.xyz + vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+      mvPosition = viewMatrix * vec4(world, 1.0);
+      vUv = uv; vRect = iRect; vParam = iParam; vWorldY = world.y; vCol = iColor.rgb;
+      vWorld = world.xz; vAlpha = iPos.x; vPool = iPos.z; vKind = iPos.w; // 축 xz와 반지름
+      vFade = iParam.y > 0.5 ? smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.8, 1.0, phase)) : 1.0;
+    } else if (uMode > 6.5) {
+      mvPosition = viewMatrix * vec4(position, 1.0); // 월드 좌표 그대로인 비인스턴스 띠
+      vUv = uv;
+      vFade = 1.0 - smoothstep(500.0, 1400.0, length(cameraPosition - position)); // 전경에서는 선으로 보이지 않게
     } else if (uMode > 5.5) {
       // iPos.xyz, iColor.xyz, iRect.xyz = 대형 세 개의 자리, iParam.xyz = 흩어진 자리, iPos.w = 시드
       float seed = iPos.w;
@@ -209,6 +229,7 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
   ${COMMON_PARS}
   ${PAINT_DEFS}
+  #define COLUMN_TEXT_W ${COLUMN_TEXT_W.toFixed(2)}
   uniform float uMode; uniform sampler2D uAtlas; uniform vec3 uTint;
   uniform vec3 uHead; uniform vec3 uTail; uniform vec3 uGlowA; uniform vec3 uGlowB;
   varying vec2 vUv; varying vec3 vCol; varying float vAlpha; varying vec4 vRect; varying vec4 vParam;
@@ -235,6 +256,36 @@ const FRAGMENT = /* glsl */ `
       float scan = 0.55 + 0.45 * step(0.5, fract(vWorldY / 0.4));
       vec3 col = mix(tex, uTint * lum, 0.35) * 3.0;
       float a = vParam.y * scan * smoothstep(0.03, 0.25, lum) * vPower * uGain * abs(vFace);
+      gl_FragColor = vec4(col * a, 1.0);
+    } else if (uMode > 7.5) {
+      float band = vParam.y;
+      float tex; float rim = 0.0;
+      if (band > 0.5) {
+        tex = texture2D(uAtlas, vRect.xy + clamp(vec2(fract(vUv.x * 3.0), vUv.y), 0.004, 0.996) * vRect.zw).r;
+      } else {
+        // 기둥 글자는 카메라 쪽으로 투영해 어느 방향에서도 바로 읽힌다
+        vec2 axis = vec2(vAlpha, vPool);
+        vec2 toCam = safeNormalize(vec3(cameraPosition.x - axis.x, 0.0, cameraPosition.z - axis.y), vec3(0.0, 0.0, 1.0)).xz;
+        float px = dot(vWorld - axis, vec2(toCam.y, -toCam.x)) / vKind;
+        float u = px / COLUMN_TEXT_W * 0.5 + 0.5;
+        float inside = step(0.0, u) * step(u, 1.0) * (gl_FrontFacing ? 1.0 : 0.0);
+        tex = inside * texture2D(uAtlas, vRect.xy + clamp(vec2(u, vUv.y), 0.004, 0.996) * vRect.zw).r;
+        rim = smoothstep(0.82, 1.0, abs(px)) * 0.25 + step(0.92, fract(vUv.x * 24.0)) * 0.05;
+      }
+      float scan = 0.55 + 0.45 * step(0.4, fract(vWorldY / 0.9 - uTime * 0.6 * uMotion));
+      float edge = smoothstep(0.0, 0.1, vUv.y) * smoothstep(0.0, 0.1, 1.0 - vUv.y);
+      float tear = 1.0 - 0.6 * step(0.985, nHash(floor(vWorldY / 3.0) + floor(uTime * 8.0))) * uMotion; // 가끔 가로 줄이 끊김
+      float back = gl_FrontFacing ? 1.0 : 0.25;
+      float day = mix(0.15, 1.0, smoothstep(0.3, 0.8, uNight)); // 정오에는 옅게
+      float a = (tex * 2.6 + rim + 0.03) * scan * edge * tear * back * vFade * day * uPower * uGain;
+      gl_FragColor = vec4(vCol * a, 1.0);
+    } else if (uMode > 6.5) {
+      if (vFade <= 0.0) discard;
+      float across = exp(-vUv.x * vUv.x * 3.0);
+      float s = fract(vUv.y / 80.0 - uTime * 0.35 * uMotion);
+      float pulse = smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.12, 0.5, s));
+      vec3 col = mix(uGlowA, uGlowB, 0.3 + 0.3 * sin(vUv.y * 0.004));
+      float a = (0.012 + 0.07 * pulse) * across * vFade * smoothstep(0.45, 0.85, uNight) * uPower;
       gl_FragColor = vec4(col * a, 1.0);
     } else if (uMode > 5.5) {
       float d = dot(vUv, vUv);

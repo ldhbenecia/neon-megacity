@@ -9,6 +9,8 @@ import { apiFaces } from './archetypes';
 import { formSpec } from './futureForm';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
+
+const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
 import { chunkGrid } from './params';
 import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
 import { createWetMaterial, puddleTexture } from './wetSurface';
@@ -61,6 +63,18 @@ export function init(ctx: Ctx): CityModuleInstance {
   const facadeNear = ci ? facade : createFacadeMaterial(uniforms, true);
   const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
   const detail = ci ? null : createFacadeDetail(ctx, uniforms);
+  let skyworks: { dispose(): void } | null = null;
+  let frames = 0;
+  let disposed = false;
+  const loadSkyworks = (): void => {
+    import('./skyworks')
+      .then((m) => {
+        if (disposed) return;
+        skyworks = m.createSkyworks(LAYOUT, group, facade);
+        ctx.requestShadowUpdate();
+      })
+      .catch(() => undefined); // 없어도 도시는 그대로
+  };
   const info = {
     chunks: chunks.length,
     'tris LOD1': lods.triangles.l1,
@@ -101,6 +115,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uPower.value = env.powerOn;
       uniforms.uTime.value = elapsed;
       detail?.update(dt);
+      if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
@@ -113,6 +128,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       facade.dispose();
       if (facadeNear !== facade) facadeNear.dispose();
       uniforms.uDigits.value.dispose();
+      disposed = true;
+      skyworks?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();

@@ -45,6 +45,7 @@ uniform float uTime;
 uniform vec2 uCityCenter;
 uniform float uGlowRadius;
 uniform float uRain;
+uniform float uClear;
 uniform float uNight;
 uniform vec3 uLow;
 uniform vec3 uLowLit;
@@ -71,13 +72,13 @@ void main() {
     vec2 q = vec2( p.x * 0.8 + p.y * 0.6, -p.x * 0.6 + p.y * 0.8 );
     float n = texture2D( tNoise, q * vec2( 1.0 / 5200.0, 1.0 / 1300.0 ) + uTime * vec2( 0.0012, 0.0 ) ).r;
     n = n * 0.7 + texture2D( tNoise, q * vec2( 1.0 / 1600.0, 1.0 / 500.0 ) - uTime * vec2( 0.002, 0.0 ) ).r * 0.3;
-    density = smoothstep( 0.5, 0.78, n ) * 0.45;
+    density = smoothstep( 0.5, 0.78, n ) * 0.45 * ( 1.0 - 0.6 * uClear );
   } else {
     vec2 drift = uTime * vec2( 0.0015, 0.0006 );
     float n = texture2D( tNoise, p / 2600.0 + drift ).r * 0.62;
     n += texture2D( tNoise, p / 900.0 - drift * 1.7 + 0.37 ).r * 0.28;
     n += texture2D( tNoise, p / 310.0 + drift * 2.3 + 0.71 ).r * 0.10;
-    float cov = mix( 0.56, 0.42, uRain );
+    float cov = mix( mix( 0.56, 0.42, uRain ), 0.74, uClear ); // 맑음은 성긴 뭉게구름만
     density = smoothstep( cov, cov + 0.22, n );
   }
 
@@ -86,6 +87,7 @@ void main() {
     ? uLow * 0.35
     : mix( uLow, uLowLit, glow ) * ( 0.55 + 0.75 * glow ) * ( 0.75 + 0.35 * density );
   vec3 day = high ? uDayHigh : mix( uDayLow, uDayLow * 0.72, density );
+  day = mix( day, day * 1.2 + 0.06, uClear );
   float sunLobe = pow( max( dot( view, uSunDir ), 0.0 ), high ? 3.0 : 6.0 );
   day += uSunColor * sunLobe * uSunset * ( high ? 1.0 : 0.5 );
   vec3 col = mix( day, night, uNight );
@@ -117,6 +119,7 @@ void main() {
 
 export interface CloudInputs {
   rain: number;
+  clear: number;
   night: number;
   horizon: Color;
   sunDir: Vector3;
@@ -183,6 +186,7 @@ export function createClouds(
     uCityCenter: { value: new Vector2(SKYLINE_PEAK.x, SKYLINE_PEAK.z) },
     uGlowRadius: { value: Math.max(ctx.LAYOUT.extentX, ctx.LAYOUT.extentZ) / 2 }, // m
     uRain: { value: 0 },
+    uClear: { value: 0 },
     uNight: { value: 1 },
     uLow: { value: new Color(MATERIAL.cloudLow) },
     uLowLit: { value: new Color(MATERIAL.cloudLowLit) },
@@ -219,6 +223,7 @@ export function createClouds(
   if (!high || !low) throw new Error('clouds: two layers expected');
   const uTime = uniforms.uTime;
   const uRain = uniforms.uRain;
+  const uClear = uniforms.uClear;
   const uNight = uniforms.uNight;
   const uDayLow = uniforms.uDayLow;
   const uDayHigh = uniforms.uDayHigh;
@@ -236,6 +241,7 @@ export function createClouds(
       low.renderOrder = fromAbove ? 20 : 21;
       uTime.value = wrapTime(elapsed, TIME_WRAP.clouds);
       uRain.value = i.rain;
+      uClear.value = i.clear;
       uNight.value = i.night;
       uDayLow.value.copy(i.dayLow);
       uDayHigh.value.copy(i.dayHigh);

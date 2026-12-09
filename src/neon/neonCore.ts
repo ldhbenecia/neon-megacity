@@ -1,0 +1,404 @@
+import * as THREE from 'three';
+import { reducedMotion } from '../core/reducedMotion';
+import {
+  buildingFaces,
+  deckHeightAt,
+  highwayCurve,
+  roadSurfaceY,
+  type BuildingFace,
+  type Vec3,
+} from '../city/layout';
+import { MATERIAL, NEON, SCREEN_MIN_GAIN } from '../core/palette';
+import type { CityModuleInstance, Ctx, Quality } from '../core/types';
+import { buildAtlas } from './atlas';
+import { buildCatalog } from './catalog';
+import { createNeonUniforms } from './glsl';
+import { linearRgb } from '../core/color';
+import {
+  bridgePaths,
+  groundPaths,
+  highwayPath,
+  vehicleStreams,
+  type Path,
+  railPaths,
+  skyPaths,
+} from './lanes';
+import { LIGHT_BUDGETS, createLightPool } from './lights';
+import { placeSigns } from './placement';
+import { nearestRoadIndex } from './roadIndex';
+import { buildHolograms, buildRings, buildScreens } from './screens';
+import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
+import { buildPaint } from './paint';
+import { createSelection } from './selection';
+import {
+  buildEmissiveSolids,
+  buildFlatSigns,
+  buildHalos,
+  buildReflections,
+  CROSS_REF_H,
+  crossGeometry,
+  emissiveSolidMaterial,
+  neonHdr,
+  signColor,
+  tubeGeometry,
+  type SolidInstance,
+} from './signs';
+import { buildStreet } from './street';
+import { planStreet } from './streetPlan';
+import { bulbPositions, bulbStrings, stringObstacles } from './strings';
+import { buildTraffic } from './traffic';
+import {
+  DECAL_ROAD_GAP,
+  bannerWires,
+  decalList,
+  haloList,
+  lightCandidates,
+  stringWires,
+} from './instances';
+
+export const SIDEWALK_FALLBACK = 0.2;
+const CURVE_SAMPLES = 400;
+const BULB_R = 0.07;
+const BULB_HDR = 3;
+
+export function init(ctx: Ctx): CityModuleInstance {
+  const { LAYOUT: L, env, scene } = ctx;
+  const group = new THREE.Group();
+  group.name = 'neon';
+  const disposables: { dispose(): void }[] = [];
+
+  // API가 없으면(테스트) layout 순수 함수를 쓴다
+  const api = ctx.buildings;
+  const specs = api?.specs ?? L.buildings;
+  const faces: readonly (readonly BuildingFace[])[] =
+    api?.faces ?? L.buildings.map((b) => buildingFaces(b));
+  const sidewalkH = api?.sidewalkHeight ?? SIDEWALK_FALLBACK;
+  const roadY = api?.roadY ?? 0;
+  const infra = ctx.infra;
+  const deckY = (x: number, z: number): number =>
+    (infra ? infra.deckHeightAt(x, z) : deckHeightAt(L, x, z)) ?? 0;
+  // infra 곡선은 보이는 상판까지 잘려 있어 closed가 정확함
+  const curveFor = (id: string): THREE.CatmullRomCurve3 | undefined => {
+    const hw = L.highways.find((h) => h.id === id);
+    return infra?.curves.get(id) ?? (hw ? highwayCurve(hw) : undefined);
+  };
+  const curveSamples = (id: string): Vec3[] | null => {
+    const curve = curveFor(id);
+    if (!curve) return null;
+    return curve.getSpacedPoints(CURVE_SAMPLES).map((v) => ({ x: v.x, y: v.y, z: v.z }));
+  };
+
+  const shared = createNeonUniforms();
+  const reduce = reducedMotion();
+  shared.uMotion.value = reduce ? 0 : 1;
+  shared.uScroll.value = reduce ? 0.3 : 1;
+
+  const catalog = buildCatalog({ buildings: [...specs] });
+  const atlas = buildAtlas(catalog, ctx.renderer);
+  disposables.push(atlas.texture);
+  const street = planStreet(L, catalog, sidewalkH);
+  const P = placeSigns(L, faces, catalog, { reserved: street.flats.length, sidewalkH });
+
+  const flats = buildFlatSigns(shared, atlas.texture, catalog, [
+    ...P.flats.filter((f) => !f.wash),
+    ...street.flats,
+  ]);
+  const paint = buildPaint(
+    shared,
+    atlas.texture,
+    catalog,
+    P.flats.filter((f) => f.wash),
+  );
+  const viewSize = new THREE.Vector2();
+  const solidMat = emissiveSolidMaterial(shared);
+  const tubes: SolidInstance[] = P.tubes.map((t) => ({
+    x: t.x,
+    y: t.y0,
+    z: t.z,
+    sx: t.radius,
+    sy: t.y1 - t.y0,
+    sz: t.radius,
+    rotY: 0,
+    color: signColor(t.color, neonHdr(t.color, (t.seed % 89) / 89) * 0.6),
+    anim: t.anim,
+    seed: t.seed,
+    zone: t.zone,
+    minPx: 1,
+  }));
+  const tubeMesh = buildEmissiveSolids(tubeGeometry(), solidMat, tubes, 'neon-tubes');
+  const crossSolids: SolidInstance[] = P.crosses.map((c) => ({
+    x: c.x,
+    y: c.roofY + c.poleH,
+    z: c.z,
+    sx: c.h / CROSS_REF_H,
+    sy: c.h / CROSS_REF_H,
+    sz: c.h / CROSS_REF_H,
+    rotY: c.rotY,
+    color: signColor('neonRed', 6),
+    anim: 0,
+    seed: c.building,
+    zone: c.zone,
+  }));
+  const crossMesh = buildEmissiveSolids(crossGeometry(), solidMat, crossSolids, 'neon-crosses');
+  const poleMat = new THREE.MeshStandardMaterial({
+    color: MATERIAL.bracing,
+    metalness: 0.8,
+    roughness: 0.5,
+  });
+  const poleGeo = new THREE.CylinderGeometry(0.08, 0.1, 1, 5).translate(0, 0.5, 0);
+  const crossPoles = new THREE.InstancedMesh(poleGeo, poleMat, Math.max(1, P.crosses.length));
+  const m4 = new THREE.Matrix4();
+  P.crosses.forEach((c, i) => {
+    crossPoles.setMatrixAt(i, m4.makeScale(1, c.poleH, 1).setPosition(c.x, c.roofY, c.z));
+  });
+  crossPoles.count = P.crosses.length;
+  crossPoles.computeBoundingSphere();
+  crossPoles.name = 'neon-cross-poles';
+  const strings = bulbStrings(
+    L,
+    P.flats.filter((f) => f.building < 0),
+    stringObstacles(P.flats, street),
+  );
+  const bannerWireList = bannerWires(P.flats, L);
+  const wires = [...bannerWireList, ...stringWires(strings)];
+  const wireGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 4).translate(0, 0.5, 0);
+  const bannerCables = new THREE.InstancedMesh(wireGeo, poleMat, Math.max(1, wires.length));
+  const up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  wires.forEach((w, i) => {
+    dir.set(w.b.x - w.a.x, w.b.y - w.a.y, w.b.z - w.a.z);
+    const len = dir.length();
+    q.setFromUnitVectors(up, dir.normalize());
+    m4.compose(new THREE.Vector3(w.a.x, w.a.y, w.a.z), q, new THREE.Vector3(1, len, 1));
+    bannerCables.setMatrixAt(i, m4);
+  });
+  bannerCables.count = wires.length;
+  bannerCables.computeBoundingSphere();
+  bannerCables.name = 'neon-banner-cables';
+  const warmBulb = linearRgb(NEON.windowWarm.hex, BULB_HDR);
+  const bulbs: SolidInstance[] = strings.flatMap((st, si) =>
+    bulbPositions(st).map((p, i) => ({
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      sx: BULB_R,
+      sy: BULB_R,
+      sz: BULB_R,
+      rotY: 0,
+      color: warmBulb,
+      anim: 0,
+      seed: si * 64 + i,
+      zone: 0.4,
+    })),
+  );
+  const bulbGeo = new THREE.OctahedronGeometry(1, 0);
+  const bulbMesh = buildEmissiveSolids(bulbGeo, solidMat, bulbs, 'neon-string-bulbs');
+  disposables.push(
+    wireGeo,
+    bulbGeo,
+    bulbMesh.geometry,
+    poleMat,
+    poleGeo,
+    solidMat,
+    tubeMesh.geometry,
+    crossMesh.geometry,
+    flats.geometry,
+    flats.material as THREE.Material,
+  );
+
+  const screens = buildScreens(shared, atlas.texture, catalog, P.screens);
+  const rings = buildRings(shared, atlas.texture, catalog, P.rings);
+  const holos = buildHolograms(shared, atlas.texture, catalog, P.holos);
+  const halos = buildHalos(shared, haloList(P));
+  const decals = buildReflections(
+    shared,
+    decalList(P, street, faces, roadY, nearestRoadIndex(ctx.LAYOUT, DECAL_ROAD_GAP), L.buildings),
+  );
+  for (const m of [screens, rings, holos, halos, decals, paint]) {
+    disposables.push(m.geometry, m.material as THREE.Material);
+  }
+  const nozzles = ctx.infra?.fountainNozzles;
+  const jets = nozzles
+    ? fountainJetsFromNozzles(nozzles, L.river.waterY)
+    : fountainJets(L.bridges, L.river.waterY);
+  const fountains = buildFountains(shared, jets);
+  disposables.push(fountains.geometry, fountains.material as THREE.Material);
+  let drones: THREE.Mesh | null = null;
+  let disposed = false;
+  void import('./drones').then(({ buildDrones }) => {
+    // 첫 프레임에 필요 없어 나중에 불러온다
+    if (disposed) return;
+    drones = buildDrones(shared, L);
+    if (!drones) return;
+    group.add(drones);
+    disposables.push(drones.geometry, drones.material as THREE.Material);
+  });
+  let skyHolos: THREE.Mesh | null = null;
+  void import('./skyHolos').then(({ buildSkyHolos }) => {
+    if (disposed) return;
+    const built = buildSkyHolos(shared, L);
+    if (!built) return;
+    skyHolos = built.mesh;
+    group.add(skyHolos);
+    disposables.push(skyHolos.geometry, skyHolos.material as THREE.Material, built.texture);
+  });
+  group.add(
+    flats,
+    tubeMesh,
+    crossMesh,
+    crossPoles,
+    bannerCables,
+    bulbMesh,
+    paint,
+    screens,
+    rings,
+    holos,
+    halos,
+    decals,
+    fountains,
+  );
+
+  const streetMeshes = buildStreet(street, solidMat);
+  group.add(streetMeshes.group);
+  disposables.push(streetMeshes);
+
+  const paths: Path[] = [...groundPaths(L.roads, roadSurfaceY), ...bridgePaths(L.bridges, deckY)];
+  for (const hw of L.highways) {
+    const s = curveSamples(hw.id);
+    if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
+  }
+  paths.push(...skyPaths(L.skyLanes));
+  const tracks = ctx.infra?.railTracks;
+  if (tracks) paths.push(...railPaths(tracks));
+  const vehicles = vehicleStreams(paths, L.highways);
+  const traffic = buildTraffic(shared, paths, vehicles);
+  group.add(traffic.group);
+  disposables.push(traffic);
+  let ribbons: THREE.Mesh | null = null;
+  void import('./skyRibbons').then(({ buildSkyRibbons }) => {
+    if (disposed) return;
+    ribbons = buildSkyRibbons(shared, paths);
+    if (!ribbons) return;
+    group.add(ribbons);
+    disposables.push(ribbons.geometry, ribbons.material as THREE.Material);
+  });
+
+  const lights = createLightPool(lightCandidates(P, street));
+  group.add(lights.group);
+  disposables.push(lights);
+  const selection = createSelection(shared);
+  group.add(selection.mesh);
+  disposables.push(selection);
+
+  for (const o of group.children) o.castShadow = false;
+  scene.add(group);
+
+  const folder = ctx.gui.addFolder('Neon');
+  const view = {
+    signs: true,
+    traffic: true,
+    halos: true,
+    reflections: true,
+    holograms: true,
+    fountains: true,
+  };
+  let lowFx = false;
+  let tier: UserTier = 'high';
+  const publish = (): void => {
+    if (typeof window === 'undefined') return;
+    const drawn = traffic.drawn();
+    window.__neon = {
+      quality: tier,
+      signs: P.flats.length + street.flats.length,
+      tubes: P.tubes.length,
+      crosses: P.crosses.length,
+      screens: P.screens.length,
+      rings: P.rings.length,
+      holograms: P.holos.length,
+      halos: halos.visible ? instances(halos) : 0,
+      decals: decals.visible ? instances(decals) : 0,
+      lamps: street.lamps.length,
+      vehicles: drawn.vehicles,
+      flying: drawn.flying,
+      trains: traffic.trains,
+      fountainJets: fountains.visible ? jets.length : 0,
+      pointLights: Object.values(LIGHT_BUDGETS[tier]).reduce((a, n) => a + n, 0),
+      drawCalls: countDrawables(group),
+    };
+  };
+  const signMeshes = [flats, tubeMesh, crossMesh, crossPoles, bannerCables, paint, screens, rings];
+  const applyVisibility = (): void => {
+    for (const m of signMeshes) m.visible = view.signs;
+    bulbMesh.visible = view.signs && !lowFx;
+    traffic.group.visible = view.traffic;
+    halos.visible = view.halos && !lowFx;
+    decals.visible = view.reflections && !lowFx;
+    holos.visible = view.holograms;
+    fountains.visible = view.fountains && !lowFx;
+  };
+  const applyQuality = (q: Quality): void => {
+    tier = userTier(q);
+    lowFx = tier === 'low';
+    lights.setBudget(LIGHT_BUDGETS[tier]);
+    applyVisibility();
+    bannerCables.count = lowFx ? bannerWireList.length : wires.length;
+    traffic.setShare(TRAFFIC_SHARE[tier]);
+    publish();
+  };
+  applyQuality(env.quality);
+  const offQuality = ctx.onQuality(applyQuality);
+  for (const key of Object.keys(view) as (keyof typeof view)[]) {
+    folder.add(view, key).onChange(applyVisibility);
+  }
+  folder.close();
+
+  return {
+    update(dt, elapsed) {
+      shared.uTime.value = elapsed;
+      shared.uGain.value = env.neonGain;
+      shared.uScreenGain.value = Math.max(env.neonGain, SCREEN_MIN_GAIN);
+      shared.uPower.value = env.powerOn;
+      shared.uWet.value = env.wetness;
+      shared.uNight.value = env.nightFactor;
+      if (ribbons) ribbons.visible = view.traffic && !lowFx && env.nightFactor > 0.45;
+      if (skyHolos) skyHolos.visible = view.holograms && !lowFx;
+      if (drones) drones.visible = view.holograms && !lowFx && env.nightFactor > 0.45; // 낮에는 그리지 않음
+      if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
+      shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
+      traffic.update(dt);
+      lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
+      selection.update(env.selectedBuilding, specs);
+    },
+    dispose() {
+      disposed = true;
+      scene.remove(group);
+      folder.destroy();
+      offQuality();
+      crossPoles.dispose();
+      bannerCables.dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+type UserTier = keyof typeof LIGHT_BUDGETS;
+
+// 'ci'와 모르는 값은 high
+function userTier(q: Quality): UserTier {
+  return q === 'medium' || q === 'low' ? q : 'high';
+}
+
+const TRAFFIC_SHARE: Readonly<Record<UserTier, number>> = { high: 1, medium: 0.7, low: 0.4 };
+
+function instances(m: THREE.Mesh): number {
+  return m.geometry instanceof THREE.InstancedBufferGeometry ? m.geometry.instanceCount : 0;
+}
+
+function countDrawables(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverseVisible((o) => {
+    if (o instanceof THREE.InstancedMesh ? o.count > 0 : o instanceof THREE.Mesh) n++;
+  });
+  return n;
+}

@@ -18,7 +18,7 @@ import { wireQuality } from './panelQuality';
 import { wireTimeline } from './panelTimeline';
 import { wireWeather } from './panelWeather';
 
-export { RAIN_STEPS, rainStep } from './panelWeather';
+export { weatherStep } from './panelWeather';
 
 export interface Controls {
   update(): void;

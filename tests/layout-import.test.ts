@@ -8,6 +8,7 @@ const MODULES = [
   '../src/buildings/index',
   '../src/infra/index',
   '../src/neon/index',
+  '../src/neon/neonCore',
   '../src/atmosphere/index',
   '../src/ux/index',
   '../src/core/query',

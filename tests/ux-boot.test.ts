@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { CAMERA_LIMITS } from '../src/core/query';
-import { RAIN_STEPS, rainStep } from '../src/ux/controls';
+import { weatherStep } from '../src/ux/controls';
 import {
   ARCHETYPE_FALLBACK,
   ARCHETYPE_KO,
@@ -169,11 +169,10 @@ describe('building card (8.3)', () => {
 });
 
 describe('weather steps', () => {
-  it('maps any rain value to the nearest of clear / rain / storm', () => {
-    expect(RAIN_STEPS).toEqual([0, 0.35, 1]);
-    expect(rainStep(0)).toBe(0);
-    expect(rainStep(0.1)).toBe(0);
-    expect(rainStep(0.4)).toBe(1);
-    expect(rainStep(0.8)).toBe(2);
+  it('maps the clear and rain targets to the clear / overcast / rain buttons', () => {
+    expect(weatherStep({ clearTarget: 1, rainTarget: 0 })).toBe(0);
+    expect(weatherStep({ clearTarget: 0, rainTarget: 0.35 })).toBe(1);
+    expect(weatherStep({ clearTarget: 0, rainTarget: 0 })).toBe(1);
+    expect(weatherStep({ clearTarget: 0, rainTarget: 0.8 })).toBe(2);
   });
 });
