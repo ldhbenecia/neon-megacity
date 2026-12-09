@@ -35,6 +35,7 @@ const EVENTS = {
   quality_tier: { tier: ['high', 'medium', 'low'] },
   preset_used: { preset: null },
   district_used: { district: null },
+  landmark_used: { landmark: null },
   mode_entered: { mode: ['fly', 'cinematic'] },
 } as const satisfies Record<string, Record<string, readonly string[] | null>>;
 

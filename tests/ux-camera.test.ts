@@ -37,6 +37,7 @@ import {
   CINEMATIC_ORDER,
   cinematicKeys,
   districtViews,
+  landmarkViews,
   DEFAULT_PRESET,
   rigPreset,
   rigPresets,
@@ -281,9 +282,33 @@ describe('district views', () => {
   );
 });
 
+describe('landmark views', () => {
+  const views = landmarkViews();
+
+  it('cover every landmark, sorted west to east', () => {
+    expect(views.map((v) => v.id).sort()).toEqual(LAYOUT.landmarks.map((l) => l.id).sort());
+    const xs = views.map((v) => v.target.x);
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+  });
+
+  it.each(views.map((v) => [v.id, v] as const))(
+    '%s sees its target from outside buildings, inside the orbit limits',
+    (_id, v) => {
+      const { x, y, z } = v.position;
+      expect(terrainClear(v)).toBe(true);
+      expect(buildingContaining(LAYOUT, x, y, z)).toBeNull();
+      expect(y).toBeGreaterThanOrEqual(cameraFloor(x, z) - 1e-9);
+      expect(polarAngle(v)).toBeLessThanOrEqual(CAMERA_LIMITS.maxPolarAngle);
+      const d = Math.hypot(x - v.target.x, y - v.target.y, z - v.target.z);
+      expect(d).toBeGreaterThanOrEqual(CAMERA_LIMITS.minDistance);
+      expect(d).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);
+    },
+  );
+});
+
 describe('camera ring', () => {
-  it('holds every rig preset and district view, so the first frame never moves them', () => {
-    for (const p of [...rigPresets(), ...districtViews()]) {
+  it('holds every rig preset, district and landmark view, so the first frame never moves them', () => {
+    for (const p of [...rigPresets(), ...districtViews(), ...landmarkViews()]) {
       expect(
         Math.hypot(p.position.x, p.position.z),
         JSON.stringify(p.position),

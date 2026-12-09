@@ -15,6 +15,7 @@ import {
   type Vec2,
 } from '../city/layout';
 import { createRng } from '../core/random';
+import { FORM_REACH, peakFormShare } from './peakForms';
 
 export { EMBANK_SLOPE };
 
@@ -699,16 +700,56 @@ export function noise2(x: number, z: number): number {
   return a + (b - a) * sz;
 }
 
+const plainRidges = new WeakMap<Ridge, Ridge>();
+// 형태 봉우리의 둥근 혹을 빼야 바위 사이 안부가 메워지지 않는다
+function plainRidge(ridge: Ridge): Ridge {
+  let r = plainRidges.get(ridge);
+  if (!r) {
+    r = { ...ridge, peaks: ridge.peaks.filter((p) => !p.form) };
+    plainRidges.set(ridge, r);
+  }
+  return r;
+}
+
+function angleOffset(angle: number, from: number): number {
+  return Math.atan2(Math.sin(angle - from), Math.cos(angle - from));
+}
+
 // Up to ±12% off the layout ridgeHeight; sampled on a circle of the noise so it stays seamless.
 export function ridgeProfile(ridge: Ridge, angle: number): number {
-  const base = ridgeHeight(ridge, angle);
+  const base = ridgeHeight(plainRidge(ridge), angle);
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const k1 = ridge.radius / 120;
   const k2 = ridge.radius / 40;
   const n1 = noise2(c * k1 + 17, s * k1 + 31) - 0.5;
   const n2 = noise2(c * k2 + 53, s * k2 + 7) - 0.5;
-  return base * (1 + 0.16 * n1 + 0.07 * n2);
+  let h = base * (1 + 0.16 * n1 + 0.07 * n2);
+  for (const p of ridge.peaks) {
+    if (!p.form) continue;
+    const t = angleOffset(angle, p.angle) / p.width;
+    if (Math.abs(t) < FORM_REACH) {
+      h = Math.max(h, p.height * peakFormShare(p.form, t) * (1 + 0.04 * n2));
+    }
+  }
+  return h;
+}
+
+// 0..2π 증가. 형태 봉우리 구간만 fine배로 촘촘히 잘라 톱니를 살린다
+export function ridgeAngles(ridge: Ridge, fine = 8): number[] {
+  const step = (Math.PI * 2) / ridge.segments;
+  const inForm = (a: number): boolean =>
+    ridge.peaks.some(
+      (p) => p.form && Math.abs(angleOffset(a, p.angle)) < p.width * FORM_REACH + step,
+    );
+  const out: number[] = [];
+  for (let i = 0; i < ridge.segments; i++) {
+    const a = i * step;
+    const n = inForm(a) || inForm(a + step) ? fine : 1;
+    for (let k = 0; k < n; k++) out.push(a + (step * k) / n);
+  }
+  out.push(Math.PI * 2);
+  return out;
 }
 
 // Capped below the near ridge so the north plateau never shows above a low stretch of it.

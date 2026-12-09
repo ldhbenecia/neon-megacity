@@ -4,7 +4,7 @@ import type { Ridge } from '../city/layout';
 import { NEON, RIDGE_BEACON_HDR, RIDGE_COLORS } from '../core/palette';
 import { createRng } from '../core/random';
 import { HORIZON_SIDE_GLSL } from '../lighting/horizonGlsl';
-import { ridgePeaks, ridgeProfile } from './shape';
+import { ridgeAngles, ridgePeaks, ridgeProfile } from './shape';
 
 const RIDGE_VERTEX = /* glsl */ `
 attribute float aFog;
@@ -112,9 +112,10 @@ function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
   let base = 0;
   for (const r of ridges) {
     tmp.setHex(RIDGE_COLORS[r.id]);
-    const n = r.segments;
+    const angles = ridgeAngles(r);
+    const n = angles.length - 1;
     for (let i = 0; i <= n; i++) {
-      const a = (i / n) * Math.PI * 2;
+      const a = angles[i] ?? 0;
       const x = Math.cos(a) * r.radius;
       const z = Math.sin(a) * r.radius;
       pos.push(x, ridgeProfile(r, a), z, x, r.baseY, z);

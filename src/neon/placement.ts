@@ -6,6 +6,7 @@ import { placeBanners } from './banners';
 import { signBudget, thinToBudget } from './budget';
 import { TOWERS, districtSigns, signForm, zoneDelay } from './districtRules';
 import { roadGapIndex } from './roadIndex';
+import { placeStreetHolos } from './streetHolos';
 import { pickCell, type Ctx, type Placement, type SignFace } from './signBase';
 import {
   MEDIA_MAIN_GAP,
@@ -49,6 +50,7 @@ export interface PlacementOptions {
   maxScreens?: number;
   maxRings?: number;
   maxHolos?: number;
+  sidewalkH?: number;
 }
 
 // `faces[id]`는 buildingFaces(L.buildings[id])와 같아야 한다
@@ -187,6 +189,7 @@ export function placeSigns(
       if (p) placeHolo(c, p.x, p.z, L.river.waterY + 14, hrng, 0.02, koi);
     }
   }
+  placeStreetHolos(c, createRng(seed + 88), opts.sidewalkH ?? 0.15, cat.byKind.holo);
   placeBanners(c, createRng(seed + 99));
   thinToBudget(c, signBudget(L) - (opts.reserved ?? 0), mainGap);
   return c.out;

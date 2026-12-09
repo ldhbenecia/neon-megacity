@@ -5,7 +5,7 @@ import { highwaySamples, makeBridges, makeHighways } from './highways';
 import { ISLANDS, MOUNTAINS, RIVER, SAETGANG, riverWidthAt } from './river';
 import { palacePonds, palaceWalls } from './palace';
 import { GridHash, segmentBounds } from './spatial';
-import type { BuildingSpec, Layout, Ridge, Vec2 } from './types';
+import type { BuildingSpec, Layout, PeakForm, Ridge, RidgePeak, Vec2 } from './types';
 import { zoneRng, Obstacles } from './generator/ground';
 import { buildRoads } from './generator/roads';
 import { SANGGA_ALLEY } from './generator/lotGrid';
@@ -28,10 +28,11 @@ const bearing = (deg: number): number => ((deg - 90) * Math.PI) / 180;
 function makeRidges(seed: number): Ridge[] {
   const rng = zoneRng(seed, 'ridges');
   // Named peaks (SEOUL.md 5.2): real elevation × 0.6. Compass 0° = north (-Z).
-  const peak = (deg: number, height: number, widthDeg: number) => ({
+  const peak = (deg: number, height: number, widthDeg: number, form?: PeakForm): RidgePeak => ({
     angle: bearing(deg),
     height,
     width: (widthDeg * Math.PI) / 180,
+    ...(form ? { form } : {}),
   });
   return [
     {
@@ -43,18 +44,23 @@ function makeRidges(seed: number): Ridge[] {
       fog: 0.35,
       baseY: -50,
       seed: rng.int(1, 1e6),
-      peaks: [peak(-5, 500, 14), peak(190, 380, 12)],
+      peaks: [peak(-4, 500, 12, 'bukhan'), peak(199, 260, 12)],
     },
     {
       id: 'ridge-mid',
       radius: 4800,
-      peakNorth: 450,
+      peakNorth: 340,
       peakSouth: 180,
       segments: 384,
       fog: 0.6,
       baseY: -50,
       seed: rng.int(1, 1e6),
-      peaks: [peak(15, 430, 18), peak(165, 370, 14), peak(90, 300, 30)],
+      peaks: [
+        peak(7, 444, 9, 'dobong'),
+        peak(23, 383, 8, 'surak'),
+        peak(165, 370, 14),
+        peak(90, 300, 30),
+      ],
     },
     {
       id: 'ridge-far',
