@@ -38,7 +38,47 @@ export function mountainSplit(xs: readonly number[], zs: readonly number[]): Uin
   return split;
 }
 
-export function buildGround(): THREE.BufferGeometry {
+const FLAT_EPS = 1e-3; // m
+const COLOR_EPS = 1 / 512; // 선형 색, 8비트 한 단계의 절반쯤
+const MERGE_SIZES = [8, 4, 2] as const; // 셀 묶음 변 길이, 큰 것부터
+
+// 정점이 모두 같은 평면 위, 같은 색인 정렬된 n×n 셀 묶음을 사각형 하나로 합친다. 묶음 변 위 정점도
+// 같은 평면이라 이웃 셀과 T자 이음이 생겨도 틈이 없다. same(a, k)는 정점 k가 기준 정점 a와 같은지 본다.
+export function mergeFlatCells(
+  nx: number,
+  nz: number,
+  usable: (i: number, j: number) => boolean,
+  same: (a: number, k: number) => boolean,
+): { blocks: [number, number, number][]; covered: Uint8Array } {
+  const cw = nx - 1;
+  const ch = nz - 1;
+  const covered = new Uint8Array(cw * ch);
+  const blocks: [number, number, number][] = [];
+  const fits = (i: number, j: number, n: number): boolean => {
+    for (let v = 0; v < n; v++) {
+      for (let u = 0; u < n; u++) {
+        if (covered[(j + v) * cw + i + u] || !usable(i + u, j + v)) return false;
+      }
+    }
+    const a = j * nx + i;
+    for (let v = 0; v <= n; v++) {
+      for (let u = 0; u <= n; u++) if (!same(a, a + v * nx + u)) return false;
+    }
+    return true;
+  };
+  for (const n of MERGE_SIZES) {
+    for (let j = 0; j + n <= ch; j += n) {
+      for (let i = 0; i + n <= cw; i += n) {
+        if (!fits(i, j, n)) continue;
+        for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) covered[(j + v) * cw + i + u] = 1;
+        blocks.push([i, j, n]);
+      }
+    }
+  }
+  return { blocks, covered };
+}
+
+export function buildGround(merge = true): THREE.BufferGeometry {
   const { xs, zs } = groundAxes();
   const nx = xs.length;
   const nz = zs.length;
@@ -68,7 +108,7 @@ export function buildGround(): THREE.BufferGeometry {
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) vertex(xs[i] ?? 0, zs[j] ?? 0);
   }
-  const idx: number[] = [];
+  let idx: number[] = [];
   const quad = (a: number, b: number, d: number, e: number): void => {
     const near = Math.min(dist[a] ?? 0, dist[b] ?? 0, dist[d] ?? 0, dist[e] ?? 0);
     if (near < KEEP_DISTANCE) return;
@@ -133,36 +173,65 @@ export function buildGround(): THREE.BufferGeometry {
     fine.set(key, k);
     return k;
   };
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < cw; i++) {
-      const a = j * nx + i;
-      if (!isSplit(i, j)) {
-        quad(a, a + 1, a + nx, a + nx + 1);
-        continue;
-      }
-      const x0 = xs[i] ?? 0;
-      const z0 = zs[j] ?? 0;
-      const sx = Math.ceil(((xs[i + 1] ?? x0) - x0) / MOUNTAIN_CELL - 1e-6);
-      const sz = Math.ceil(((zs[j + 1] ?? z0) - z0) / MOUNTAIN_CELL - 1e-6);
-      for (let v = 0; v < sz; v++) {
-        for (let u = 0; u < sx; u++) {
-          quad(
-            fineVertex(i, u, sx, j, v, sz),
-            fineVertex(i, u + 1, sx, j, v, sz),
-            fineVertex(i, u, sx, j, v + 1, sz),
-            fineVertex(i, u + 1, sx, j, v + 1, sz),
-          );
+  const cells = (covered: Uint8Array | null): void => {
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < cw; i++) {
+        const a = j * nx + i;
+        if (covered?.[j * cw + i]) continue;
+        if (!isSplit(i, j)) {
+          quad(a, a + 1, a + nx, a + nx + 1);
+          continue;
+        }
+        const x0 = xs[i] ?? 0;
+        const z0 = zs[j] ?? 0;
+        const sx = Math.ceil(((xs[i + 1] ?? x0) - x0) / MOUNTAIN_CELL - 1e-6);
+        const sz = Math.ceil(((zs[j + 1] ?? z0) - z0) / MOUNTAIN_CELL - 1e-6);
+        for (let v = 0; v < sz; v++) {
+          for (let u = 0; u < sx; u++) {
+            quad(
+              fineVertex(i, u, sx, j, v, sz),
+              fineVertex(i, u + 1, sx, j, v, sz),
+              fineVertex(i, u, sx, j, v + 1, sz),
+              fineVertex(i, u + 1, sx, j, v + 1, sz),
+            );
+          }
         }
       }
     }
-  }
+  };
+  cells(null);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  shadeValleys(g, bare);
+  shadeValleys(g, bare); // 색과 법선은 전체 격자로 구한 뒤 평평한 묶음만 합친다
   tintRock(g, pal);
+  if (!merge) {
+    g.computeBoundingSphere();
+    return g;
+  }
+  const p = g.getAttribute('position');
+  const c = g.getAttribute('color');
+  const keep = (k: number): boolean =>
+    (dist[k] ?? 0) >= KEEP_DISTANCE && (rim[k] ?? 0) === 0 && Math.abs(p.getY(k)) < FLAT_EPS;
+  const merged = mergeFlatCells(
+    nx,
+    nz,
+    (i, j) => !isSplit(i, j),
+    (a, k) =>
+      keep(k) &&
+      Math.abs(c.getX(k) - c.getX(a)) < COLOR_EPS &&
+      Math.abs(c.getY(k) - c.getY(a)) < COLOR_EPS &&
+      Math.abs(c.getZ(k) - c.getZ(a)) < COLOR_EPS,
+  );
+  idx = [];
+  for (const [i, j, n] of merged.blocks) {
+    const a = j * nx + i;
+    quad(a, a + n, a + n * nx, a + n * nx + n);
+  }
+  cells(merged.covered);
+  g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
 }

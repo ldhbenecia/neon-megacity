@@ -5,6 +5,7 @@ import { buildDoubleDeck } from './doubleDeck';
 import { buildHighways, hwPath } from './highways';
 import { createParts, type InfraParts } from './parts';
 import { pillarInstances, pillarSpecs } from './pillars';
+import { buildRiverworks } from './riverworks';
 
 // bridgeDetail이 false면 근거리 전용 다리 부품을 만들지 않는다(품질 'ci').
 export function buildInfra(L: Layout, c: InfraColors, bridgeDetail = true): InfraParts {
@@ -18,5 +19,6 @@ export function buildInfra(L: Layout, c: InfraColors, bridgeDetail = true): Infr
     parts.beams.push(...beams);
   }
   for (const b of L.bridges) buildBridge(b, parts, c, L.roads, paths, bridgeDetail);
+  buildRiverworks(L, parts, c);
   return parts;
 }
