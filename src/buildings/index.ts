@@ -3,6 +3,7 @@ import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
 import { buildingTop } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
+import { reducedMotion } from '../core/reducedMotion';
 import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
 import { LOD0_BUDGET_MS } from './lod';
 import { apiFaces } from './archetypes';
@@ -59,6 +60,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ci = env.quality === 'ci'; // 부팅 때 고정, 중간에 바뀌지 않음
 
   const uniforms = createFacadeUniforms();
+  const cycleMotion = reducedMotion() ? 0 : 1;
   const facade = createFacadeMaterial(uniforms, false);
   const facadeNear = ci ? facade : createFacadeMaterial(uniforms, true);
   const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
@@ -115,6 +117,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       else uniforms.uSkyFill.value.setRGB(0, 0, 0);
       uniforms.uPower.value = env.powerOn;
       uniforms.uTime.value = elapsed;
+      uniforms.uCycle.value = cycleMotion * elapsed;
       detail?.update(dt);
       if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
