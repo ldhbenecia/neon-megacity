@@ -406,6 +406,20 @@ export const RIDGE_COLORS = {
  * Ground, river and embankment albedos for the terrain module (2.3, 2.4, 6.1 #4). Kept very dark
  * (principle 1): the ground is mostly seen between buildings and under fog.
  */
+// 지도 밖 그린벨트(src/terrain/greenbelt.ts). 지면 반사율이라 도시 지면처럼 어둡게 둔다
+export const GREENBELT_COLORS = {
+  forest: 0x17351f, // 숲 지면(수관 아래 그늘)
+  tree: 0x16341f,
+  crop: 0x2a3a1c, // 논밭: 작물, 익은 곡식, 갈아엎은 흙
+  ripe: 0x3d3b1f,
+  soil: 0x2b2319,
+  greenhouse: 0x586064, // 비닐하우스 지붕
+  scrub: 0x1c2a1a, // 묵은 땅과 풀
+  path: 0x151915, // 필지 사이 둑과 농로
+  lawn: 0x24432a, // 공원 잔디
+  pylon: 0x5a6066,
+} as const;
+
 export const TERRAIN_COLORS = {
   /** Flat districts between roads and lots (worn asphalt / packed earth). */
   groundUrban: 0x15191c,
