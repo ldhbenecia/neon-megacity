@@ -1,10 +1,20 @@
 import { createRng, type Rng } from '../core/random';
 import { districtAt, riverSignedDistance } from '../city/layout';
 import type { DistrictKind, StreetSlot } from '../city/types';
+import * as THREE from 'three';
 import { UNIT_ICO, type GeoBuilder, type V3 } from './builder';
 import { TREE } from './colors';
+import { SIDEWALK_H } from './roads';
 import { scaleHex } from './params';
 import { glow, plain } from './shapes';
+
+const CROWN = ((): THREE.BufferGeometry => {
+  const g = UNIT_ICO.clone();
+  const p = g.getAttribute('position');
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < p.count; i++) n.setXYZ(i, p.getX(i), p.getY(i), p.getZ(i)); // 단위 구라 위치가 곧 구면 법선
+  return g;
+})();
 
 export type TreeSpecies = 'ginkgo' | 'plane' | 'cherry';
 export type TreeBase = 'grate' | 'planter';
@@ -99,7 +109,7 @@ function shape(species: TreeSpecies, rng: Rng): Shape {
 function grate(g: GeoBuilder, s: StreetSlot, rng: Rng): void {
   const half = 0.8;
   const y = s.y + 0.045;
-  g.box(s.x, s.y - 0.1, s.z, half * 2, 0.14, half * 2, s.rotY, plain(TREE.grate, 0.55));
+  g.box(s.x, s.y - 0.25, s.z, half * 2, 0.29, half * 2, s.rotY, plain(TREE.grate, 0.55));
   if (!rng.chance(0.55)) return;
   const c = Math.cos(s.rotY);
   const sn = Math.sin(s.rotY);
@@ -151,7 +161,7 @@ function planter(g: GeoBuilder, s: StreetSlot, rng: Rng): void {
   const len = rng.range(2.6, 3.6);
   const wid = 1.4;
   const curb = plain(TREE.planterCurb, 0.8);
-  g.box(s.x, s.y - 0.1, s.z, len, 0.55, wid, s.rotY, curb);
+  g.box(s.x, s.y - 0.25, s.z, len, 0.7, wid, s.rotY, curb);
   const soil = plain(TREE.soil, 0.95);
   g.box(s.x, s.y + 0.44, s.z, len - 0.2, 0.02, wid - 0.2, s.rotY, soil);
   const shrub = plain(scaleHex(TREE.shrub, rng.range(0.85, 1.25)), 0.9);
@@ -160,7 +170,7 @@ function planter(g: GeoBuilder, s: StreetSlot, rng: Rng): void {
   for (const lx of [-len * 0.3, len * 0.3]) {
     const r = rng.range(0.45, 0.6);
     g.place(
-      UNIT_ICO,
+      CROWN,
       s.x + c * lx,
       s.y + 0.5 + r * 0.3,
       s.z - sn * lx,
@@ -181,8 +191,9 @@ export function tree(g: GeoBuilder, s: StreetSlot): void {
   const leaf = plain(scaleHex(sh.leaf, rng.range(0.85, 1.3)), 0.9);
   g.box(s.x, s.y, s.z, sh.trunkW, sh.trunkH + 0.6, sh.trunkW, s.rotY, trunk);
   for (const [dx, dy, dz, sx, sy, sz] of sh.lobes) {
-    g.place(UNIT_ICO, s.x + dx, s.y + dy, s.z + dz, sx, sy, sz, rng.range(0, 6), leaf);
+    g.place(CROWN, s.x + dx, s.y + dy, s.z + dz, sx, sy, sz, rng.range(0, 6), leaf);
   }
-  if (plan.base === 'planter') planter(g, s, rng);
-  else grate(g, s, rng);
+  const top = { ...s, y: s.y + SIDEWALK_H }; // 인도 슬래브 윗면
+  if (plan.base === 'planter') planter(g, top, rng);
+  else grate(g, top, rng);
 }
