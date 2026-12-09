@@ -45,6 +45,7 @@ import { spire, bracing, cantilever, skybridge, fins, roofMechanical, helipad } 
 import { sanggaProps, storefront, apartment, hillHouse } from './lowRise';
 import { warehouseProps, warehouseRoof } from './industrial';
 import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
+import { formSpec, futureKind } from './futureForm';
 
 export { MAX_HALF_INT } from './lowRise';
 export { industrialStacks } from './industrial';
@@ -117,9 +118,10 @@ export function apiFaces(
   spec: BuildingSpec,
   onStreet?: StreetTest,
 ): (BuildingFace & { blank: boolean; usable: boolean })[] {
-  const base = withBaseArchetype(spec);
+  const formed = formSpec(spec);
+  const base = withBaseArchetype(formed);
   const shops = shopSides(base, spec.archetype, onStreet);
-  return buildingFaces(spec).map((f) => ({
+  return buildingFaces(formed).map((f) => ({
     ...f,
     blank: blankFace(base, shops, f.side),
     usable: !spec.tags.landmark, // 랜드마크는 landmarks.ts가 따로 그려 tier 상자 면과 다름
@@ -127,7 +129,7 @@ export function apiFaces(
 }
 
 export function faceBlank(raw: BuildingSpec, side: Side, onStreet?: StreetTest): boolean {
-  const spec = withBaseArchetype(raw);
+  const spec = withBaseArchetype(formSpec(raw));
   return blankFace(spec, shopSides(spec, raw.archetype, onStreet), side);
 }
 
@@ -146,7 +148,8 @@ function crownStyle(b: Bld): Style {
 }
 
 export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTest): void {
-  const spec = withBaseArchetype(raw);
+  const spec = withBaseArchetype(formSpec(raw));
+  const future = futureKind(raw);
   const rng = createRng(spec.seed);
   const wall = facadeHex(spec, rng);
   const b: Bld = {
@@ -192,7 +195,11 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
   for (const [g, lv] of levels) {
     if (discards(g)) continue;
     for (const tiers of stacks) {
-      tiers.forEach((t, i) => shell(g, b, t, shellOutline(t, spec.rotY, lv), i));
+      tiers.forEach((t, i) => {
+        const o = shellOutline(t, spec.rotY, lv);
+        shell(g, b, t, o, i);
+        if (future && i > 0) futureSoffit(g, b, o, t, tiers[i - 1] as Tier, future, lv);
+      });
       const topTier = tiers[tiers.length - 1];
       if (topTier && b.mega) {
         const o = shellOutline(topTier, spec.rotY, lv);
@@ -211,6 +218,30 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     seoulExtras(g, b, lv);
   }
   if (!discards(T.l0)) detail(b, T.l0);
+}
+
+// 위 모듈이 아래보다 튀어나오면 밑면이 뚫려 보이므로 덮고, 모듈 이음매(하늘 정원, 캔틸레버 밑)에 빛 띠를 두른다
+function futureSoffit(
+  g: GeoBuilder,
+  b: Bld,
+  o: Outline,
+  t: Tier,
+  below: Tier,
+  kind: NonNullable<ReturnType<typeof futureKind>>,
+  lv: 0 | 1 | 2,
+): void {
+  g.cap(o.pts, t.y0, plain(scaleHex(b.wall, 0.8), 0.6), true);
+  if (lv === 2) return;
+  const seam = seeded01(b.spec.seed + 79);
+  const lit =
+    kind === 'void'
+      ? below.w < t.w * 0.6
+      : kind === 'overhang'
+        ? below.w * below.d < t.w * t.d * 0.8
+        : seam < (kind === 'stack' ? 0.5 : 0.35);
+  if (!lit) return;
+  const hex = seeded01(b.spec.seed + 77) < 0.6 ? NEON.neonCyan.hex : NEON.neonAmber.hex;
+  band(g, o, t.y0 - 0.02, 0.35, 0.12, glow(hex, 1.25));
 }
 
 function shellOutline(t: Tier, rotY: number, lv: 0 | 1 | 2): Outline {

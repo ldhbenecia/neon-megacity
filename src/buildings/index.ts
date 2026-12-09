@@ -6,6 +6,7 @@ import { fillColorOrNight } from '../core/color';
 import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
 import { LOD0_BUDGET_MS } from './lod';
 import { apiFaces } from './archetypes';
+import { formSpec } from './futureForm';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 import { chunkGrid } from './params';
@@ -70,11 +71,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   const street = streetSurfaces(LAYOUT);
   group.add(...street.meshes);
 
-  const specs = LAYOUT.buildings;
+  const specs = LAYOUT.buildings.map(formSpec); // neon은 이 tier로 간판 면을 고른다
   const api: BuildingsApi = {
     group,
     specs,
-    faces: specs.map((s) => apiFaces(s, onStreet)),
+    faces: LAYOUT.buildings.map((s) => apiFaces(s, onStreet)),
     maxHeight: specs.reduce((m, s) => Math.max(m, buildingTop(s)), 0),
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
