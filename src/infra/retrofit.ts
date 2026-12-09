@@ -1,6 +1,4 @@
-// 2088 retrofits on the river bridges: steel jackets and lit waterline collars on the piers,
-// sensor pods, and a maintenance gantry hanging under one span. Each bridge gets its own mix
-// (RETROFIT) so no two read alike. Pure: writes BridgeParts.
+// 2088년 대교 보강: 교각의 강재 재킷과 수면 발광 칼라, 센서 포드, 경간 하나 아래 유지보수 갠트리. 대교마다 조합이 달라 서로 닮지 않는다.
 import { RIVER, type Bridge } from '../city/layout';
 import {
   bridgePoint,
@@ -19,19 +17,14 @@ import { DECK_THICKNESS } from './profile';
 type Tint = 'cyan' | 'amber' | 'magenta' | 'white';
 
 export interface Retrofit {
-  /** Waterline collar and pod color. */
-  tint: Tint;
-  /** Steel jacket bands on the river piers. */
+  tint: Tint; // 칼라와 포드 색
   jacket: boolean;
-  /** Maintenance gantry under the span nearest this fraction of the bridge (0..1), or none. */
-  gantry: number | null;
-  /** Collars breathe (glow pulse) instead of burning steady. */
-  pulse: boolean;
+  gantry: number | null; // 다리 길이의 이 비율(0..1)에 가장 가까운 경간, null이면 없음
+  pulse: boolean; // 칼라가 숨 쉬듯 밝기를 바꾼다
 }
 
 const NONE: Retrofit = { tint: 'cyan', jacket: false, gantry: null, pulse: false };
 
-/** Per bridge mix, west to east. */
 export const RETROFIT: Readonly<Record<string, Retrofit>> = {
   'br-seongsan': { tint: 'cyan', jacket: true, gantry: null, pulse: false },
   'br-yanghwa': { tint: 'white', jacket: false, gantry: 0.3, pulse: false },
@@ -48,9 +41,8 @@ export const RETROFIT: Readonly<Record<string, Retrofit>> = {
 
 export function retrofitOf(b: Bridge): Retrofit {
   const r = RETROFIT[b.id] ?? NONE;
-  // A deck arch's ribs or a lower deck fill the space a gantry would hang in.
   const blocked = bridgeShape(b) === 'deckArch' || lowerDeckY(b) !== undefined;
-  return blocked ? { ...r, gantry: null } : r;
+  return blocked ? { ...r, gantry: null } : r; // 데크 아치 리브나 아래층 데크가 갠트리 자리를 차지한다
 }
 
 function tintOf(c: InfraColors, t: Tint): { collar: RGB; pod: RGB } {
@@ -66,9 +58,8 @@ function tintOf(c: InfraColors, t: Tint): { collar: RGB; pod: RGB } {
   }
 }
 
-/** River piers of a bridge (pushPiers sinks those below the bed, y0 = -8). */
 export function riverPiers(b: Bridge, columns: readonly ColumnInstance[]): ColumnInstance[] {
-  return columns.filter((col) => col.owner === b.id && col.y0 === -8);
+  return columns.filter((col) => col.owner === b.id && col.y0 === -8); // pushPiers가 강 속 교각을 y0 -8로 묻는다
 }
 
 const COLLAR_Y = RIVER.waterY + 0.35;
@@ -123,7 +114,6 @@ export function buildPierRetrofit(
   });
 }
 
-/** Span [s0, s1] whose middle is nearest `frac` of the river crossing. */
 export function gantrySpan(b: Bridge, f: BridgeFrame, frac: number): [number, number] {
   const ends = [-f.spanHalf, ...pierStations(b, f), f.spanHalf];
   const target = -f.spanHalf + 2 * f.spanHalf * frac;
@@ -137,7 +127,6 @@ export function gantrySpan(b: Bridge, f: BridgeFrame, frac: number): [number, nu
   return best;
 }
 
-/** Rails under the deck along one span and a carriage with work lights hanging from them. */
 export function buildGantry(
   b: Bridge,
   f: BridgeFrame,

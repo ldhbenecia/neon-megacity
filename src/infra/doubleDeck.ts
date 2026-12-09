@@ -1,5 +1,4 @@
-// A 2088 freight deck stacked on 강변북로: one straight stretch, clear of bridges and other
-// roads, carried on portal frames over the existing deck. Pure: writes InfraParts.
+// 강변북로 위 2층 화물 데크: 대교와 다른 고가에서 떨어진 곧은 한 구간을 문형 프레임으로 받친다.
 import { CITY, type Bridge } from '../city/layout';
 import { bridgeFrame, bridgePoint } from './bridgeFrame';
 import type { InfraColors } from './colors';
@@ -10,19 +9,16 @@ import { BARRIER, DECK_THICKNESS, barrierEdges, boxEdges, slabEdges, slabLoop } 
 
 export const DOUBLE_DECK = {
   highway: 'hw-river-north',
-  /** Upper deck surface above the lower one, its width and the stretch length (m). */
-  rise: 9,
+  rise: 9, // m, 아래 데크 노면에서 위 데크 노면까지
   width: 14,
   length: 360,
-  /** Portal frame spacing along the deck (m). */
-  bay: 30,
+  bay: 30, // m, 문형 프레임 간격
 } as const;
 
 const EDGE_PAD = 80;
 const MAX_TURN = Math.cos((10 * Math.PI) / 180);
 const MAX_DY = 1.5;
 
-/** Horizontal distance from p to segment ab. */
 function segDist(p: V3, a: V3, b: V3): number {
   const dx = b[0] - a[0];
   const dz = b[2] - a[2];
@@ -31,12 +27,6 @@ function segDist(p: V3, a: V3, b: V3): number {
   return Math.hypot(p[0] - a[0] - dx * t, p[2] - a[2] - dz * t);
 }
 
-/**
- * Ring index range [i0, i1] of the stacked stretch: about DOUBLE_DECK.length long, nearly straight
- * and level, inside the map, with no bridge or other highway near it. Of the fitting stretches,
- * the one nearest the map center. Null when none fits.
- */
-/** Rings where the stacked deck may stand (in map, no bridge or other highway close). */
 function okRings(
   path: HwPath,
   rings: readonly DeckRing[],
@@ -67,15 +57,7 @@ function okRings(
   });
 }
 
-export function doubleDeckOk(
-  path: HwPath,
-  rings: readonly DeckRing[],
-  others: readonly HwPath[],
-  bridges: readonly Bridge[],
-): boolean[] {
-  return okRings(path, rings, others, bridges);
-}
-
+// 길이 DOUBLE_DECK.length의 곧고 평평한 구간 중 지도 중심에 가장 가까운 것의 링 범위
 export function doubleDeckRange(
   path: HwPath,
   rings: readonly DeckRing[],
@@ -147,7 +129,6 @@ export function buildDoubleDeck(
     const l = side * (half + 0.03);
     parts.glow.sweep(frames, boxEdges(l - 0.03, l + 0.03, rise - 0.55, rise - 0.4, c.freightEdge));
   }
-  // Portal frames standing on the lower deck's edges.
   const colL = path.hw.width / 2 - 0.5;
   const beamY = rise - DECK_THICKNESS - 0.6;
   const s0 = (win[0] as DeckRing).s;
@@ -182,7 +163,6 @@ export function buildDoubleDeck(
       r.t,
     );
   }
-  // Freight lanes: dashes whose light runs along the deck.
   for (const l of [-half / 2, half / 2]) {
     for (let i = 0; i + 1 < win.length; i += 2) {
       const a = win[i] as DeckRing;
@@ -199,7 +179,6 @@ export function buildDoubleDeck(
       });
     }
   }
-  // End gates: lit frames where the freight lifts take over.
   for (const r of [win[0], win[win.length - 1]] as DeckRing[]) {
     const top = rise + BARRIER.h + 3.2;
     for (const side of [-1, 1] as const) {

@@ -52,8 +52,7 @@ export class MeshData {
   readonly normals: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
-  /** Per vertex animation phase for glow lines (0 = steady); see `withPulse`. */
-  readonly pulses: number[] = [];
+  readonly pulses: number[] = []; // 정점별 glow 위상(라디안), 0은 고정 밝기
   private pulse = 0;
 
   get vertexCount(): number {
@@ -72,7 +71,6 @@ export class MeshData {
     return this.vertexCount - 1;
   }
 
-  /** Geometry added inside `fn` breathes with phase `phase` (> 0, radians) in the glow shader. */
   withPulse(phase: number, fn: () => void): void {
     const prev = this.pulse;
     this.pulse = phase;

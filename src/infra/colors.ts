@@ -66,9 +66,8 @@ export interface InfraColors {
 
 const GUIDEWAY = 0x9fabb2;
 const CORE_GLASS = 0x0d171c;
-/** Retrofit steel: weathered jacket bands, safety-yellow gantry. */
-const JACKET = 0x5a6468;
-const GANTRY = 0xb89a2a;
+const JACKET = 0x5a6468; // 풍화한 재킷 강재
+const GANTRY = 0xb89a2a; // 안전 노랑
 
 function mix(a: RGB, b: RGB): RGB {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
