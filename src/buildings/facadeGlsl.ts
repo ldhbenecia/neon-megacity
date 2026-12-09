@@ -83,7 +83,7 @@ vec2 facadeDetail(vec2 f, float type, float pick, float glass, float seed) {
   float plasterW = 1.0 - min(metalW + concW + tileW, 1.0);
   if (type > 6.5 && type < 7.5) { metalW = 1.0; concW = 0.0; tileW = 0.0; plasterW = 0.0; }
   if (type > 2.5 && type < 4.5) { metalW = 0.0; concW = 0.3; tileW = 0.0; plasterW = 0.7; }
-  if (type > 8.5) { metalW = 0.0; concW = 0.0; tileW = 0.0; plasterW = 0.45; }
+  if (type > 8.5) { metalW = 0.0; concW = 0.0; tileW = 0.0; plasterW = 0.8; }
   vec3 tile = texture(uDetail, vec3(f / 1.6 + off, 1.0)).rgb * 2.0 - 1.0;
   float wall = a.r * concW + a.g * metalW + tile.r * tileW + b.b * plasterW;
   float stain = (big.g * 0.6 + a.b * 0.25) * (1.0 - 0.6 * glass);
@@ -390,7 +390,7 @@ export const FRAG_MAIN = /* glsl */ `
     float px = max(fwidth(f.x), fwidth(f.y));
     float dm = uDetailMix * (1.0 - smoothstep(0.25, 0.9, px)); // 한 픽셀이 수십 cm면 밉맵 평균뿐이라 끈다
     vec2 dt = facadeDetail(f, fType, matPick, fGlass, fSeed) * dm;
-    fAlbedo *= max(1.0 + 0.55 * dt.x, 0.2);
+    fAlbedo *= max(1.0 + mix(0.55, 0.95, 1.0 - uNight) * dt.x, 0.2); // 밤 휘도는 그대로, 낮에만 진하게
     fRough = clamp(fRough + 0.12 * dt.x * (1.0 - fGlass) + 0.6 * max(dt.y, 0.0), 0.04, 1.0);
   }
 #endif
