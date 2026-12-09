@@ -14,6 +14,7 @@ import { createSky } from './sky';
 import {
   advanceTime,
   dayFactorAt,
+  lampsOnAt,
   fillColorAt,
   fillFactorAt,
   envKeyAt,
@@ -90,6 +91,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     moonDirectionAt(t, moonDir);
     env.dayFactor = dayFactorAt(env.sunElevation);
     env.nightFactor = 1 - env.dayFactor;
+    env.lampsOn = lampsOnAt(env.sunElevation);
     env.fillFactor = fillFactorAt(env.sunElevation);
 
     setSrgb(env.horizonColor, pal.horizonColor);

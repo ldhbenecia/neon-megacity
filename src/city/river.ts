@@ -61,7 +61,38 @@ function sampleCenterline(): Vec2[] {
   return curve.getSpacedPoints(n).map((v) => ({ x: v.x, z: v.z }));
 }
 
-const SAMPLES = sampleCenterline();
+const WEST_END: Vec2 = { x: -2480, z: -1100 }; // 가양대교 너머 방화대교 쪽
+const EAST_END: Vec2 = { x: 2480, z: -600 }; // 천호대교 너머 광진교·강동대교 쪽
+const EXT_MULTIPLE = 20; // skyLanes가 샘플 번호 20마다 하나를 쓴다: 앞에 붙이는 개수를 맞춰 기존 번호를 지킨다
+
+// 기존 곡선 샘플은 그대로 두고, 끝 접선을 잇는 2차 베지어를 양쪽에 덧붙인다
+function extension(from: Vec2, toward: Vec2, end: Vec2): Vec2[] {
+  const len = Math.hypot(toward.x - from.x, toward.z - from.z);
+  const tx = (from.x - toward.x) / len;
+  const tz = (from.z - toward.z) / len;
+  const reach = Math.hypot(end.x - from.x, end.z - from.z) / 2;
+  const c = { x: from.x + tx * reach, z: from.z + tz * reach };
+  const n = EXT_MULTIPLE * Math.ceil(reach / ((SAMPLE_STEP * EXT_MULTIPLE) / 2));
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i + 1) / n;
+    const u = 1 - t;
+    return {
+      x: u * u * from.x + 2 * u * t * c.x + t * t * end.x,
+      z: u * u * from.z + 2 * u * t * c.z + t * t * end.z,
+    };
+  });
+}
+
+function extendedCenterline(): Vec2[] {
+  const core = sampleCenterline();
+  const first = core[0] as Vec2;
+  const last = core[core.length - 1] as Vec2;
+  const west = extension(first, core[1] as Vec2, WEST_END).reverse();
+  const east = extension(last, core[core.length - 2] as Vec2, EAST_END);
+  return [...west, ...core, ...east];
+}
+
+const SAMPLES = extendedCenterline();
 const CONTROL_X = CONTROL.map((c) => c[0]);
 
 function controlAt(x: number, col: 2 | 3): number {

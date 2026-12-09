@@ -93,6 +93,7 @@ function initialEnv(): Env {
     sunElevation: -1,
     dayFactor: 0,
     nightFactor: 1,
+    lampsOn: 1,
     horizonColor: new THREE.Color(NIGHT.horizonColor),
     skyColor: new THREE.Color(NIGHT.skyColor),
     neonGain: NIGHT.neonGain,

@@ -41,6 +41,7 @@ Only the owner writes a field; everyone else reads it. Types and comments live i
 | `quality`                      | ux (main)  | `'high' \| 'medium' \| 'low'` (user, may change) or `'ci'` (CI, fixed)                                                                    |
 | `sunDirection`, `sunElevation` | lighting   | unit vector toward the sun, and its y                                                                                                     |
 | `dayFactor`, `nightFactor`     | lighting   | 0..1 smooth blend, sum to 1                                                                                                               |
+| `lampsOn`                      | lighting   | 0 day .. 1 from sunset (sun below 0.4) through night; heritage washes in buildings read it                                                |
 | `horizonColor`, `skyColor`     | lighting   | sky colors (palette)                                                                                                                      |
 | `horizonAntiColor`             | lighting   | horizon away from the sun (optional; set in lighting init)                                                                                |
 | `fillFactor`, `fillColor`      | lighting   | shadow fill: weight 0..1 (night and late sunset) and its linear color                                                                     |
@@ -119,7 +120,7 @@ wait on it before asserting or capturing. Keep it in place.
 
 ## Coordinates and layout
 
-Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-1200, 1200]` on X and Z (`CITY.extent = 2400`).
+Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-2200, 2200]` on X and `[-1300, 1300]` on Z (`CITY.extentX = 4400`, `extentZ = 2600`). The pre-extension edge `CORE_HALF_X = 2000` still anchors the old zones: `zoneAt` clamps points past it to it (lots already reached x -2087 and 2268), and seeded river sweeps (`riverSweep`) visit the old range first, so widening the map does not reshuffle the old city. Only the edge zones south of the river use the new strips: `botanic`, `magok`, `gangseo` (x < -2120) and `godeok` (x > 2000). Their blocks and roads stop at the map edge and their heights fade toward it (`edgeFactor`).
 `rotY` / `gridAngle` follow three.js `rotation.y`; `w` is the local X extent and `d` the local Z extent.
 
 `LAYOUT` is published once at boot: `src/boot.ts` (the entry in `index.html`) generates it in the city worker (`src/city/loadLayout.ts`, main-thread fallback), while the app chunks (`src/main.ts` and its imports) are evaluated in parallel, then calls `setLayout` and `start()`. It is `undefined` until then, so no module may read it while it is evaluated (`tests/layout-import.test.ts`); derive layout constants on first use. Tests publish it in `tests/setup-layout.ts`. The layout must stay plain data (no class instances or functions) so the worker's structured clone keeps it intact (`tests/load-layout.test.ts`).

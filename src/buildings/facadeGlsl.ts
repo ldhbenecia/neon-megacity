@@ -1,9 +1,12 @@
 import { HASH12_GLSL, glslFloat } from '../core/shaders/glsl';
 import { NEON, WINDOW_MIX } from '../core/palette';
+import { Color } from 'three';
 import { BRICK_GRAZE, FACADE_DAY, NIGHT_FILL } from './colors';
+import { SEOUL_COLORS } from './seoul';
 
 const vec3 = (c: readonly [number, number, number]): string =>
   `vec3(${c.map((v) => glslFloat(v)).join(', ')})`;
+const UPLIGHT = new Color(SEOUL_COLORS.uplight).toArray() as [number, number, number];
 
 export const VERT_PARS = /* glsl */ `
 attribute vec2 aFace;
@@ -23,6 +26,7 @@ varying vec4 vWin;
 varying vec4 vInfo;
 uniform float uLitRatio;
 uniform float uNight;
+uniform float uLamps;
 uniform vec3 uFillColor;
 uniform vec3 uSkyFill;
 uniform float uPower;
@@ -203,6 +207,12 @@ export const FRAG_MAIN = /* glsl */ `
       fRough = 0.15;
       vec3 tint = vec3(1.0, 0.86 + 0.14 * hb, 0.68 + 0.3 * hb);
       fEmit = diffuseColor.rgb * tint * g * dayDim;
+    } else if (g < 0.0) { // 문화재 워시: 벽 색은 그대로, 바닥 조명이 위로 옅어지며 비춘다. vWin.y = 닿는 높이
+      float reach = max(vWin.y, 0.5);
+      float fade = exp(-max(f.y, 0.0) / reach);
+      float pool = 0.7 + 0.3 * pow(max(0.5 + 0.5 * cos(6.2832 * f.x / 4.0), 0.0), 2.0); // 4 m 간격 조명 기구
+      fEmit = diffuseColor.rgb * ${vec3(UPLIGHT)} * (-g) * fade * mix(1.0, pool, fade) * uLamps;
+      fRough = 0.85;
     } else {
       float seg = fpulse(f.x / 1.5, 0.12, 0.88, fwidth(f.x / 1.5));
       fEmit = diffuseColor.rgb * g * dayDim * mix(0.35, 1.0, seg);

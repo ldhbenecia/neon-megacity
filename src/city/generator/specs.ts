@@ -11,6 +11,7 @@ import { closestSegmentT, obbCorners, toLocal } from '../math';
 import { riverFrame, terrainHeight } from '../river';
 import { GridHash } from '../spatial';
 import type { Block, BuildingSpec, DistrictZone, Road, Side, Vec2 } from '../types';
+import type { Rng } from '../../core/random';
 import { zoneRng } from './ground';
 import type { Lot } from './lotBook';
 import { type Draft, draftsFor } from './drafts';
@@ -84,12 +85,19 @@ export function buildSpecs(
     const zl = lots.filter((l) => l.zone === zone);
     drafts.push(...draftsFor(zone, zl, zoneRng(seed, `drafts:${zone.id}`)));
   }
-  const rng = zoneRng(seed, 'specs');
-  applyBlockHeightRules(drafts, rng);
+  // 구역마다 난수 흐름을 따로 둔다: 한 구역의 필지 수가 바뀌어도 다른 구역의 높이와 세부가 그대로다
+  const rngs = new Map<string, Rng>();
+  const rngFor = (key: string): Rng => {
+    let r = rngs.get(key);
+    if (!r) rngs.set(key, (r = zoneRng(seed, key)));
+    return r;
+  };
+  applyBlockHeightRules(drafts, (id) => rngFor(`heights:${id}`));
 
   const aptState = new Map<string, { run: number; seq: number; n: number; dongs: number }>();
   const campusNo = new Map<string, number>();
   return drafts.map((d, id): BuildingSpec => {
+    const rng = rngFor(`specs:${d.lot.zone.id}`);
     const { lot } = d;
     const obb = draftObb(d);
     const { x, z, rotY } = obb;
