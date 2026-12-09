@@ -64,30 +64,52 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
   });
 
   it('yeouido-gold (63빌딩) tapers from a wide base inside its footprint at every LOD', () => {
-    const spec = byLandmark('yeouido-gold');
-    const T = targets();
-    emitBuilding(spec, T, () => true);
-    for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
-      expect(windingAgreement(g!)).toBeGreaterThan(0.97);
-      const p = g!.getAttribute('position');
-      const base = [Infinity, -Infinity];
-      const high = [Infinity, -Infinity];
-      const grow = (r: number[], x: number): void => {
-        r[0] = Math.min(r[0]!, x);
-        r[1] = Math.max(r[1]!, x);
-      };
-      for (let i = 0; i < p.count; i++) {
-        const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
-        expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.3);
-        expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.3);
-        const y = p.getY(i) - spec.baseY;
-        if (y > spec.h * 0.025 && y < spec.h * 0.04) grow(base, l.x);
-        if (y > spec.h * 0.7 && y < spec.h * 0.89) grow(high, l.x);
+    const real = byLandmark('yeouido-gold');
+    for (const spec of [real, { ...real, w: 54, d: 32, h: 250, rotY: -0.5 }]) {
+      const T = targets();
+      emitBuilding(spec, T, () => true);
+      for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+        expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+        const p = g!.getAttribute('position');
+        const base = [Infinity, -Infinity];
+        const high = [Infinity, -Infinity];
+        const grow = (r: number[], x: number): void => {
+          r[0] = Math.min(r[0]!, x);
+          r[1] = Math.max(r[1]!, x);
+        };
+        for (let i = 0; i < p.count; i++) {
+          const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+          expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.3);
+          expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.3);
+          const y = p.getY(i) - spec.baseY;
+          if (y > spec.h * 0.025 && y < spec.h * 0.04) grow(base, l.x);
+          if (y > spec.h * 0.7 && y < spec.h * 0.89) grow(high, l.x);
+        }
+        expect(high[1]! - high[0]!).toBeLessThan((base[1]! - base[0]!) * 0.65);
+        g!.computeBoundingBox();
+        expect(g!.boundingBox!.max.y).toBeGreaterThanOrEqual(spec.baseY + spec.h - 1);
+        expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 1.5); // 꼭대기 표시등 1.2 m
       }
-      expect(high[1]! - high[0]!).toBeLessThan((base[1]! - base[0]!) * 0.65);
-      g!.computeBoundingBox();
-      expect(g!.boundingBox!.max.y).toBeGreaterThanOrEqual(spec.baseY + spec.h - 1);
-      expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 1.5); // 꼭대기 표시등 1.2 m
+    }
+  });
+
+  it('yeouido-assembly (국회의사당) stays inside its site at every LOD, also on a wider site', () => {
+    const real = byLandmark('yeouido-assembly');
+    for (const spec of [real, { ...real, w: 110, d: 90 }, { ...real, w: 90, d: 70, rotY: -0.5 }]) {
+      const T = targets();
+      emitBuilding(spec, T, () => true);
+      for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+        expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+        const p = g!.getAttribute('position');
+        for (let i = 0; i < p.count; i++) {
+          const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+          expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.3);
+          expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.3);
+        }
+        g!.computeBoundingBox();
+        expect(g!.boundingBox!.max.y).toBeGreaterThan(spec.baseY + spec.h * 0.85);
+        expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 0.5);
+      }
     }
   });
 
