@@ -121,7 +121,8 @@ const VERTEX = /* glsl */ `
     } else if (uMode > 6.5) {
       mvPosition = viewMatrix * vec4(position, 1.0); // 월드 좌표 그대로인 비인스턴스 띠
       vUv = uv;
-      vFade = 1.0 - smoothstep(500.0, 1400.0, length(cameraPosition - position)); // 전경에서는 선으로 보이지 않게
+      float camD = length(cameraPosition - position);
+      vFade = smoothstep(120.0, 420.0, camD) * (1.0 - smoothstep(500.0, 1400.0, camD)); // 가까우면 뿌옇게 넓어지고 전경에서는 선이 됨
     } else if (uMode > 5.5) {
       // iPos.xyz, iColor.xyz, iRect.xyz = 대형 세 개의 자리, iParam.xyz = 흩어진 자리, iPos.w = 시드
       float seed = iPos.w;
@@ -281,7 +282,7 @@ const FRAGMENT = /* glsl */ `
       gl_FragColor = vec4(vCol * a, 1.0);
     } else if (uMode > 6.5) {
       if (vFade <= 0.0) discard;
-      float across = exp(-vUv.x * vUv.x * 3.0);
+      float across = exp(-vUv.x * vUv.x * 6.0);
       float s = fract(vUv.y / 80.0 - uTime * 0.35 * uMotion);
       float pulse = smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.12, 0.5, s));
       vec3 col = mix(uGlowA, uGlowB, 0.3 + 0.3 * sin(vUv.y * 0.004));
