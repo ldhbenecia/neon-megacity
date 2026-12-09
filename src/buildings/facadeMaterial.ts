@@ -6,6 +6,7 @@ import { neutralDetail } from './facadeDetail';
 export interface FacadeUniforms {
   uLitRatio: { value: number };
   uNight: { value: number };
+  uLamps: { value: number }; // env.lampsOn
   uFillColor: { value: THREE.Color }; // 선형 HDR, env.fillFactor 적용 후
   uSkyFill: { value: THREE.Color }; // 선형, 알베도에 곱함
   uPower: { value: number };
@@ -48,6 +49,7 @@ export function createFacadeUniforms(): FacadeUniforms {
   return {
     uLitRatio: { value: 0.32 },
     uNight: { value: 1 },
+    uLamps: { value: 1 },
     uFillColor: { value: new THREE.Color().fromArray(NIGHT_FILL_AMBIENT) },
     uSkyFill: { value: new THREE.Color(0, 0, 0) },
     uPower: { value: 1 },
