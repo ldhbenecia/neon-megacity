@@ -32,7 +32,7 @@ export function tooSimilar(a: number, b: number): boolean {
 }
 
 // ART_DIRECTION 2.2: 블록 안 최고/최저 ≥ 3, 이웃끼리 ±10 % 이상 차이. 메가타워(corp) 높이는 고정
-export function applyBlockHeightRules(drafts: Draft[], rng: Rng): void {
+export function applyBlockHeightRules(drafts: Draft[], rngFor: (zoneId: string) => Rng): void {
   const byBlock = new Map<number, Draft[]>();
   for (const d of drafts) {
     if (!RATIO_KINDS.has(d.lot.zone.kind) || d.lot.landmark) continue;
@@ -41,6 +41,7 @@ export function applyBlockHeightRules(drafts: Draft[], rng: Rng): void {
     else byBlock.set(d.lot.blockId, [d]);
   }
   for (const list of byBlock.values()) {
+    const rng = rngFor((list[0] as Draft).lot.zone.id);
     const capOf = (d: Draft): number =>
       d.corp
         ? Infinity
