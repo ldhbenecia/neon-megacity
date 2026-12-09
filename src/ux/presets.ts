@@ -164,7 +164,7 @@ export interface LandmarkView extends Pose {
 export function landmarkView(L: Layout, lm: Landmark): LandmarkView {
   const north = isNorthOfRiver(lm.x, lm.z);
   const size = Math.max(lm.h, Math.hypot(lm.w, lm.d), 60);
-  const back = clamp(size * 1.4 + 120, 220, 900);
+  const back = lm.kind === 'floatingIslands' ? 150 : clamp(size * 1.4 + 120, 220, 900); // 강 위라 가릴 것이 없어 낮은 섬이 작게 보이지 않게 당김
   const ty = surfaceHeight(lm.x, lm.z) + lm.h * 0.4;
   const pose: Pose = {
     position: { x: lm.x, y: ty + back * 0.5, z: lm.z + (north ? 1 : -1) * back },

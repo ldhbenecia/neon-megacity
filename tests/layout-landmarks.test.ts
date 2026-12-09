@@ -48,11 +48,12 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     }
   });
 
-  it('sets the 잠실 tower at 555 m and keeps the 국회의사당 on 여의도', () => {
+  it('sets the 잠실 tower at 555 m and keeps the 국회의사당 on the west end of 여의도', () => {
     expect(mark('jamsil-blade').h).toBe(555);
     expect(mark('jamsil-blade').kind).toBe('supertall');
     const assembly = LAYOUT.buildings.find((b) => b.id === mark('yeouido-assembly').buildingId);
-    expect(assembly?.zoneId).toBe('yeouido');
+    expect(assembly?.zoneId).toBe('yeouido-west');
+    expect(assembly!.x).toBeLessThan(mark('yeouido-gold').x - 300);
   });
 
   it('floats the 반포 islands on the river and keeps the 석촌호수 clear of buildings and streets', () => {
@@ -110,8 +111,11 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
       // 석촌호수 side (south of the tower) stays low.
       if (b.z > jamsil.z) expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(110);
     }
-    for (const b of around('yeouido-gold', 160)) {
-      expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(260);
+    for (const b of around('yeouido-gold', 75)) {
+      expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(60);
+    }
+    for (const id of ['yeouido-assembly', 'sangam-stadium', 'jamsil-stadium']) {
+      expect(around(id, 100), id).toEqual([]);
     }
   });
 

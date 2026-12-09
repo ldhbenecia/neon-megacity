@@ -31,6 +31,7 @@ uniform vec3 uFillColor;
 uniform vec3 uSkyFill;
 uniform float uPower;
 uniform float uTime;
+uniform float uCycle;
 uniform sampler2D uDigits;
 uniform vec3 uWinColors[4];
 uniform vec3 uWhite;
@@ -215,8 +216,16 @@ export const FRAG_MAIN = /* glsl */ `
       fRough = 0.85;
     } else {
       float seg = fpulse(f.x / 1.5, 0.12, 0.88, fwidth(f.x / 1.5));
-      fEmit = diffuseColor.rgb * g * dayDim * mix(0.35, 1.0, seg);
-      fAlbedo = diffuseColor.rgb * 0.2;
+      vec3 ec = diffuseColor.rgb;
+      vec3 alb = ec * 0.2;
+      if (vWin.x < -0.5) { // 색 순환 외피(세빛섬): 40초에 한 바퀴, vWin.y = 위상. 낮에는 어두운 유리 쪽으로
+        vec3 hue = clamp(abs(fract(uCycle / 40.0 + vWin.y + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+        ec = mix(hue, vec3(1.0), 0.15) * max(ec.r, max(ec.g, ec.b));
+        alb = mix(vec3(0.05, 0.07, 0.08), ec * 0.2, uNight);
+        ec *= mix(0.25, 1.0, uNight);
+      }
+      fEmit = ec * g * dayDim * mix(0.35, 1.0, seg);
+      fAlbedo = alb;
       fRough = 0.3;
     }
   } else if (fType > 5.5 && fType < 6.5) {

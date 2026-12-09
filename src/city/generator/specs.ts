@@ -10,7 +10,7 @@ import { TEHERAN, ZONES } from '../districts';
 import { closestSegmentT, obbCorners, toLocal } from '../math';
 import { riverFrame, terrainHeight } from '../river';
 import { GridHash } from '../spatial';
-import type { Block, BuildingSpec, DistrictZone, Road, Side, Vec2 } from '../types';
+import type { Block, BuildingSpec, DistrictZone, LandmarkId, Road, Side, Vec2 } from '../types';
 import type { Rng } from '../../core/random';
 import { zoneRng } from './ground';
 import type { Lot } from './lotBook';
@@ -73,6 +73,16 @@ const STOREFRONT_KINDS = new Set<DistrictZone['kind']>(['core', 'megacore', 'mid
 
 const COMPLEX_SIZE = 4;
 
+// 랜드마크 둘레를 앞마당, 광장, 잔디로 비우는 중심 반경(m). 비운 블록은 open으로 남는다
+const LANDMARK_FLOORS: Partial<Record<LandmarkId, number>> = { 'yeouido-gold': 63 }; // 실제 층수 표기
+
+const LANDMARK_YARD: Partial<Record<LandmarkId, number>> = {
+  'yeouido-assembly': 130,
+  'yeouido-gold': 75, // 동쪽 끝 한강변에 홀로 선다
+  'sangam-stadium': 120, // 부지 반대각선 71 + 광장 약 50
+  'jamsil-stadium': 120,
+};
+
 export function buildSpecs(
   seed: number,
   lots: Lot[],
@@ -92,6 +102,14 @@ export function buildSpecs(
     if (!r) rngs.set(key, (r = zoneRng(seed, key)));
     return r;
   };
+  const yards = lots.flatMap((l) => {
+    const r = l.landmark ? LANDMARK_YARD[l.landmark.id] : undefined;
+    return r === undefined ? [] : [{ x: l.obb.x, z: l.obb.z, r }];
+  });
+  const open = (d: Draft): boolean =>
+    d.landmark === undefined &&
+    yards.some((y) => Math.hypot(d.lot.obb.x - y.x, d.lot.obb.z - y.z) < y.r);
+  drafts.splice(0, drafts.length, ...drafts.filter((d) => !open(d)));
   applyBlockHeightRules(drafts, (id) => rngFor(`heights:${id}`));
 
   const aptState = new Map<string, { run: number; seq: number; n: number; dongs: number }>();
@@ -136,7 +154,8 @@ export function buildSpecs(
     }
     if (d.corp) {
       tags.corp = d.corp;
-      tags.name = (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
+      tags.name =
+        lot.landmark?.name ?? (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
     }
     if (d.archetype === 'apartmentSlab') {
       // 같은 묶음의 이웃 슬래브를 COMPLEX_SIZE개씩 단지로: 반포래미안 1단지 101~104동, 반포자이 2단지 …
@@ -169,7 +188,8 @@ export function buildSpecs(
       archetype: d.archetype,
       floorH,
       groundFloorH,
-      floors: floorsFor(d.h, floorH, groundFloorH),
+      floors:
+        (lot.landmark && LANDMARK_FLOORS[lot.landmark.id]) ?? floorsFor(d.h, floorH, groundFloorH),
       tiers: tr.tiers,
       spireH: tr.spireH,
       front: frontSide(d, roads, roadHash, x, z, rotY),
