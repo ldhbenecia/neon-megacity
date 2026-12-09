@@ -13,18 +13,22 @@ import {
   type V3,
 } from './builder';
 import { gateTower } from './gyeongbok';
-import { band, glow, plain, rectOutline, walls, type Outline, type P2 } from './shapes';
+import {
+  beacon,
+  cross,
+  prism,
+  sub,
+  unit,
+  type LandmarkCtx,
+  type WallStyle,
+} from './landmarkForms/kit';
+import { yeouidoGold } from './landmarkForms/yeouido-gold';
+import { band, glow, plain, rectOutline, type P2 } from './shapes';
 import { SEOUL_COLORS, frame } from './seoul';
 
-export type WallStyle = (len: number, tier: number) => Style;
+export type { WallStyle };
 
-interface Ctx {
-  g: GeoBuilder;
-  spec: BuildingSpec;
-  wall: WallStyle;
-  roof: Style;
-  lv: 0 | 1 | 2;
-}
+type Ctx = LandmarkCtx;
 
 export function emitLandmark(
   id: LandmarkId,
@@ -51,7 +55,7 @@ export function emitLandmark(
       jamsilBlade(c);
       return true;
     case 'yeouido-gold':
-      yeouidoSlab(c);
+      yeouidoGold(c);
       return true;
     default:
       return false;
@@ -59,16 +63,6 @@ export function emitLandmark(
 }
 
 const KIND = new Map<LandmarkId, LandmarkKind>(LANDMARK_DEFS.map((d) => [d.id, d.kind]));
-
-function prism(c: Ctx, o: Outline, y0: number, y1: number, tier: number, bottom = false): void {
-  walls(c.g, o, y0, y1, (_i, len) => c.wall(len, tier));
-  c.g.cap(o.pts, y1, c.roof);
-  if (bottom) c.g.cap(o.pts, y0, c.roof, true);
-}
-
-function beacon(c: Ctx, x: number, y: number, z: number): void {
-  c.g.box(x, y, z, 1.2, 1.2, 1.2, 0, glow(NEON.neonRed.hex, 1.4));
-}
 
 function yongsanApex(c: Ctx): void {
   const { spec, g } = c;
@@ -263,39 +257,6 @@ function clipHalf(q: readonly RoundPt[], g0: number, sgn: 1 | -1): RoundPt[] {
     }
   }
   return out;
-}
-
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: V3, b: V3): V3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const unit = (a: V3): V3 => {
-  const l = Math.hypot(a[0], a[1], a[2]) || 1;
-  return [a[0] / l, a[1] / l, a[2] / l];
-};
-
-function yeouidoSlab(c: Ctx): void {
-  const { spec, g } = c;
-  const W = Math.min(spec.w, spec.d);
-  const L = W * 0.88;
-  const T = W * 0.42;
-  const H = spec.h;
-  const y0 = spec.baseY;
-  const n = c.lv === 2 ? 6 : 14;
-  const segH = H / n;
-  const twist = 0.55;
-  for (let k = 0; k < n; k++) {
-    const rot = spec.rotY + (k / (n - 1)) * twist;
-    const o = rectOutline(spec.x, spec.z, L, T, rot, 2);
-    const ya = y0 + k * segH;
-    prism(c, o, ya, ya + segH, k === 0 ? 0 : 1, k > 0);
-    if (c.lv === 2 || k === 0) continue;
-    const hex = k % 2 === 1 ? NEON.neonCyan.hex : NEON.neonAmber.hex;
-    band(g, o, ya - 0.3, 0.6, 0.25, glow(hex, 1.0));
-  }
-  beacon(c, spec.x, y0 + H, spec.z);
 }
 
 // 실루엣과 비례만: 실제 타워의 창, 색띠, 로고는 넣지 않음 (SEOUL.md 4.5)
