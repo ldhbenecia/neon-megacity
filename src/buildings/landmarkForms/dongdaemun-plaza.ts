@@ -1,8 +1,9 @@
 // DDP: 모서리 없이 벽이 지붕으로 말려 올라가는 은빛 덩어리. 로고와 실제 패널 패턴은 넣지 않음 (SEOUL.md 4.5)
 import type { BuildingSpec } from '../../city/types';
-import type { GeoBuilder, Style, V3 } from '../builder';
+import type { GeoBuilder, V3 } from '../builder';
 import { glow, plain } from '../shapes';
 import { SEOUL_COLORS, frame } from '../seoul';
+import { add, cross, dot, scale, strip, sub, tri, unit } from './surface';
 
 interface Row {
   s: number; // 외곽선 축척
@@ -127,50 +128,9 @@ export function dongdaemunPlaza(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2
   }
 }
 
-// 두 링 사이를 잇고, 각 삼각형의 감김을 정점 법선 쪽에 맞춤. u는 링을 따라 잰 길이
-function strip(g: GeoBuilder, lo: V3[], hi: V3[], nl: V3[], nh: V3[], s: Style): void {
-  const n = lo.length;
-  let ul = 0;
-  let uh = 0;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const dl = dist(lo[i] as V3, lo[j] as V3);
-    const dh = dist(hi[i] as V3, hi[j] as V3);
-    const a = g.vertex(lo[i] as V3, nl[i] as V3, ul, s);
-    const b = g.vertex(lo[j] as V3, nl[j] as V3, ul + dl, s);
-    const c = g.vertex(hi[j] as V3, nh[j] as V3, uh + dh, s);
-    const d = g.vertex(hi[i] as V3, nh[i] as V3, uh, s);
-    const up = add(add(nl[i] as V3, nl[j] as V3), add(nh[i] as V3, nh[j] as V3));
-    tri(g, [a, b, c], [lo[i], lo[j], hi[j]] as V3[], up);
-    tri(g, [a, c, d], [lo[i], hi[j], hi[i]] as V3[], up);
-    ul += dl;
-    uh += dh;
-  }
-}
-
-function tri(g: GeoBuilder, id: [number, number, number], p: V3[], up: V3): void {
-  const n = cross(sub(p[1] as V3, p[0] as V3), sub(p[2] as V3, p[0] as V3));
-  if (dot(n, up) >= 0) g.tri(id[0], id[1], id[2]);
-  else g.tri(id[0], id[2], id[1]);
-}
-
 const gauss = (x: number, w: number): number => Math.exp(-(x * x) / (w * w));
 const angle = (t: number): number => Math.atan2(Math.sin(t), Math.cos(t));
 const smooth = (e0: number, e1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
-};
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const cross = (a: V3, b: V3): V3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const unit = (a: V3): V3 => {
-  const l = Math.hypot(a[0], a[1], a[2]) || 1;
-  return [a[0] / l, a[1] / l, a[2] / l];
 };
