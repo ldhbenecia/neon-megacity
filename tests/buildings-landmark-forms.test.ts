@@ -15,8 +15,8 @@ const byLandmark = (id: string): BuildingSpec => {
   return spec;
 };
 
-describe('landmark forms (cityGate, stationHall)', () => {
-  for (const id of ['heunginjimun', 'sungnyemun', 'seoul-station']) {
+describe('landmark forms (cityGate, stationHall, curvedHall)', () => {
+  for (const id of ['heunginjimun', 'sungnyemun', 'seoul-station', 'dongdaemun-plaza']) {
     it(`${id} stays inside its footprint and keeps its form at every LOD`, () => {
       const spec = byLandmark(id);
       const T = targets();
