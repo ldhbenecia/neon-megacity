@@ -2,7 +2,8 @@
 import type { BuildingSpec } from '../city/types';
 import type { GeoBuilder, Style, V3 } from './builder';
 import { SEOUL_COLORS, face, frame, hipRoof } from './seoul';
-import { band, glow, plain, tierOutline } from './shapes';
+import { FACADE } from './params';
+import { band, glow, plain, style, tierOutline } from './shapes';
 
 export type PalaceForm =
   | 'main'
@@ -40,6 +41,10 @@ export function palaceForm(id: string | undefined, part: string | undefined): Pa
 export function isCustomForm(f: PalaceForm): boolean {
   return f === 'gwanghwamun' || f === 'gyeonghoeru' || f === 'hyangwonjeong';
 }
+
+// 문화재 투광(노을부터 켜짐): 벽 색을 유지하고 y0에서 reach(m)만큼 위로 옅어지는 빛을 더한다. gain은 알베도에 곱하는 배율
+export const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
+  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
 
 const tile = (): Style => plain(SEOUL_COLORS.palaceTile, 0.55);
 const ridgeStyle = (): Style => plain(SEOUL_COLORS.ridge, 0.7);
@@ -182,6 +187,17 @@ export function palaceBody(
       glow(SEOUL_COLORS.uplight, 0.45),
     );
   }
+  rectWalls(
+    g,
+    hall.x,
+    hall.z,
+    spec.rotY,
+    hw + 0.06,
+    hd + 0.06,
+    hall.y0,
+    hall.y1 - 1.25,
+    wash(SEOUL_COLORS.wood, hall.y0, 14, hallH * 0.45),
+  );
   columns(
     g,
     hall.x,
@@ -193,7 +209,7 @@ export function palaceBody(
     hallH,
     3.6,
     0.55,
-    column(),
+    wash(SEOUL_COLORS.column, hall.y0, 5, hallH * 0.4),
   );
   if (lv === 0) {
     const o = tierOutline(plinth, spec.rotY, 8);
@@ -221,7 +237,7 @@ export function gateTower(
   const W = spec.w;
   const D = spec.d;
   const baseH = spec.h * 0.42;
-  g.box(spec.x, y0, spec.z, W, baseH, D, spec.rotY, stone(), true);
+  g.box(spec.x, y0, spec.z, W, baseH, D, spec.rotY, wash(0x7a766c, y0, 2.6, baseH * 0.3), true);
   const P = frame(spec.x, spec.z, spec.rotY);
   if (lv < 2) {
     const dark = plain(0x0a0b0c, 0.9);
@@ -333,7 +349,8 @@ function gyeonghoeru(g: GeoBuilder, spec: BuildingSpec, lv: 0 | 1 | 2): void {
     for (let j = 0; j <= nz; j++) {
       const p = P(-W / 2 + (W * i) / nx, y0, -D / 2 + (D * j) / nz);
       const outer = i === 0 || i === nx || j === 0 || j === nz;
-      g.box(p[0], y0, p[2], outer ? 1.1 : 0.9, floorY - y0, outer ? 1.1 : 0.9, spec.rotY, stone());
+      const s = outer ? wash(0x7a766c, y0, 2.6, (floorY - y0) * 0.4) : stone();
+      g.box(p[0], y0, p[2], outer ? 1.1 : 0.9, floorY - y0, outer ? 1.1 : 0.9, spec.rotY, s);
     }
   }
   g.box(spec.x, floorY, spec.z, W + 1, 0.8, D + 1, spec.rotY, plain(SEOUL_COLORS.wood, 0.85), true);

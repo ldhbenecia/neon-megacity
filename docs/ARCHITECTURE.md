@@ -41,6 +41,7 @@ Only the owner writes a field; everyone else reads it. Types and comments live i
 | `quality`                      | ux (main)  | `'high' \| 'medium' \| 'low'` (user, may change) or `'ci'` (CI, fixed)                                                                    |
 | `sunDirection`, `sunElevation` | lighting   | unit vector toward the sun, and its y                                                                                                     |
 | `dayFactor`, `nightFactor`     | lighting   | 0..1 smooth blend, sum to 1                                                                                                               |
+| `lampsOn`                      | lighting   | 0 day .. 1 from sunset (sun below 0.4) through night; heritage washes in buildings read it                                                |
 | `horizonColor`, `skyColor`     | lighting   | sky colors (palette)                                                                                                                      |
 | `horizonAntiColor`             | lighting   | horizon away from the sun (optional; set in lighting init)                                                                                |
 | `fillFactor`, `fillColor`      | lighting   | shadow fill: weight 0..1 (night and late sunset) and its linear color                                                                     |
