@@ -6,18 +6,22 @@ import { createChunkLods } from '../src/buildings/chunkLod';
 import { plain } from '../src/buildings/shapes';
 import type { Chunk } from '../src/buildings/chunks';
 
-const chunk = (x: number): Chunk => ({
-  i: x,
-  j: 0,
-  o: { x, z: 0 },
-  l1: new GeoBuilder(x, 0),
-  l2: new GeoBuilder(x, 0),
-  lod0: [(b) => b.box(x, 0, 0, 2, 2, 2, 0, plain(0x808080, 0.5))],
-});
+const GRID = { halfX: 1000, halfZ: 500, size: 1000 }; // 두 칸: x -1000..0, 0..1000
+const chunk = (i: number): Chunk => {
+  const x = -500 + i * 1000;
+  return {
+    i,
+    j: 0,
+    o: { x, z: 0 },
+    l1: new GeoBuilder(x, 0),
+    l2: new GeoBuilder(x, 0),
+    lod0: [(b) => b.box(x, 0, 0, 2, 2, 2, 0, plain(0x808080, 0.5))],
+  };
+};
 
 function setup(): { lods: ReturnType<typeof createChunkLods>; group: THREE.Group } {
   const camera = new THREE.PerspectiveCamera();
-  camera.position.set(0, 10, 0);
+  camera.position.set(-500, 10, 0);
   camera.updateMatrixWorld();
   const ctx = {
     camera,
@@ -27,7 +31,7 @@ function setup(): { lods: ReturnType<typeof createChunkLods>; group: THREE.Group
   } as unknown as Ctx; // createChunkLods가 쓰는 필드만 채운 시험용 ctx
   const group = new THREE.Group();
   const m = new THREE.MeshBasicMaterial();
-  const lods = createChunkLods(ctx, group, [chunk(0), chunk(5000)], m, m, false, 100);
+  const lods = createChunkLods(ctx, group, [chunk(0), chunk(1)], m, m, false, GRID);
   return { lods, group };
 }
 
@@ -36,15 +40,16 @@ describe('late LOD0 detail', () => {
     const { lods } = setup();
     expect(lods.lod0Count()).toBe(1);
     let drawn = 0;
-    expect(lods.addLod0(10, 0, () => drawn++)).toBe(true);
+    expect(lods.addLod0(-400, 0, () => drawn++)).toBe(true);
     expect(lods.lod0Count()).toBe(0);
     lods.update(Infinity);
     expect(lods.lod0Count()).toBe(1);
     expect(drawn).toBe(1);
   });
 
-  it('refuses points far from every chunk', () => {
+  it('maps points past the map edge to the edge chunk', () => {
     const { lods } = setup();
-    expect(lods.addLod0(2500, 0, () => undefined)).toBe(false);
+    expect(lods.addLod0(3000, 0, () => undefined)).toBe(true);
+    expect(lods.lod0Count()).toBe(1); // 먼 칸이라 LOD0이 없었으니 다시 만들 것도 없다
   });
 });
