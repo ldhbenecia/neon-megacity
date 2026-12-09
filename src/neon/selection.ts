@@ -11,6 +11,7 @@ export interface Segment3 {
 }
 
 export function tierEdges(b: BuildingSpec): Segment3[] {
+  if (b.tags.landmark) return footprintEdges(b);
   const out: Segment3[] = [];
   for (const t of allTiers(b)) {
     const ring: [number, number][] = [];
@@ -58,6 +59,24 @@ export function tierEdges(b: BuildingSpec): Segment3[] {
     }
   }
   return out;
+}
+
+// 랜드마크는 tier 상자와 다른 고유 형태라 상자 테두리가 어긋나므로 바닥 발자국 한 줄만 그림
+export function footprintEdges(b: BuildingSpec): Segment3[] {
+  const y = b.baseY + 0.3;
+  const ring = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].map(([sx, sz]) => {
+    const p = toWorld(((sx as number) * b.w) / 2, ((sz as number) * b.d) / 2, b.rotY);
+    return [b.x + p.x, b.z + p.z] as const;
+  });
+  return ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length] as (typeof ring)[number];
+    return { a: [p[0], y, p[1]], b: [q[0], y, q[1]] };
+  });
 }
 
 function edgeGeometry(segs: readonly Segment3[]): THREE.BufferGeometry {
