@@ -183,7 +183,7 @@ function planter(g: GeoBuilder, s: StreetSlot, rng: Rng): void {
   }
 }
 
-export function tree(g: GeoBuilder, s: StreetSlot): void {
+export function tree(g: GeoBuilder, s: StreetSlot, opts: { base?: boolean } = {}): void {
   const plan = treeAt(s);
   const rng = createRng(s.seed);
   const sh = shape(plan.species, rng);
@@ -193,6 +193,7 @@ export function tree(g: GeoBuilder, s: StreetSlot): void {
   for (const [dx, dy, dz, sx, sy, sz] of sh.lobes) {
     g.place(CROWN, s.x + dx, s.y + dy, s.z + dz, sx, sy, sz, rng.range(0, 6), leaf);
   }
+  if (opts.base === false) return; // 공원 잔디 위 나무
   const top = { ...s, y: s.y + SIDEWALK_H }; // 인도 슬래브 윗면
   if (plan.base === 'planter') planter(g, top, rng);
   else grate(g, top, rng);
