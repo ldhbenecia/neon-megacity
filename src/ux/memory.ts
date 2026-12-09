@@ -52,7 +52,7 @@ function textureBytes(tex: THREE.Texture): number {
   return texels * channel * (CHANNELS.get(tex.format) ?? 4) * mip;
 }
 
-// 후처리 렌더 타깃과 onBeforeCompile 클로저에만 있는 텍스처는 세지 않는다.
+// 후처리 렌더 타깃은 세지 않는다. onBeforeCompile로 붙인 유니폼은 렌더러가 컴파일한 재질 속성에서 읽는다.
 export function estimateMemory(ctx: Ctx): MemoryEstimate {
   const { scene, renderer } = ctx;
   const buffers = new Set<ArrayBufferLike>();
@@ -85,6 +85,8 @@ export function estimateMemory(ctx: Ctx): MemoryEstimate {
     for (const m of mats) {
       addTextures(m);
       if (m instanceof THREE.ShaderMaterial) addTextures(m.uniforms);
+      const compiled = renderer.properties.get(m) as { uniforms?: object } | undefined;
+      if (compiled?.uniforms) addTextures(compiled.uniforms);
     }
   });
   addTextures([scene.environment, scene.background]);
