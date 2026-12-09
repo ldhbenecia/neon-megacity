@@ -22,6 +22,7 @@ import {
   type LandmarkCtx,
   type WallStyle,
 } from './landmarkForms/kit';
+import { ongseong as ongseongWall } from './landmarkForms/heunginjimun';
 import { dongdaemunPlaza } from './landmarkForms/dongdaemun-plaza';
 import { yeouidoGold } from './landmarkForms/yeouido-gold';
 import { band, glow, plain, rectOutline, type P2 } from './shapes';
@@ -354,24 +355,14 @@ function cityGate(c: Ctx, ongseong: boolean): void {
   const { spec, g } = c;
   const P = frame(spec.x, spec.z, spec.rotY);
   const gateD = Math.min(spec.d, spec.w * 0.46);
-  const r = spec.w * 0.38;
+  const r = spec.w * 0.4;
   const wallT = 3;
   const roomy = spec.d >= gateD + r * 0.75 + wallT;
   const oz = ongseong && roomy ? -(spec.d - gateD) / 2 : 0;
   const [gx, , gz] = P(0, 0, oz);
   const gate: BuildingSpec = { ...spec, x: gx, z: gz, d: gateD };
   gateTower(g, gate, c.lv, [[0, spec.w * 0.09]], true);
-  if (ongseong && roomy) {
-    const stone = plain(0x7a766c, 0.9);
-    const n = c.lv === 2 ? 5 : 9;
-    const z0 = oz + gateD / 2;
-    const seg = (Math.PI * r) / n + 0.6;
-    for (let i = 0; i < n; i++) {
-      const a = Math.PI * ((i + 0.5) / n);
-      const [x, , z] = P(Math.cos(a) * r, 0, z0 + Math.sin(a) * r * 0.75);
-      g.box(x, spec.baseY, z, seg, spec.h * 0.3, wallT, spec.rotY - (a - Math.PI / 2), stone);
-    }
-  }
+  if (ongseong && roomy) ongseongWall(g, spec, oz + gateD / 2, r, 0.8, c.lv);
   if (c.lv === 0) {
     const o = rectOutline(gx, gz, spec.w + 0.4, gateD + 0.4, spec.rotY);
     band(g, o, spec.baseY + spec.h * 0.42 - 0.4, 0.25, 0.08, glow(SEOUL_COLORS.uplight, 0.7));
