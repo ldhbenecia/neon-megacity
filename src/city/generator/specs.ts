@@ -86,19 +86,18 @@ export function buildSpecs(
     drafts.push(...draftsFor(zone, zl, zoneRng(seed, `drafts:${zone.id}`)));
   }
   // 구역마다 난수 흐름을 따로 둔다: 한 구역의 필지 수가 바뀌어도 다른 구역의 높이와 세부가 그대로다
-  const heightRngs = new Map<string, Rng>();
-  applyBlockHeightRules(drafts, (id) => {
-    let r = heightRngs.get(id);
-    if (!r) heightRngs.set(id, (r = zoneRng(seed, `heights:${id}`)));
+  const rngs = new Map<string, Rng>();
+  const rngFor = (key: string): Rng => {
+    let r = rngs.get(key);
+    if (!r) rngs.set(key, (r = zoneRng(seed, key)));
     return r;
-  });
-  const specRngs = new Map<string, Rng>();
+  };
+  applyBlockHeightRules(drafts, (id) => rngFor(`heights:${id}`));
 
   const aptState = new Map<string, { run: number; seq: number; n: number; dongs: number }>();
   const campusNo = new Map<string, number>();
   return drafts.map((d, id): BuildingSpec => {
-    let rng = specRngs.get(d.lot.zone.id);
-    if (!rng) specRngs.set(d.lot.zone.id, (rng = zoneRng(seed, `specs:${d.lot.zone.id}`)));
+    const rng = rngFor(`specs:${d.lot.zone.id}`);
     const { lot } = d;
     const obb = draftObb(d);
     const { x, z, rotY } = obb;

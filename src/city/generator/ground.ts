@@ -97,11 +97,14 @@ export function hasGrid(zone: DistrictZone): boolean {
 
 // 강을 따라 x를 훑는 시드 루프용: 확장 전 범위를 먼저, 늘어난 서쪽과 동쪽 끝을 나중에 돌려 기존 난수 순서를 지킨다
 export function riverSweep(margin: number, step: number): number[] {
-  const core: number[] = [];
-  for (let x = -CORE_HALF_X + margin; x <= CORE_HALF_X - margin; x += step) core.push(x);
-  const west: number[] = [];
-  for (let x = (core[0] as number) - step; x >= -HALF_X + margin; x -= step) west.push(x);
-  const east: number[] = [];
-  for (let x = (core.at(-1) as number) + step; x <= HALF_X - margin; x += step) east.push(x);
-  return [...core, ...west, ...east];
+  const out: number[] = [];
+  const run = (x: number, dx: number, lo: number, hi: number): void => {
+    for (; x >= lo && x <= hi; x += dx) out.push(x);
+  };
+  const core = CORE_HALF_X - margin;
+  run(-core, step, -core, core);
+  const last = out.at(-1) as number;
+  run(-core - step, -step, -HALF_X + margin, 0);
+  run(last + step, step, 0, HALF_X - margin);
+  return out;
 }

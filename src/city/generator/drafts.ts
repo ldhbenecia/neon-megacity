@@ -379,17 +379,9 @@ const MIDTOWN_LOW = 0.22; // 봉우리에서 먼 블록 중 저층 블록 비율
 
 function midtownPeaks(lots: readonly Lot[], rng: Rng): { c: Vec2; r: number }[] {
   if (lots.length === 0) return [];
-  let x0 = Infinity;
-  let x1 = -Infinity;
-  let z0 = Infinity;
-  let z1 = -Infinity;
-  for (const l of lots) {
-    x0 = Math.min(x0, l.obb.x);
-    x1 = Math.max(x1, l.obb.x);
-    z0 = Math.min(z0, l.obb.z);
-    z1 = Math.max(z1, l.obb.z);
-  }
-  const span = Math.hypot(x1 - x0, z1 - z0);
+  const xs = lots.map((l) => l.obb.x);
+  const zs = lots.map((l) => l.obb.z);
+  const span = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
   const r = clamp(span * 0.28, 160, 520); // m
   const first = rng.pick(lots).obb;
   const peaks = [{ c: { x: first.x, z: first.z }, r }];
@@ -411,22 +403,17 @@ function midtownDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
       return Math.max(m, Math.exp(-d * d));
     }, 0);
   const open = lots.length > MIDTOWN_OPEN_MIN ? MIDTOWN_OPEN : 0;
-  const blockMode = new Map<number, 'open' | 'low' | 'normal'>();
-  const modeOf = (l: Lot, f: number): 'open' | 'low' | 'normal' => {
-    let m = blockMode.get(l.blockId);
-    if (!m) {
-      const u = rng.next();
-      m = u < open ? 'open' : f < 0.5 && u < open + MIDTOWN_LOW ? 'low' : 'normal';
-      blockMode.set(l.blockId, m);
-    }
-    return m;
-  };
+  const blockMode = new Map<number, number>(); // 0 빈터, 1 저층, 2 보통
   for (const lot of lots) {
     const f = near(lot);
-    const mode = modeOf(lot, f);
-    if (mode === 'open') continue;
-    if (rng.chance(0.08)) continue;
-    if (mode === 'low') {
+    let mode = blockMode.get(lot.blockId);
+    if (mode === undefined) {
+      const u = rng.next();
+      mode = u < open ? 0 : f < 0.5 && u < open + MIDTOWN_LOW ? 1 : 2;
+      blockMode.set(lot.blockId, mode);
+    }
+    if (mode === 0 || rng.chance(0.08)) continue;
+    if (mode === 1) {
       const a = weighted<Archetype>(rng, [
         ['sangga', 50],
         ['lowOffice', 40],
