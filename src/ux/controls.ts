@@ -40,16 +40,25 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   const hudRoot = document.getElementById('hud');
   // style.css의 compact 규칙과 같은 기준.
   const compact = window.matchMedia('(max-width: 640px), (max-height: 520px)');
+  // 아래에 더 있으면 끝을 흐리게 해 스크롤할 수 있음을 알린다(폰에서는 패널이 58dvh에서 잘린다).
+  const markMore = (): void => {
+    if (!panel || panel.hidden) return;
+    panel.dataset.more = String(panel.scrollTop + panel.clientHeight < panel.scrollHeight - 2);
+  };
   const setPanel = (open: boolean, focus = false): void => {
     if (!panel || !toggle) return;
     if (open) hud.toggleHelp(false);
     panel.hidden = !open;
+    markMore();
     if (hudRoot) hudRoot.dataset.panel = open ? 'open' : 'closed';
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? '도시 설정 닫기' : '도시 설정 열기');
     if (open && focus) panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   };
   on(toggle, 'click', (e) => setPanel(panel ? panel.hidden !== false : false, e.detail === 0));
+  on(panel, 'scroll', markMore, { passive: true });
+  on(panel, 'toggle', markMore, { capture: true }); // details를 펼치고 접을 때
+  on(window, 'resize', markMore);
   // 캡처 단계: 리그의 Esc(선택 해제, 비행 종료)보다 패널 닫기가 먼저다.
   on(
     window,
