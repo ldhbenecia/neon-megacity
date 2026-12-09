@@ -47,6 +47,8 @@ export function framesAlong(points: readonly V3[]): Frame[] {
   });
 }
 
+const THIN_BEAM = 0.6; // m
+
 export class MeshData {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
@@ -157,6 +159,7 @@ export class MeshData {
       const k1 = (k + 1) % 4;
       this.quad(A[k] as V3, B[k] as V3, B[k1] as V3, A[k1] as V3, color);
     }
+    if (Math.max(w, h) <= THIN_BEAM) return; // 가는 부재의 끝면은 이음부에 묻히거나 한 점보다 작다
     this.quad(A[0] as V3, A[1] as V3, A[2] as V3, A[3] as V3, color);
     this.quad(B[3] as V3, B[2] as V3, B[1] as V3, B[0] as V3, color);
   }
