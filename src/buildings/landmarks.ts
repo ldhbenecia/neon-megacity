@@ -23,6 +23,7 @@ import {
   type WallStyle,
 } from './landmarkForms/kit';
 import { jongnoTower } from './landmarkForms/jongno-tower';
+import { sangamStadium } from './landmarkForms/sangam-stadium';
 import { dongdaemunPlaza } from './landmarkForms/dongdaemun-plaza';
 import { yeouidoGold } from './landmarkForms/yeouido-gold';
 import { band, glow, plain, rectOutline, type P2 } from './shapes';
@@ -61,6 +62,9 @@ export function emitLandmark(
       return true;
     case 'dongdaemun-plaza':
       dongdaemunPlaza(g, spec, lv);
+      return true;
+    case 'sangam-stadium':
+      sangamStadium(g, spec, lv);
       return true;
     case 'jongno-tower':
       jongnoTower(g, spec, wall, roof, lv);

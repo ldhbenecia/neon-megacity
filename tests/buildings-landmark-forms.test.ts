@@ -22,6 +22,7 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
     'seoul-station',
     'dongdaemun-plaza',
     'jongno-tower',
+    'sangam-stadium',
   ]) {
     it(`${id} stays inside its footprint and keeps its form at every LOD`, () => {
       const spec = byLandmark(id);
