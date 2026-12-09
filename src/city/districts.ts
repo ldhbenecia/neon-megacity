@@ -860,10 +860,34 @@ export function zoneAt(x: number, z: number): DistrictZone {
         break;
       }
     }
-    v = same ? c : MIXED;
+    v = same && !needsExact(i, k) ? c : MIXED;
     zoneGrid[idx] = v;
   }
   return v >= 0 ? (ZONES[v] as DistrictZone) : zoneExact(px, pz);
+}
+
+// 네 모서리가 같아도 셀 안에 다각형 꼭짓점이 있거나 강남 축 둘레 원호가 지나가면 경계가 셀 안을 파고든다
+let exactCells: Set<number> | null = null;
+
+function needsExact(i: number, k: number): boolean {
+  if (!exactCells) {
+    exactCells = new Set();
+    for (const zone of ZONES) {
+      if (zone.kind === 'riverside') continue;
+      for (const q of zone.polygon) {
+        const ci = Math.floor((q.x - ZC_X0) / ZONE_CELL);
+        const ck = Math.floor((q.z + HALF_Z) / ZONE_CELL);
+        if (ci >= 0 && ci < ZC_NX && ck >= 0 && ck < ZC_NZ) exactCells.add(ck * ZC_NX + ci);
+      }
+    }
+  }
+  if (exactCells.has(k * ZC_NX + i)) return true;
+  const c = { x: ZC_X0 + (i + 0.5) * ZONE_CELL, z: -HALF_Z + (k + 0.5) * ZONE_CELL };
+  const d = pointSegmentDistance(c, TEHERAN[0], TEHERAN[1]);
+  for (const bank of BANK_OF.values()) {
+    if (bank.avenueClear && Math.abs(d - bank.avenueClear) < ZONE_CELL * Math.SQRT1_2) return true;
+  }
+  return false;
 }
 
 let cornerGrid: Int16Array | null = null;
@@ -887,7 +911,7 @@ const CORNERS = [
 const ZONE_INDEX = new Map(ZONES.map((zn, i) => [zn, i]));
 const zoneIndex = (zn: DistrictZone): number => ZONE_INDEX.get(zn) as number;
 
-function zoneExact(x: number, z: number): DistrictZone {
+export function zoneExact(x: number, z: number): DistrictZone {
   CALLS.zoneExact++;
   const e = 1e-6;
   const south = !isNorthOfRiver(x, z);
