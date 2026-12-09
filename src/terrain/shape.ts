@@ -752,13 +752,36 @@ export function ridgeAngles(ridge: Ridge, fine = 8): number[] {
   return out;
 }
 
+export const BELT_HILL = { height: 42, start: 80, ramp: 600 } as const; // m. 지도 밖 그린벨트 구릉
+
+export function outsideMap(x: number, z: number): number {
+  return Math.max(0, Math.abs(x) - MAP_HALF_X, Math.abs(z) - MAP_HALF_Z);
+}
+
+// 지도 밖 낮은 구릉. 강과 지천 둘레는 평평하게 둔다.
+export function beltHill(x: number, z: number, water?: number): number {
+  const out = outsideMap(x, z);
+  if (out <= BELT_HILL.start) return 0;
+  const n = noise2(x / 520 + 11, z / 520 + 5) * 0.7 + noise2(x / 180 + 3, z / 180 + 29) * 0.3;
+  const shape = smoothstep01((n - 0.25) / 0.6);
+  if (shape <= 0) return 0;
+  const wet = smoothstep01(((water ?? groundWaterDistance(x, z)) - 15) / 45); // 강 띠 밖은 FAR_FROM_WATER(60)로 온다
+  const rise = smoothstep01((out - BELT_HILL.start) / BELT_HILL.ramp);
+  return BELT_HILL.height * shape * wet * rise;
+}
+
+function smoothstep01(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+}
+
 // Capped below the near ridge so the north plateau never shows above a low stretch of it.
 export function groundVertex(x: number, z: number): { x: number; y: number; z: number } {
   const r = Math.hypot(x, z);
   const k = r > groundRadius() ? groundRadius() / r : 1;
   const px = x * k;
   const pz = z * k;
-  const y = terrainHeight(px, pz);
+  const y = terrainHeight(px, pz) + beltHill(px, pz);
   const rr = r * k;
   const t = Math.min(1, Math.max(0, (rr - (groundRadius() - 1300)) / 1250));
   // The cap only bites far out; ridgeHeight is too costly for every vertex.
