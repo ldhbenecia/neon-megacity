@@ -41,6 +41,9 @@ export const PROP = {
   planters: [0x1c2a1c, 0x3a2a22],
   pole: 0x3a3a3a,
   outsideStair: 0x3a3c3c,
+  exoSteel: 0x3a4046,
+  duct: 0x2a2e30,
+  liftShaft: 0x123a40,
 } as const;
 
 export const FACADE_DAY = {
