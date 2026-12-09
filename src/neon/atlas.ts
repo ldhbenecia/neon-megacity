@@ -346,6 +346,26 @@ function drawLogo(g: G, c: Cell, idx: number): void {
   glowText(g, c.sub, cx, c.ph * 0.92, c.ph * 0.07, alt, c.pw * 0.85, 'neon', 700);
 }
 
+function drawHoloSign(g: G, c: Cell, idx: number): void {
+  g.fillStyle = css(BLACK);
+  g.fillRect(0, 0, c.pw, c.ph);
+  const col = NEON[c.color].hex;
+  const alt = NEON[idx % 2 ? 'neonOrange' : 'neonCyan'].hex;
+  const s = c.pw;
+  g.beginPath();
+  if (idx % 3 === 0) g.arc(s / 2, s / 2, s * 0.4, 0, Math.PI * 2);
+  else if (idx % 3 === 1) g.rect(s * 0.12, s * 0.12, s * 0.76, s * 0.76);
+  else {
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      g.lineTo(s / 2 + Math.cos(a) * s * 0.42, s / 2 + Math.sin(a) * s * 0.42);
+    }
+    g.closePath();
+  }
+  tube(g, alt, 5);
+  glowText(g, c.text, s / 2, s / 2, s * 0.26, col, s * 0.7, 'neon', 900);
+}
+
 function drawKoi(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);
@@ -397,6 +417,7 @@ export function buildAtlas(catalog: Catalog, renderer: THREE.WebGLRenderer, seed
   g.fillRect(0, 0, canvas.width, canvas.height);
   const rng = createRng(seed);
   let logoIdx = 0;
+  let holoIdx = 0;
   for (const c of catalog.cells) {
     g.save();
     g.beginPath();
@@ -439,6 +460,9 @@ export function buildAtlas(catalog: Catalog, renderer: THREE.WebGLRenderer, seed
         break;
       case 'koi':
         drawKoi(g, c);
+        break;
+      case 'holo':
+        drawHoloSign(g, c, holoIdx++);
         break;
     }
     g.restore();

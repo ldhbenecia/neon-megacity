@@ -13,6 +13,7 @@ export type CellKind =
   | 'tent'
   | 'logo'
   | 'koi'
+  | 'holo'
   | 'paint';
 
 export interface Shop {
@@ -161,6 +162,20 @@ export const PANEL_WORDS: readonly string[] = [
   '포차',
   '여관',
   '꽃집',
+];
+
+export const HOLO_COPY: readonly string[] = [
+  // 거리 눈높이 홀로그램(저층이라 한글)
+  '노래방',
+  '맛집',
+  '카페',
+  '약국',
+  '편의점',
+  '포차',
+  '환전',
+  '안내',
+  '공연',
+  '24시',
 ];
 
 export const RING_COPY: readonly string[] = [
