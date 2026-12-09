@@ -109,6 +109,8 @@ describe('envKeyAt', () => {
     expect(envKeyAt(0.04)).toBe('night');
     expect(envKeyAt(0.25)).toBe('dawn');
     expect(envKeyAt(0.5)).toBe('day');
+    expect(envKeyAt(0.5, 1)).toBe('clearDay');
+    expect(envKeyAt(0.02, 1)).toBe('night');
     expect(envKeyAt(0.78)).toBe('sunset');
     expect(envKeyAt(0.95)).toBe('night');
   });

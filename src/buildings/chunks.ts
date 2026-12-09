@@ -8,7 +8,9 @@ import { emitBuilding, industrialStacks } from './archetypes';
 import { namsanMast } from './landmarks';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
-import { alleyRetaining, stair, tree } from './street';
+import { alleyRetaining, stair } from './street';
+import { planStreetProps, streetProp } from './streetProps';
+import { tree } from './trees';
 
 export function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
   const surfaces = roads.filter((r) => r.kind !== 'stair');
@@ -64,6 +66,7 @@ export function collectChunks(
   for (const s of LAYOUT.slots) {
     if (s.kind === 'tree') chunkAt(s.x, s.z).lod0.push((b) => tree(b, s));
   }
+  for (const p of planStreetProps(LAYOUT)) chunkAt(p.x, p.z).lod0.push((b) => streetProp(b, p));
   for (const r of LAYOUT.roads) {
     const mx = (r.a.x + r.b.x) / 2;
     const mz = (r.a.z + r.b.z) / 2;

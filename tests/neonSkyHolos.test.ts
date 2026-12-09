@@ -34,6 +34,19 @@ describe('sky holograms', () => {
     }
   });
 
+  it('keeps every hologram clear of landmarks, with room for their shapes to outgrow the spec', () => {
+    const SPARE = 30; // m, 랜드마크 형태가 스펙 발자국보다 커져도 닿지 않게
+    for (const s of spots) {
+      for (const m of LAYOUT.landmarks) {
+        if (s.kind === 'band' && m.buildingId !== null && LAYOUT.buildings[m.buildingId]?.x === s.x)
+          continue; // 띠는 자기 타워를 감싼다
+        if (m.h + 20 < s.y) continue; // 홀로그램 높이에 닿지 않는 낮은 랜드마크(호수, 경기장)
+        const reach = Math.max(Math.hypot(m.w, m.d) / 2, 10);
+        expect(Math.hypot(s.x - m.x, s.z - m.z) - reach - s.r).toBeGreaterThan(SPARE);
+      }
+    }
+  });
+
   it('stays away from the drone show over the river', () => {
     const a = swarmAnchor(LAYOUT);
     for (const s of spots) expect(Math.hypot(s.x - a.x, s.z - a.z)).toBeGreaterThan(DRONE_MAX_W);

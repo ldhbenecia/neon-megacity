@@ -4,6 +4,7 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
+import { emitKit, planKits } from './facadeKit';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -231,6 +232,9 @@ export function emitSpan(g: GeoBuilder, s: Span, floorH = 4): void {
 }
 
 // 구역마다 메시 하나(드로콜 = 구역 수), 원거리용 facade 재질을 같이 쓴다
+// 구역마다 메시를 나누면 드로콜이 구역 수만큼 는다. 큰 칸으로 묶어 몇 개로 줄이고 칸 단위 컬링만 남긴다
+export const SKYWORKS_CELL = 1600; // m
+
 export function createSkyworks(
   L: Layout,
   parent: THREE.Group,
@@ -239,29 +243,41 @@ export function createSkyworks(
   const spans = planSkyworks(L);
   const podiums = planPodiums(L);
   const roofs = planRoofs(L, new Set(spans.flatMap((s) => (s.kind === 'gate' ? [s.a, s.b] : []))));
-  const byZone = new Map<string, { x: number; z: number; draw: ((g: GeoBuilder) => void)[] }>();
-  const put = (zone: string, x: number, z: number, draw: (g: GeoBuilder) => void): void => {
-    const e = byZone.get(zone) ?? { x, z, draw: [] };
+  const kits = planKits(L, new Set(podiums.flatMap((p) => p.members)));
+  const byCell = new Map<string, { x: number; z: number; draw: ((g: GeoBuilder) => void)[] }>();
+  const put = (x: number, z: number, draw: (g: GeoBuilder) => void): void => {
+    const i = Math.floor(x / SKYWORKS_CELL);
+    const k = Math.floor(z / SKYWORKS_CELL);
+    const key = `${i},${k}`;
+    const e = byCell.get(key) ?? {
+      x: (i + 0.5) * SKYWORKS_CELL,
+      z: (k + 0.5) * SKYWORKS_CELL,
+      draw: [],
+    };
     e.draw.push(draw);
-    byZone.set(zone, e);
+    byCell.set(key, e);
   };
   for (const s of spans) {
     const b = L.buildings[s.a];
-    put(b?.zoneId ?? '', s.ax, s.az, (g) => emitSpan(g, s, b?.floorH));
+    put(s.ax, s.az, (g) => emitSpan(g, s, b?.floorH));
   }
-  for (const p of podiums) put(p.zone, p.x, p.z, (g) => emitPodium(g, p));
+  for (const p of podiums) put(p.x, p.z, (g) => emitPodium(g, p));
   for (const r of roofs) {
     const b = L.buildings[r.id];
-    if (b) put(b.zoneId, b.x, b.z, (g) => emitRoof(g, b, r));
+    if (b) put(b.x, b.z, (g) => emitRoof(g, b, r));
+  }
+  for (const k of kits) {
+    const b = L.buildings[k.id];
+    if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
   }
   const meshes: THREE.Mesh[] = [];
-  for (const [zone, o] of byZone) {
+  for (const [cell, o] of byCell) {
     const g = new GeoBuilder(o.x, o.z);
     for (const draw of o.draw) draw(g);
     const geo = g.build();
     if (!geo) continue;
     const mesh = new THREE.Mesh(geo, material);
-    mesh.name = `skyworks ${zone}`;
+    mesh.name = `skyworks ${cell}`;
     mesh.position.set(o.x, 0, o.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -271,7 +287,7 @@ export function createSkyworks(
     meshes.push(mesh);
   }
   return {
-    spans: spans.length + podiums.length + roofs.length,
+    spans: spans.length + podiums.length + roofs.length + kits.length,
     dispose(): void {
       for (const m of meshes) {
         m.removeFromParent();

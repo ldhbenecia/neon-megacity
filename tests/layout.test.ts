@@ -80,7 +80,7 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
-import { EAST_EDGE_X, EDGE_ZONE_IDS, WEST_EDGE_X } from '../src/city/districts';
+import { EAST_EDGE_X, EDGE_ZONE_IDS, TEHERAN, WEST_EDGE_X, zoneExact } from '../src/city/districts';
 import { CORE_HALF_X } from '../src/city/constants';
 import { riverSweep } from '../src/city/generate';
 
@@ -113,9 +113,9 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1405,
+        "blocks": 1459,
         "buildings": 5397,
-        "digest": "9a76a4bc",
+        "digest": "15a9ecc0",
         "roads": 1137,
         "slots": 3821,
       }
@@ -136,15 +136,63 @@ describe('layout v3: determinism', () => {
   });
 });
 
+describe('zoneAt cache', () => {
+  it('agrees with the exact test around polygon corners and the 강남 axis cap', () => {
+    const probes: Vec2[] = [];
+    for (const zone of ZONES) {
+      if (zone.kind === 'riverside') continue;
+      for (const q of zone.polygon) probes.push(q);
+    }
+    probes.push(TEHERAN[0], TEHERAN[1], { x: 794, z: 412 });
+    let bad = 0;
+    for (const q of probes) {
+      for (let dx = -20; dx <= 20; dx += 1.3) {
+        for (let dz = -20; dz <= 20; dz += 1.3) {
+          if (zoneAt(q.x + dx, q.z + dz).id !== zoneExact(q.x + dx, q.z + dz).id) bad++;
+        }
+      }
+    }
+    expect(bad).toBe(0);
+  });
+});
+
+describe('fill zones', () => {
+  it('outline only their own side of the river, but sweep the old full grid', () => {
+    for (const [id, north] of [
+      ['fill-north', true],
+      ['fill-south', false],
+    ] as const) {
+      const z = LAYOUT.districts.find((d) => d.id === id)!;
+      for (const q of z.polygon) {
+        const dz = q.z - riverZ(q.x);
+        if (Math.abs(dz) > 1e-6) expect(dz < 0, `${id} ${q.x},${q.z}`).toBe(north);
+      }
+      expect(z.gridBounds?.length).toBe(4);
+    }
+  });
+});
+
 describe('layout v3: midtown relief', () => {
   it('구로 mixes low blocks and a height peak instead of an even grid', () => {
     const g = B.filter((b) => b.zoneId === 'guro');
     const low = g.filter((b) => b.h < 25).length / g.length;
     expect(low).toBeGreaterThan(0.15);
     const means = LAYOUT.blocks
-      .filter((bl) => bl.zoneId === 'guro')
+      .filter((bl) => bl.zoneId === 'guro' && !bl.open)
       .map((bl) => bl.buildingIds.reduce((s, id) => s + B[id]!.h, 0) / bl.buildingIds.length);
     expect(Math.max(...means) / Math.min(...means)).toBeGreaterThan(4);
+  });
+});
+
+describe('open blocks', () => {
+  it('keeps blocks without buildings as open: true after the built ones', () => {
+    const first = LAYOUT.blocks.findIndex((bl) => bl.open);
+    expect(first).toBeGreaterThan(0);
+    LAYOUT.blocks.forEach((bl, i) => {
+      expect(bl.open === true, `block ${i}`).toBe(i >= first);
+      expect(bl.buildingIds.length === 0, `block ${i}`).toBe(i >= first);
+    });
+    expect(LAYOUT.blocks.some((bl) => bl.open && bl.zoneId === 'guro')).toBe(true);
   });
 });
 

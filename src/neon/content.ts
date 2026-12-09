@@ -68,6 +68,15 @@ export const CORP_EN: Readonly<Record<(typeof CORPS)[number], { name: string; ta
 
 export const CARGO_CROWN = { name: 'HANJIN', tag: 'LOGISTICS' } as const;
 
+// 마곡 연구단지: 절제된 기업 연구소 사인(로고 그림 없이 글자만)
+export const MAGOK_CAMPUS: readonly { name: string; tag: string }[] = [
+  { name: 'LG', tag: 'SCIENCE PARK' },
+  { name: 'KOLON', tag: 'ONE & ONLY' },
+  { name: 'LOTTE', tag: 'R&D CENTER' },
+  { name: 'E-LAND', tag: 'R&D' },
+];
+export const campusKey = (name: string): string => `campus:${name}`;
+
 export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
   { name: 'GS25', sub: '24H' },
   { name: 'CU', sub: '' },
