@@ -38,3 +38,11 @@ export function takePrebuilt<K extends keyof Prebuilt>(
   ready.delete(module);
   return e && e.layout === layout ? (e.value as Prebuilt[K]) : null;
 }
+
+// 부팅 때 병렬로 받는 모듈 청크: main은 그 모듈 init 전에 awaitPrebuilt로 기다린다
+export function provideBootChunk(module: string, loaded: Promise<unknown>): void {
+  pending.set(
+    module,
+    loaded.catch(() => {}),
+  );
+}

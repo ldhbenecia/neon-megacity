@@ -7,7 +7,7 @@ import { CITY, LAYOUT, deckHeightAt, type Vec3 } from '../src/city/layout';
 import { hwPath, nearestOnPath, visiblePoints } from '../src/infra/highwayPath';
 import { highwayPath, vehicleStreams, type Path } from '../src/neon/lanes';
 
-/** Same sample count neon/index.ts uses for highway curves. */
+/** Same sample count neon/neonCore.ts uses for highway curves. */
 const CURVE_SAMPLES = 400;
 
 /** InfraApi.curves exactly as src/infra/index.ts builds them. */
