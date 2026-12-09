@@ -1,0 +1,347 @@
+import {
+  EMBANK_SLOPE,
+  HALF_X,
+  RIVER,
+  isNorthOfRiver,
+  onBridge,
+  parkWidthAt,
+  riverFrame,
+  riverWidthAt,
+  surfaceHeight,
+  zoneById,
+  type Layout,
+} from '../city/layout';
+import { createRng } from '../core/random';
+import type { InfraColors } from './colors';
+import { add, scale, sub, type MeshData, type RGB, type V3 } from './mesh';
+import type { InfraParts } from './parts';
+import { riverSites } from './riverworks';
+
+export type ParkItemKind = 'mat' | 'tent' | 'kiosk' | 'gym' | 'lamp';
+
+export interface ParkItem {
+  kind: ParkItemKind;
+  at: number; // 강 중심선의 x 매개변수(월드 x와 다르다)
+  side: -1 | 1;
+  p: V3; // 바닥 중심, y는 둔치
+  along: V3; // 강 방향 수평 단위 벡터
+  out: V3; // 물 쪽 수평 단위 벡터
+  size: number;
+  tone: number; // 0..1, 색 고르기용
+}
+
+export interface ParkPath {
+  kind: 'bike' | 'walk';
+  pts: V3[]; // 둔치 위 중심선, 끊긴 곳에서 새 경로
+  width: number;
+}
+
+export interface ParkPlan {
+  paths: ParkPath[];
+  items: ParkItem[];
+}
+
+export const PARK_HUBS = ['yeouido', 'apt-banpo', 'seongsu', 'apt-jamsil'] as const; // 여의도·반포·뚝섬·잠실 한강공원
+const HUB_SPAN = 260; // m, 중심에서 이 거리까지 붐빔이 줄어든다
+const STEP = 8; // m, 강 방향 샘플 간격
+const LAMP_EVERY = 4; // 샘플, 32 m
+const BIKE_AT = 0.42; // 둔치 폭 비율, 제방 쪽에서
+const WALK_AT = 0.72;
+const BIKE_W = 3.2;
+const WALK_W = 2.2;
+const PARK = RIVER.parkY;
+
+interface Hub {
+  x: number;
+  side: -1 | 1;
+}
+
+function hubs(): Hub[] {
+  return PARK_HUBS.map((id) => {
+    const z = zoneById(id);
+    const n = z.polygon.length;
+    const x = z.polygon.reduce((acc, p) => acc + p.x, 0) / n;
+    const cz = z.polygon.reduce((acc, p) => acc + p.z, 0) / n;
+    return { x, side: isNorthOfRiver(x, cz) ? -1 : 1 };
+  });
+}
+
+export function parkBusy(x: number, side: -1 | 1, hs: readonly Hub[] = hubs()): number {
+  let w = 0;
+  for (const h of hs) {
+    if (h.side !== side) continue;
+    w = Math.max(w, 1 - Math.abs(x - h.x) / HUB_SPAN);
+  }
+  return Math.max(0, w);
+}
+
+// 제방에서 q m 안쪽 둔치 점
+function inward(x: number, side: -1 | 1, q: number): V3 {
+  const f = riverFrame(x);
+  const k = side * (riverWidthAt(x) / 2 - q);
+  return [f.p.x + f.south.x * k, PARK, f.p.z + f.south.z * k];
+}
+
+const flat = (p: V3): boolean => Math.abs(surfaceHeight(p[0], p[2]) - PARK) < 0.01;
+
+export function planRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>, seed = 0x9a2c): ParkPlan {
+  const rng = createRng(seed);
+  const hs = hubs();
+  const piers = riverSites(L as Layout).map((s) => s.edge);
+  const paths: ParkPath[] = [];
+  const items: ParkItem[] = [];
+  const nearPier = (p: V3): boolean => piers.some((e) => Math.hypot(e[0] - p[0], e[2] - p[2]) < 24);
+  const clear = (p: V3): boolean =>
+    flat(p) && !onBridge(L.bridges, { x: p[0], z: p[2] }, 4) && !nearPier(p);
+
+  for (const side of [-1, 1] as const) {
+    let bike: V3[] = [];
+    let walk: V3[] = [];
+    const close = (): void => {
+      if (bike.length > 1) paths.push({ kind: 'bike', pts: bike, width: BIKE_W });
+      if (walk.length > 1) paths.push({ kind: 'walk', pts: walk, width: WALK_W });
+      bike = [];
+      walk = [];
+    };
+    let i = 0;
+    let lastKiosk = -1e9;
+    const served = new Set<Hub>(); // 거점마다 편의점 하나, 막히면 다음 샘플에서 다시
+    for (let x = -HALF_X + 40; x <= HALF_X - 40; x += STEP, i++) {
+      const pw = parkWidthAt(x);
+      const b = inward(x, side, pw * BIKE_AT + EMBANK_SLOPE * 0.5);
+      const w = inward(x, side, pw * WALK_AT + EMBANK_SLOPE * 0.5);
+      const edge = inward(x, side, EMBANK_SLOPE + 1);
+      const shore = inward(x, side, pw - 1);
+      if (!flat(b) || !flat(w) || !flat(edge) || !flat(shore)) {
+        close();
+        continue;
+      }
+      bike.push(b);
+      walk.push(w);
+
+      const f = riverFrame(x);
+      const along: V3 = [f.along.x, 0, f.along.z];
+      const out: V3 = [-f.south.x * side, 0, -f.south.z * side];
+      const put = (kind: ParkItemKind, q: number, a: number, size: number): boolean => {
+        const base = inward(x, side, q);
+        const p = add(base, scale(along, a));
+        if (!clear(p)) return false;
+        items.push({ kind, at: x, side, p, along, out, size, tone: rng.next() });
+        return true;
+      };
+      const busy = parkBusy(x, side, hs);
+
+      if (i % LAMP_EVERY === 0)
+        put('lamp', pw * WALK_AT + EMBANK_SLOPE * 0.5 - WALK_W / 2 - 0.6, 0, 1);
+
+      const lawn = (lo: number, hi: number): number => rng.range(pw * lo + EMBANK_SLOPE, pw * hi);
+      if (rng.next() < 0.04 + busy * 0.9) {
+        const n = 1 + Math.floor(rng.range(0, 1 + busy * 3));
+        const q0 =
+          rng.next() < 0.65 ? lawn(WALK_AT + 0.08, 0.95) : lawn(BIKE_AT + 0.08, WALK_AT - 0.08);
+        for (let k = 0; k < n; k++)
+          put('mat', q0 + rng.range(-2, 2), rng.range(-3, 3), rng.range(1.6, 2.4));
+        if (rng.next() < 0.15 + busy * 0.45)
+          put('tent', q0 + rng.range(-2.5, 2.5), rng.range(-3.5, 3.5), rng.range(1.6, 2.4));
+      }
+
+      const hub = hs.find((h) => h.side === side && !served.has(h) && x >= h.x - STEP / 2);
+      if (hub || (x - lastKiosk > 700 && rng.next() < 0.02)) {
+        if (put('kiosk', lawn(0.02, BIKE_AT - 0.12), 0, 1)) {
+          lastKiosk = x;
+          if (hub) served.add(hub);
+        }
+      }
+      if (rng.next() < 0.004 + busy * 0.05) put('gym', lawn(0.02, BIKE_AT - 0.12), 0, 1);
+    }
+    close();
+  }
+  return { paths, items };
+}
+
+function ribbon(m: MeshData, pts: readonly V3[], off: number, w: number, y: number, c: RGB): void {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i] as V3;
+    const b = pts[i + 1] as V3;
+    const dx = b[0] - a[0];
+    const dz = b[2] - a[2];
+    const l = Math.hypot(dx, dz) || 1;
+    const s: V3 = [-dz / l, 0, dx / l];
+    const p0 = add(a, scale(s, off - w / 2));
+    const p1 = add(a, scale(s, off + w / 2));
+    const p2 = add(b, scale(s, off + w / 2));
+    const p3 = add(b, scale(s, off - w / 2));
+    const lift = (p: V3): V3 => [p[0], y, p[2]];
+    facing(m, lift(p0), lift(p3), lift(p2), lift(p1), c, UP);
+  }
+}
+
+const UP: V3 = [0, 1, 0];
+
+// 면 법선이 want 쪽을 보게 꼭짓점 순서를 고른다(뒷면은 컬링된다)
+function facing(m: MeshData, a: V3, b: V3, c: V3, d: V3, col: RGB, want: V3): void {
+  const u = sub(b, a);
+  const v = sub(d, a);
+  const n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  if (n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0) m.quad(a, b, c, d, col);
+  else m.quad(d, c, b, a, col);
+}
+
+function dashes(m: MeshData, pts: readonly V3[], y: number, c: RGB): void {
+  for (let i = 0; i + 1 < pts.length; i += 2)
+    ribbon(m, [pts[i] as V3, pts[i + 1] as V3], 0, 0.12, y, c);
+}
+
+class Spot {
+  constructor(readonly it: ParkItem) {}
+  p(a: number, d: number, y: number): V3 {
+    const { p, along, out } = this.it;
+    return add(add([p[0], PARK + y, p[2]], scale(along, a)), scale(out, d));
+  }
+  box(
+    m: MeshData,
+    a: number,
+    d: number,
+    la: number,
+    ld: number,
+    y0: number,
+    y1: number,
+    c: RGB,
+  ): void {
+    m.beam(
+      this.p(a - la / 2, d, (y0 + y1) / 2),
+      this.p(a + la / 2, d, (y0 + y1) / 2),
+      ld,
+      y1 - y0,
+      c,
+      this.it.out,
+    );
+  }
+  post(m: MeshData, a: number, d: number, y0: number, y1: number, w: number, c: RGB): void {
+    m.beam(this.p(a, d, y0), this.p(a, d, y1), w, w, c, this.it.along);
+  }
+}
+
+const pick = <T>(xs: readonly T[], t: number): T =>
+  xs[Math.min(xs.length - 1, Math.floor(t * xs.length))] as T;
+
+function mat(S: Spot, P: InfraParts, c: InfraColors): void {
+  const h = S.it.size / 2;
+  const col = pick(c.parkMat, S.it.tone);
+  facing(
+    P.markings,
+    S.p(-h, -h * 0.8, 0.03),
+    S.p(-h, h * 0.8, 0.03),
+    S.p(h, h * 0.8, 0.03),
+    S.p(h, -h * 0.8, 0.03),
+    col,
+    UP,
+  );
+}
+
+function tent(S: Spot, P: InfraParts, c: InfraColors): void {
+  const r = S.it.size / 2;
+  const top = S.p(0, 0, S.it.size * 0.75);
+  const col = pick(c.parkTent, S.it.tone);
+  const ring = [S.p(-r, -r, 0), S.p(r, -r, 0), S.p(r, r, 0), S.p(-r, r, 0)];
+  for (let k = 0; k < 4; k++) {
+    let a = ring[k] as V3;
+    let b = ring[(k + 1) % 4] as V3;
+    const mid = sub(scale(add(a, b), 0.5), S.p(0, 0, 0));
+    if (dotH(normalOf(a, b, top), mid) < 0) [a, b] = [b, a];
+    const i = P.concrete.vertexCount;
+    const n = normalOf(a, b, top);
+    P.concrete.vertex(a, n, col);
+    P.concrete.vertex(b, n, col);
+    P.concrete.vertex(top, n, col);
+    P.concrete.tri(i, i + 1, i + 2);
+  }
+  if (S.it.tone > 0.5)
+    P.glow.beam(
+      S.p(0, -r - 0.05, 0.35),
+      S.p(0, -r - 0.05, 0.55),
+      0.3,
+      0.3,
+      c.parkLantern,
+      S.it.along,
+    );
+}
+
+const dotH = (u: V3, v: V3): number => u[0] * v[0] + u[2] * v[2];
+
+function normalOf(a: V3, b: V3, c: V3): V3 {
+  const u: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const v: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+}
+
+// 편의점 컨테이너: 6 × 2.6 m, 물 쪽 면에 유리창과 간판 띠
+function kiosk(S: Spot, P: InfraParts, c: InfraColors): void {
+  S.box(P.concrete, 0, 0, 6, 2.6, 0, 2.7, c.kioskBody);
+  S.box(P.steel, 0, 0.2, 6.6, 3.4, 2.7, 2.85, c.canopyDark);
+  facing(
+    P.glow,
+    S.p(-2.6, 1.32, 0.5),
+    S.p(1.4, 1.32, 0.5),
+    S.p(1.4, 1.32, 2.1),
+    S.p(-2.6, 1.32, 2.1),
+    c.kioskWindow,
+    S.it.out,
+  );
+  facing(
+    P.glow,
+    S.p(-3, 1.33, 2.3),
+    S.p(3, 1.33, 2.3),
+    S.p(3, 1.33, 2.62),
+    S.p(-3, 1.33, 2.62),
+    c.kioskSign,
+    S.it.out,
+  );
+  for (const a of [-2, 0, 2]) {
+    S.post(P.steel, a, 3.4, 0, 0.72, 0.08, c.steel);
+    S.box(P.concrete, a, 3.4, 1.4, 0.8, 0.72, 0.78, c.kioskTable);
+  }
+}
+
+// 야외 운동기구: 철봉, 평행봉, 허리 돌리기
+function gym(S: Spot, P: InfraParts, c: InfraColors): void {
+  const col = c.gymFrame;
+  for (const a of [-3, -1.6]) S.post(P.steel, a, 0, 0, 2.3, 0.1, col);
+  P.steel.beam(S.p(-3, 0, 2.2), S.p(-1.6, 0, 2.2), 0.06, 0.06, col, S.it.out);
+  for (const d of [-0.3, 0.3]) {
+    for (const a of [0, 1.6]) S.post(P.steel, a, d, 0, 1.2, 0.08, col);
+    P.steel.beam(S.p(0, d, 1.15), S.p(1.6, d, 1.15), 0.06, 0.06, col, S.it.out);
+  }
+  S.post(P.steel, 3, 0, 0, 1.1, 0.12, col);
+  S.box(P.steel, 3, 0, 0.7, 0.7, 0.2, 0.3, c.gymAccent);
+}
+
+function lamp(S: Spot, P: InfraParts, c: InfraColors): void {
+  S.post(P.steel, 0, 0, 0, 4.2, 0.12, c.steel);
+  P.steel.beam(S.p(0, 0, 4.15), S.p(0, 0.7, 4.15), 0.1, 0.1, c.steel, S.it.along);
+  P.glow.beam(S.p(0, 0.55, 4.02), S.p(0, 0.95, 4.02), 0.28, 0.1, c.parkLamp, S.it.along);
+}
+
+export function buildRiverPark(L: Layout, P: InfraParts, c: InfraColors): ParkPlan {
+  const plan = planRiverPark(L);
+  for (const path of plan.paths) {
+    const y = PARK + 0.02;
+    if (path.kind === 'bike') {
+      ribbon(P.markings, path.pts, 0, path.width, y, c.bikePath);
+      dashes(P.markings, path.pts, y + 0.01, c.bikeCenter);
+      for (const s of [-1, 1])
+        ribbon(P.glow, path.pts, (s * path.width) / 2, 0.08, y + 0.01, c.bikeEdge);
+    } else ribbon(P.markings, path.pts, 0, path.width, y, c.walkPath);
+  }
+  for (const it of plan.items) {
+    const S = new Spot(it);
+    if (it.kind === 'mat') mat(S, P, c);
+    else if (it.kind === 'tent') tent(S, P, c);
+    else if (it.kind === 'kiosk') kiosk(S, P, c);
+    else if (it.kind === 'gym') gym(S, P, c);
+    else lamp(S, P, c);
+  }
+  return plan;
+}
