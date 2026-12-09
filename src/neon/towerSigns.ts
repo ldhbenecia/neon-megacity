@@ -106,6 +106,14 @@ export function placeCross(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): voi
   });
 }
 
+// 화면 내용은 건물 순서(rng 흐름)가 아니라 면 위치에 묶는다. rng는 뒤 배치를 지키려고 그대로 소비한다.
+function faceSeed(f: BuildingFace): number {
+  const k =
+    Math.imul(Math.round(f.center.x * 2), 73856093) ^
+    Math.imul(Math.round(f.center.z * 2), 19349663);
+  return (k >>> 0) % 1e6;
+}
+
 function pushScreen(
   c: Ctx,
   b: BuildingSpec,
@@ -118,6 +126,8 @@ function pushScreen(
   rng: Rng,
   zone: number,
 ): void {
+  const hue = rng.int(0, 2);
+  rng.int(0, 1e6);
   c.out.screens.push({
     building: b.id,
     face: fi,
@@ -128,8 +138,8 @@ function pushScreen(
     nz: f.normal.z,
     w,
     h,
-    hue: rng.int(0, 2),
-    seed: rng.int(0, 1e6),
+    hue,
+    seed: faceSeed(f),
     cell: pickCell(c, 'line', rng),
     logo: pickCell(c, 'logo', rng),
     zone,
