@@ -28,5 +28,9 @@ describe('가로수 수종', () => {
     tree(b, s);
     expect(a.vertexCount).toBe(b.vertexCount);
     expect(a.vertexCount).toBeGreaterThan(0);
+    const bare = new GeoBuilder(0, 0);
+    tree(bare, s, { base: false });
+    expect(bare.vertexCount).toBeGreaterThan(0);
+    expect(bare.vertexCount).toBeLessThan(a.vertexCount);
   });
 });
