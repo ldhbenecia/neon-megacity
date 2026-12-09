@@ -29,7 +29,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'dongdaemun-plaza',
-    name: '동대문 곡면 광장',
+    name: 'DDP',
     kind: 'curvedHall',
     at: { x: 255, z: -712 },
     w: 120,
@@ -62,7 +62,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'seoul-station',
-    name: '옛 서울역',
+    name: '서울역',
     kind: 'stationHall',
     at: { x: -445, z: -525 },
     w: 50,
@@ -73,7 +73,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'jongno-tower',
-    name: '종로 링타워',
+    name: '종로타워',
     kind: 'ringTower',
     at: { x: -100, z: -650 },
     w: 34,
@@ -84,7 +84,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'yeongdong-hall',
-    name: '영동 전시장',
+    name: '코엑스',
     kind: 'convention',
     at: { x: 990, z: 545 },
     w: 140,
@@ -95,7 +95,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'sangam-stadium',
-    name: '상암 경기장',
+    name: '서울월드컵경기장',
     kind: 'stadium',
     at: { x: -1350, z: -900 },
     w: 110,
@@ -106,7 +106,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'jamsil-stadium',
-    name: '잠실 종합운동장',
+    name: '잠실종합운동장',
     kind: 'stadium',
     at: { x: 1180, z: 430 },
     w: 110,
@@ -117,7 +117,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
   {
     id: 'banpo-floating',
-    name: '반포 수상섬',
+    name: '세빛섬',
     kind: 'floatingIslands',
     at: { x: 25, z: 440 },
     w: 80,

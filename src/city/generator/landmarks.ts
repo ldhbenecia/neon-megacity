@@ -21,8 +21,8 @@ export const landmarkName = (lot: Lot, fiction: string): string => lot.landmark?
 
 export const TOWER_LANDMARKS: Partial<Record<LandmarkId, { kind: LandmarkKind; name: string }>> = {
   'yongsan-apex': { kind: 'apex', name: '용산 타워' },
-  'yeouido-gold': { kind: 'steppedSlab', name: '여의도 타워' },
-  'jamsil-blade': { kind: 'supertall', name: '잠실 타워' },
+  'yeouido-gold': { kind: 'steppedSlab', name: '63빌딩' },
+  'jamsil-blade': { kind: 'supertall', name: '롯데월드타워' },
 };
 
 export function makeLandmarks(
@@ -69,7 +69,7 @@ export function makeLandmarks(
   if (namsan) {
     out.push({
       id: 'namsan-mast',
-      name: '남산 송신탑',
+      name: 'N서울타워',
       kind: 'mast',
       buildingId: null,
       x: namsan.peak.x,
