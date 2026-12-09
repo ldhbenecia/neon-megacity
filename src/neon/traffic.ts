@@ -3,7 +3,7 @@ import { clamp } from '../city/math';
 import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
-import { mergeParts, toInstanced } from './geom';
+import { toInstanced } from './geom';
 import { packPaths, type Path, type Vehicle } from './lanes';
 import { CAR_MODELS, FLYER_HULLS, carModel, hullGeometry, type CarModel } from './vehicleModels';
 
@@ -84,14 +84,12 @@ function paintAttribute(
   geo.setAttribute('iPaint', new THREE.InstancedBufferAttribute(paint, 3));
 }
 
-// aKind = 종류 + 10 × (차종 + 1). 차종 0은 모든 인스턴스(비행 차량). 셰이더가 맞지 않는 차종을 버린다
 // 5, 6은 전조등과 후미등 라이트 바: 가로는 월드 길이, 두께는 화면에서 최소 굵기를 지킨다
 function lightGeometry(model: CarModel | null): THREE.BufferGeometry {
   const pos: number[] = [];
   const corner: number[] = [];
   const kind: number[] = [];
   const index: number[] = [];
-  const tag = model ? (CAR_MODELS.indexOf(model) + 1) * 10 : 0;
   const quad = (
     pts: readonly (readonly [number, number, number, number, number])[],
     k: number,
@@ -100,7 +98,7 @@ function lightGeometry(model: CarModel | null): THREE.BufferGeometry {
     for (const [x, y, z, cx, cy] of pts) {
       pos.push(x, y, z);
       corner.push(cx, cy);
-      kind.push(k + tag);
+      kind.push(k);
     }
     index.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
@@ -157,10 +155,6 @@ function lightGeometry(model: CarModel | null): THREE.BufferGeometry {
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   g.setIndex(index);
   return g;
-}
-
-function carLightsGeometry(): THREE.BufferGeometry {
-  return mergeParts(CAR_MODELS.map((m) => lightGeometry(m)));
 }
 
 const TRAIN_CARS = 6;
@@ -369,17 +363,13 @@ export function buildTraffic(
   for (const [kind, raw] of sets) {
     if (!raw.length) continue;
     const list = kind === 'train' ? raw : shareOrder(raw);
-    const lg = toInstanced(
-      kind === 'train'
-        ? carLightGeometry()
-        : kind === 'car'
-          ? carLightsGeometry()
-          : lightGeometry(null),
-    );
-    instanceAttributes(lg, paths, list);
-    addMesh(lg, lm, `${kind}-lights`).renderOrder = 2;
-    if (kind !== 'train') scaled.push({ geo: lg, n: list.length, count: (p) => p });
-    const bodies: [string, Vehicle[], THREE.BufferGeometry, (p: number) => number][] = [];
+    const parts: [
+      string,
+      Vehicle[],
+      THREE.BufferGeometry,
+      THREE.BufferGeometry,
+      (p: number) => number,
+    ][] = [];
     if (kind === 'car') {
       CAR_MODELS.forEach((m, mi) => {
         const sub = list.filter((v) => carModel(v.seed) === mi);
@@ -388,27 +378,34 @@ export function buildTraffic(
           (v, i) => (before[i + 1] = (before[i] as number) + (carModel(v.seed) === mi ? 1 : 0)),
         );
         if (sub.length)
-          bodies.push([
-            `car-${m.name}-bodies`,
+          parts.push([
+            `car-${m.name}`,
             sub,
+            lightGeometry(m),
             bodyGeometry(m),
             (p) => before[p] ?? sub.length,
           ]);
       });
     } else {
-      bodies.push([
-        `${kind}-bodies`,
+      const train = kind === 'train';
+      parts.push([
+        kind,
         list,
-        kind === 'train' ? carBodyGeometry() : bodyGeometry(null),
+        train ? carLightGeometry() : lightGeometry(null),
+        train ? carBodyGeometry() : bodyGeometry(null),
         (p) => p,
       ]);
     }
-    for (const [name, sub, geo, count] of bodies) {
-      const bg = toInstanced(geo);
+    for (const [name, sub, light, body, count] of parts) {
+      const lg = toInstanced(light);
+      instanceAttributes(lg, paths, sub);
+      addMesh(lg, lm, `${name}-lights`).renderOrder = 2;
+      const bg = toInstanced(body);
       instanceAttributes(bg, paths, sub);
       paintAttribute(bg, sub, kind);
-      addMesh(bg, bm, name);
-      if (kind !== 'train') scaled.push({ geo: bg, n: list.length, count });
+      addMesh(bg, bm, `${name}-bodies`);
+      if (kind !== 'train')
+        scaled.push({ geo: lg, n: list.length, count }, { geo: bg, n: list.length, count });
     }
   }
   let target = 1;

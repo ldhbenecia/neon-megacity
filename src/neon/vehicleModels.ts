@@ -58,12 +58,10 @@ export const CAR_MODELS: readonly CarModel[] = [
         hgt: 1.35,
         base: 0.22,
         stations: [
-          { x: -2.2, w: 0.72, h: 0.5, lift: 0.28 },
-          { x: -1.75, w: 0.96, h: 0.86, lift: 0.07 },
-          { x: -0.9, w: 1, h: 1, lift: 0 },
-          { x: 0.9, w: 1, h: 1, lift: 0 },
-          { x: 1.75, w: 0.96, h: 0.86, lift: 0.07 },
-          { x: 2.2, w: 0.72, h: 0.5, lift: 0.28 },
+          { x: -2.2, w: 0.74, h: 0.55, lift: 0.25 },
+          { x: -1.4, w: 1, h: 1, lift: 0 },
+          { x: 1.4, w: 1, h: 1, lift: 0 },
+          { x: 2.2, w: 0.74, h: 0.55, lift: 0.25 },
         ],
         glass: SIDE_GLASS,
       },
@@ -80,15 +78,14 @@ export const CAR_MODELS: readonly CarModel[] = [
         hgt: 2.15,
         base: 0.25,
         stations: [
-          { x: -2.7, w: 0.97, h: 0.97, lift: 0.02 },
-          { x: -2.6, w: 1, h: 1, lift: 0 },
+          { x: -2.7, w: 1, h: 1, lift: 0 },
           { x: 1.5, w: 1, h: 1, lift: 0 },
           { x: 2.3, w: 0.95, h: 0.72, lift: 0.05 },
           { x: 2.7, w: 0.8, h: 0.42, lift: 0.14 },
         ],
         glass: [2, 3, 4],
-        glassFrom: 2,
-        glassTo: 3,
+        glassFrom: 1,
+        glassTo: 2,
       },
     ],
   },
@@ -151,7 +148,6 @@ export const FLYER_HULLS: readonly HullSpec[] = [
   })),
 ];
 
-// GLSL의 carModelOf와 같은 식이어야 한다(iExtra.y = seed % 1000)
 export function carModel(seed: number): number {
   let b = (Math.abs(Math.floor(seed)) % 1000) % 100;
   for (let i = 0; i < CAR_MODELS.length; i++) {
@@ -159,15 +155,6 @@ export function carModel(seed: number): number {
     if (b < 0) return i;
   }
   return CAR_MODELS.length - 1;
-}
-
-export function carModelGlsl(): string {
-  let acc = 0;
-  const lines = CAR_MODELS.slice(0, -1).map((m, i) => {
-    acc += m.share;
-    return `if (b < ${acc.toFixed(1)}) return ${i.toFixed(1)};`;
-  });
-  return `float carModelOf(float seed) { float b = mod(seed, 100.0); ${lines.join(' ')} return ${(CAR_MODELS.length - 1).toFixed(1)}; }`;
 }
 
 // 면마다 법선이 따로인 평면 음영 선체. aGlass 1은 유리

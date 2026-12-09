@@ -3,7 +3,6 @@ import {
   CAR_MODELS,
   FLYER_HULLS,
   carModel,
-  carModelGlsl,
   hullGeometry,
   type HullSpec,
 } from '../src/neon/vehicleModels';
@@ -36,22 +35,6 @@ describe('2088 vehicle models', () => {
       hits[m] = (hits[m] ?? 0) + 1;
     }
     CAR_MODELS.forEach((m, i) => expect((hits[i] ?? 0) / 1000).toBeCloseTo(m.share, 0));
-  });
-
-  it('picks the same model in the shader as in JS (the shader only sees seed % 1000)', () => {
-    const src = carModelGlsl();
-    const steps = [...src.matchAll(/if \(b < ([\d.]+)\) return ([\d.]+);/g)].map((m) => [
-      Number(m[1]),
-      Number(m[2]),
-    ]);
-    const last = Number(/return ([\d.]+); }$/.exec(src)?.[1]);
-    expect(steps.length).toBe(CAR_MODELS.length - 1);
-    const glsl = (seed: number): number => {
-      const b = seed % 100;
-      for (const [limit, model] of steps) if (b < (limit as number)) return model as number;
-      return last;
-    };
-    for (let seed = 0; seed < 5000; seed += 7) expect(glsl(seed % 1000)).toBe(carModel(seed));
   });
 
   it('builds closed hulls whose faces point outward, with paint and glass on every car', () => {
