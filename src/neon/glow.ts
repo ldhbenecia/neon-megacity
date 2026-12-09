@@ -56,6 +56,7 @@ const VERTEX = /* glsl */ `
   uniform vec3 uHead; uniform vec3 uTail; uniform vec3 uGlowA; uniform vec3 uGlowB;
   attribute vec4 iPos; attribute vec4 iColor; attribute vec4 iRect; attribute vec4 iParam;
   attribute vec2 iSize; attribute vec2 aCorner; attribute float aKind;
+  attribute vec3 iDim; attribute vec3 aAbs; uniform float uVehNear;
   varying vec2 vUv; varying vec3 vCol; varying float vAlpha; varying vec4 vRect; varying vec4 vParam;
   varying float vWorldY; varying float vPower; varying float vFace; varying float vFade;
   varying vec2 vWorld; varying float vPool; varying float vKind;
@@ -174,7 +175,9 @@ const VERTEX = /* glsl */ `
       float kind = aKind;
       vec3 P; vec3 F; vec3 R; float fade;
       vehicleFrame(P, F, R, fade);
-      vec3 world = P + F * position.x + vec3(0.0, position.y, 0.0) + R * position.z;
+      vec3 lp = position * iDim + aAbs; // 차 불빛은 단위 차 기준
+      if (uVehNear > 0.0 && distance(cameraPosition, P) > uVehNear) fade = 0.0;
+      vec3 world = P + F * lp.x + vec3(0.0, lp.y, 0.0) + R * lp.z;
       mvPosition = viewMatrix * vec4(world, 1.0);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), F);
       vec3 col;

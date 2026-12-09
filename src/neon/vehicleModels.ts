@@ -220,3 +220,69 @@ export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
   g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
   return g;
 }
+
+// 먼 단계: 바닥 없는 단위 상자(10 삼각형). 인스턴스 iDim(길이, 높이, 폭)을 곱한다
+export function farBoxGeometry(): THREE.BufferGeometry {
+  const x = 0.5;
+  const z = 0.5;
+  const y0 = 0.14;
+  const y1 = 1;
+  const faces: [number, number, number][][] = [
+    [
+      [-x, y1, -z],
+      [-x, y1, z],
+      [x, y1, z],
+      [x, y1, -z],
+    ], // 지붕
+    [
+      [x, y0, -z],
+      [x, y1, -z],
+      [x, y1, z],
+      [x, y0, z],
+    ], // 앞
+    [
+      [-x, y0, z],
+      [-x, y1, z],
+      [-x, y1, -z],
+      [-x, y0, -z],
+    ], // 뒤
+    [
+      [-x, y0, z],
+      [x, y0, z],
+      [x, y1, z],
+      [-x, y1, z],
+    ], // 왼쪽(+z)
+    [
+      [x, y0, -z],
+      [-x, y0, -z],
+      [-x, y1, -z],
+      [x, y1, -z],
+    ], // 오른쪽
+  ];
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (const f of faces) {
+    const [p0, p1, p2, p3] = f as [
+      [number, number, number],
+      [number, number, number],
+      [number, number, number],
+      [number, number, number],
+    ];
+    a.fromArray(p0);
+    b.fromArray(p1).sub(a);
+    c.fromArray(p2).sub(a);
+    const n = b.cross(c).normalize();
+    for (const p of [p0, p1, p2, p0, p2, p3]) {
+      pos.push(...p);
+      nor.push(n.x, n.y, n.z);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
+  return g;
+}
