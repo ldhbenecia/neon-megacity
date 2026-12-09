@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CITY, LAYOUT } from '../src/city/layout';
 import {
   BELT,
+  TREE_STRIDE,
   buildBeltField,
+  buildGreenbeltData,
   forestShare,
   pylonLines,
   sampleBelt,
@@ -91,5 +93,18 @@ describe('greenbelt objects', () => {
       for (const p of line) expect(outsideMap(p.x, p.z)).toBeGreaterThan(0);
     }
     expect(pylonLines(groundRadius())).toEqual(lines);
+  });
+});
+
+describe('greenbelt data', () => {
+  it('packs trees and pylons with ground heights for the worker', () => {
+    const d = buildGreenbeltData(LAYOUT);
+    expect(d.trees.length % TREE_STRIDE).toBe(0);
+    expect(d.trees.length / TREE_STRIDE).toBeGreaterThan(500);
+    for (let k = 0; k < Math.min(d.trees.length, 600); k += TREE_STRIDE) {
+      expect(Number.isFinite(d.trees[k + 1])).toBe(true);
+    }
+    expect(d.field.data.length).toBe(d.field.size * d.field.size * 4);
+    expect(d.pylons.length).toBeGreaterThan(0);
   });
 });

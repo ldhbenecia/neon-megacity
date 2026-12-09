@@ -4,12 +4,12 @@ import { takePrebuilt } from '../core/prebuilt';
 import { fillColorOrNight } from '../core/color';
 import type { Ctx, CityModuleInstance } from '../core/types';
 import { buildChannel, buildGround } from './ground';
-import { buildBeltField } from './greenbelt';
+import { buildGreenbeltData } from './greenbelt';
 import { createGreenbeltMesh, type GreenbeltMesh } from './greenbeltMesh';
 import { createGroundDetail } from './groundDetail';
 import { createRidges, type RidgeEnv } from './ridges';
 import { createRim } from './rim';
-import { groundRadius, nearRidge } from './shape';
+import { nearRidge } from './shape';
 import { createWater } from './water';
 
 export function init(ctx: Ctx): CityModuleInstance {
@@ -18,10 +18,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.name = 'terrain';
 
   const rim = createRim(nearRidge());
-  const parks = LAYOUT.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
-  const belt = buildBeltField(LAYOUT.buildings, parks, groundRadius());
-  const detail = createGroundDetail(belt);
   const pre = takePrebuilt('terrain', LAYOUT);
+  const greenbeltData = pre?.greenbelt ?? buildGreenbeltData(LAYOUT);
+  const detail = createGroundDetail(greenbeltData.field);
   const groundGeo = pre ? unpackGeometry(pre.ground) : buildGround();
   const groundMat = new THREE.MeshStandardMaterial({
     name: 'TerrainGround',
@@ -62,7 +61,8 @@ export function init(ctx: Ctx): CityModuleInstance {
   water.mesh.matrixAutoUpdate = false;
   group.add(water.mesh);
 
-  const greenbelt: GreenbeltMesh | null = env.quality === 'ci' ? null : createGreenbeltMesh(belt);
+  const greenbelt: GreenbeltMesh | null =
+    env.quality === 'ci' ? null : createGreenbeltMesh(greenbeltData);
   if (greenbelt) group.add(greenbelt.group);
 
   const ridges = createRidges(LAYOUT.ridges);

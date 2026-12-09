@@ -1,7 +1,17 @@
 import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
-import type { BuildingSpec, Vec2 } from '../city/types';
-import { MAP_HALF_X, MAP_HALF_Z, beltHill, groundWaterDistance, noise2, outsideMap } from './shape';
+import type { BuildingSpec, Layout, Vec2 } from '../city/types';
+import {
+  MAP_HALF_X,
+  MAP_HALF_Z,
+  beltHill,
+  groundAxes,
+  groundRadius,
+  groundVertex,
+  groundWaterDistance,
+  noise2,
+  outsideMap,
+} from './shape';
 
 export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
@@ -89,10 +99,12 @@ export function buildBeltField(
     for (let i = 0; i < size; i++) {
       const x = -extent + (i + 0.5) * cell;
       const k = j * size + i;
+      if (Math.hypot(x, z) > extent + cell) continue; // 지면 원판 밖
       const park = inMap(x, z) && parks.some((p) => inPolygon(p, x, z)) ? 1 : 0;
-      const wet = smoothstep(10, 50, groundWaterDistance(x, z)); // 강 띠 밖은 60으로 온다
+      const water = groundWaterDistance(x, z);
+      const wet = smoothstep(10, 50, water); // 강 띠 밖은 60으로 온다
       const belt = park ? 0 : smoothstep(BELT.near, BELT.far, dist[k] as number) * wet;
-      const forest = forestShare(x, z, beltHill(x, z));
+      const forest = forestShare(x, z, beltHill(x, z, water));
       data[k * 4] = Math.round(belt * 255);
       data[k * 4 + 1] = Math.round(park * 255);
       data[k * 4 + 2] = Math.round(forest * 255);
@@ -169,4 +181,70 @@ export function pylonLines(radius: number, seed = 8802): Vec2[][] {
     if (line.length >= 2) lines.push(line);
   }
   return lines;
+}
+
+function lowerIndex(axis: readonly number[], v: number): number {
+  let lo = 0;
+  let hi = axis.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((axis[mid] ?? 0) <= v) lo = mid;
+    else hi = mid - 1;
+  }
+  return Math.max(0, lo);
+}
+
+// 지면 격자 네 꼭짓점을 이중선형으로 잇는다. 먼 셀은 수백 m라 groundVertex를 바로 쓰면 뜬다
+export function groundHeightAt(): (x: number, z: number) => number {
+  const { xs, zs } = groundAxes();
+  const cache = new Map<number, number>();
+  const at = (i: number, j: number): number => {
+    const key = j * xs.length + i;
+    let y = cache.get(key);
+    if (y === undefined) {
+      y = groundVertex(xs[i] ?? 0, zs[j] ?? 0).y;
+      cache.set(key, y);
+    }
+    return y;
+  };
+  return (x, z) => {
+    const i = lowerIndex(xs, x);
+    const j = lowerIndex(zs, z);
+    const x0 = xs[i] ?? 0;
+    const z0 = zs[j] ?? 0;
+    const fu = Math.min(1, Math.max(0, (x - x0) / ((xs[i + 1] ?? x0 + 1) - x0)));
+    const fv = Math.min(1, Math.max(0, (z - z0) / ((zs[j + 1] ?? z0 + 1) - z0)));
+    const top = at(i, j) + (at(i + 1, j) - at(i, j)) * fu;
+    const bottom = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * fu;
+    return top + (bottom - top) * fv;
+  };
+}
+
+export const TREE_STRIDE = 6; // x, y, z, r, h, shade
+export const PYLON_STRIDE = 4; // 줄 번호, x, y, z
+
+export interface GreenbeltData {
+  field: BeltField;
+  trees: Float32Array;
+  pylons: Float32Array;
+}
+
+// 레이아웃 워커에서 구워 넘긴다(메인 스레드 부팅 약 0.2 s 절약). 없으면 terrain이 직접 부른다
+export function buildGreenbeltData(layout: Pick<Layout, 'buildings' | 'districts'>): GreenbeltData {
+  const radius = groundRadius();
+  const parks = layout.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
+  const field = buildBeltField(layout.buildings, parks, radius);
+  const height = groundHeightAt();
+  const spots = treeSpots(field, radius);
+  const trees = new Float32Array(spots.length * TREE_STRIDE);
+  spots.forEach((t, i) =>
+    trees.set([t.x, height(t.x, t.z), t.z, t.r, t.h, t.shade], i * TREE_STRIDE),
+  );
+  const lines = pylonLines(radius);
+  const pylons = new Float32Array(lines.reduce((n, l) => n + l.length, 0) * PYLON_STRIDE);
+  let k = 0;
+  lines.forEach((line, li) => {
+    for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
+  });
+  return { field, trees, pylons };
 }
