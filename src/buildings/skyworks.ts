@@ -4,6 +4,7 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
+import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
 
@@ -236,21 +237,32 @@ export function createSkyworks(
   material: THREE.Material,
 ): { spans: number; dispose(): void } {
   const spans = planSkyworks(L);
-  const byZone = new Map<string, Span[]>();
+  const podiums = planPodiums(L);
+  const roofs = planRoofs(L, new Set(spans.flatMap((s) => (s.kind === 'gate' ? [s.a, s.b] : []))));
+  const byZone = new Map<string, { x: number; z: number; draw: ((g: GeoBuilder) => void)[] }>();
+  const put = (zone: string, x: number, z: number, draw: (g: GeoBuilder) => void): void => {
+    const e = byZone.get(zone) ?? { x, z, draw: [] };
+    e.draw.push(draw);
+    byZone.set(zone, e);
+  };
   for (const s of spans) {
-    const z = L.buildings[s.a]?.zoneId ?? '';
-    byZone.set(z, [...(byZone.get(z) ?? []), s]);
+    const b = L.buildings[s.a];
+    put(b?.zoneId ?? '', s.ax, s.az, (g) => emitSpan(g, s, b?.floorH));
+  }
+  for (const p of podiums) put(p.zone, p.x, p.z, (g) => emitPodium(g, p));
+  for (const r of roofs) {
+    const b = L.buildings[r.id];
+    if (b) put(b.zoneId, b.x, b.z, (g) => emitRoof(g, b, r));
   }
   const meshes: THREE.Mesh[] = [];
-  for (const [zone, list] of byZone) {
-    const o = list[0] as Span;
-    const g = new GeoBuilder(o.ax, o.az);
-    for (const s of list) emitSpan(g, s, L.buildings[s.a]?.floorH);
+  for (const [zone, o] of byZone) {
+    const g = new GeoBuilder(o.x, o.z);
+    for (const draw of o.draw) draw(g);
     const geo = g.build();
     if (!geo) continue;
     const mesh = new THREE.Mesh(geo, material);
     mesh.name = `skyworks ${zone}`;
-    mesh.position.set(o.ax, 0, o.az);
+    mesh.position.set(o.x, 0, o.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.updateMatrix();
@@ -259,7 +271,7 @@ export function createSkyworks(
     meshes.push(mesh);
   }
   return {
-    spans: spans.length,
+    spans: spans.length + podiums.length + roofs.length,
     dispose(): void {
       for (const m of meshes) {
         m.removeFromParent();
