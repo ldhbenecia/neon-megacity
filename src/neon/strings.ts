@@ -66,7 +66,7 @@ export function bulbStrings(
   const out: BulbString[] = [];
   for (const r of L.roads) {
     if (out.length >= STRING_MAX) break;
-    if (!districtSigns(r.district).banners) continue;
+    if (!districtSigns(r.district, r.zoneId).banners) continue;
     if ((r.kind !== 'alley' && r.kind !== 'street') || r.width > 14) continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 24) continue;

@@ -108,7 +108,11 @@ export function placeSigns(
       ringBudget -= placeRings(c, b, rng, zone, ringBudget);
     }
     const tagged = !!b.tags.mediaFace;
-    if ((tagged || mediaCount < MEDIA_MAX) && b.h >= 50 && districtSigns(b.district).media) {
+    if (
+      (tagged || mediaCount < MEDIA_MAX) &&
+      b.h >= 50 &&
+      districtSigns(b.district, b.zoneId).media
+    ) {
       const a = signForm(b);
       if (TOWERS.has(a) || a === 'officeSlab') {
         const ok = placeMediaScreen(c, b, rng, zone, mainGap());
@@ -121,7 +125,7 @@ export function placeSigns(
     const rng = createRng((seed ^ Math.imul((b.seed | 0) + 17, 0x85ebca6b)) >>> 0);
     const zone = zoneDelay(b.district, rng);
     const a = signForm(b);
-    const d = districtSigns(b.district);
+    const d = districtSigns(b.district, b.zoneId);
     const tower = TOWERS.has(a);
     if (d.street && (a === 'sangga' || (a === 'officeSlab' && d.shops))) {
       const sc = d.shopScale;
@@ -136,7 +140,11 @@ export function placeSigns(
       const fi = shopFaces(c, b)[0];
       if (fi !== undefined) placeBlades(c, b, rng, zone, 0.15, fi);
     }
-    if (d.tubes && (tower || a === 'officeSlab')) {
+    if (
+      d.tubes &&
+      (tower || a === 'officeSlab') &&
+      (d.tubeScale === undefined || rng.chance(d.tubeScale)) // 기본 구역은 rng 흐름을 바꾸지 않게
+    ) {
       placeTubes(c, b, rng, zone);
     }
     if (d.paint && (a === 'sangga' || b.archetype === 'brickWarehouse')) {
@@ -162,7 +170,7 @@ export function placeSigns(
   const koi = cat.byKind.koi[0] ?? -1;
   const logos = cat.byKind.logo;
   const roofs = lit
-    .filter((b) => districtSigns(b.district).holos && b.h >= 60 && b.h <= 220)
+    .filter((b) => districtSigns(b.district, b.zoneId).holos && b.h >= 60 && b.h <= 220)
     .sort((a, z) => a.seed - z.seed);
   for (const b of roofs) {
     if (c.out.holos.length >= maxHolos - 3) break;
