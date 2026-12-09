@@ -175,26 +175,30 @@ function lightGeometry(set: 'carFar' | 'carNear' | 'flyer'): THREE.BufferGeometr
       sprite(-front, 0.05, z, 0, 1);
     }
     sprite(0, -0.75, 0, 0, 3);
-  } else if (set === 'carFar') {
-    sprite(0.5, 1, 0, 0.04, 0); // 멀리서는 두 등이 한 점으로 보인다
-    sprite(-0.5, 1, 0, -0.04, 1);
   } else {
-    for (const z of [-0.36, 0.36]) {
-      sprite(0.5, 1, z, 0.04, 0);
-      sprite(-0.5, 1, z, -0.04, 1);
+    const pool = (): void =>
+      quad(
+        [
+          [0.5, 0, 0, 0.24, 0.06, -1.4, 0, -1.4 / 2.6],
+          [0.5, 0, 0, 9.84, 0.06, -2.6, 1, -1],
+          [0.5, 0, 0, 9.84, 0.06, 2.6, 1, 1],
+          [0.5, 0, 0, 0.24, 0.06, 1.4, 0, 1.4 / 2.6],
+        ],
+        2,
+        true,
+      );
+    if (set === 'carFar') {
+      for (const z of [-0.34, 0.34]) sprite(0.5, 1, z, 0.04, 0); // 먼 단계는 크기를 셰이더가 키운다
+      for (const z of [-0.32, 0.32]) sprite(-0.5, 1, z, -0.04, 1);
+    } else {
+      for (const z of [-0.36, 0.36]) {
+        sprite(0.5, 1, z, 0.04, 0);
+        sprite(-0.5, 1, z, -0.04, 1);
+      }
+      bar(0.5, 1, 0.4, 0.04, 0.05, 5);
+      bar(-0.5, 1, 0.42, -0.04, 0.05, 6);
     }
-    bar(0.5, 1, 0.4, 0.04, 0.05, 5);
-    bar(-0.5, 1, 0.42, -0.04, 0.05, 6);
-    quad(
-      [
-        [0.5, 0, 0, 0.24, 0.06, -1.4, 0, -1.4 / 2.6],
-        [0.5, 0, 0, 9.84, 0.06, -2.6, 1, -1],
-        [0.5, 0, 0, 9.84, 0.06, 2.6, 1, 1],
-        [0.5, 0, 0, 0.24, 0.06, 1.4, 0, 1.4 / 2.6],
-      ],
-      2,
-      true,
-    );
+    pool();
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
