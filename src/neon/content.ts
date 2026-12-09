@@ -22,28 +22,28 @@ export interface Shop {
   color: NeonName;
 }
 
-// 고층은 영어(아파트 단지명 제외), 저층은 한글 85% 이상, 상호는 가상: tests/neonCopy.test.ts
+// 고층은 영어(아파트 단지명 제외), 저층은 한글 85% 이상, 상호는 실존 체인과 지명: tests/neonCopy.test.ts
 export const SHOPS: readonly Shop[] = [
-  { name: '노량진 새벽수산', sub: '', kind: 'vtext', color: 'neonCyan' },
-  { name: '달무리 코인노래방', sub: '', kind: 'band', color: 'neonMagenta' },
-  { name: '한강전자상가', sub: '', kind: 'vtext', color: 'neonOrange' },
-  { name: '새벽불 칼국수', sub: '24시', kind: 'band', color: 'neonAmber' },
-  { name: '네온나비 PC방', sub: '', kind: 'blade', color: 'neonTeal' },
-  { name: '구름다리 약국', sub: '', kind: 'band', color: 'neonTeal' },
-  { name: '천층사우나', sub: '', kind: 'vtext', color: 'neonRed' },
-  { name: '별계단 분식', sub: '', kind: 'band', color: 'neonOrange' },
-  { name: '심야약방', sub: '', kind: 'blade', color: 'neonCyan' },
-  { name: '기계심장 정비소', sub: '', kind: 'band', color: 'neonRed' },
-  { name: '반딧불 포차', sub: '', kind: 'tent', color: 'neonOrange' },
-  { name: '무한궤도 오락실', sub: '', kind: 'blade', color: 'neonMagenta' },
-  { name: '은빛잉어 횟집', sub: '', kind: 'band', color: 'neonCyan' },
-  { name: '파란고래 인력사무소', sub: '', kind: 'band', color: 'neonCyan' },
-  { name: '회로당 수리', sub: '', kind: 'blade', color: 'neonOrange' },
-  { name: '꿈공장 렌탈', sub: '', kind: 'band', color: 'neonAmber' },
-  { name: '야광고양이', sub: '', kind: 'blade', color: 'neonMagenta' },
-  { name: '유령주파수', sub: '', kind: 'vtext', color: 'neonRed' },
-  { name: '골목끝 치킨', sub: '', kind: 'band', color: 'neonOrange' },
-  { name: '24시 할매해장국', sub: '', kind: 'band', color: 'neonRed' },
+  { name: '노량진수산', sub: '', kind: 'vtext', color: 'neonCyan' },
+  { name: '올리브영', sub: '', kind: 'band', color: 'neonMagenta' },
+  { name: '용산전자상가', sub: '', kind: 'vtext', color: 'neonOrange' },
+  { name: '명동교자', sub: '칼국수', kind: 'band', color: 'neonAmber' },
+  { name: 'PC방', sub: '', kind: 'blade', color: 'neonTeal' },
+  { name: '온누리약국', sub: '', kind: 'band', color: 'neonTeal' },
+  { name: '세운상가', sub: '', kind: 'vtext', color: 'neonRed' },
+  { name: '김밥천국', sub: '', kind: 'band', color: 'neonOrange' },
+  { name: '약국', sub: '', kind: 'blade', color: 'neonCyan' },
+  { name: '스피드메이트', sub: '정비', kind: 'band', color: 'neonRed' },
+  { name: '포장마차', sub: '', kind: 'tent', color: 'neonOrange' },
+  { name: '오락실', sub: '', kind: 'blade', color: 'neonMagenta' },
+  { name: '파리바게뜨', sub: '', kind: 'band', color: 'neonCyan' },
+  { name: '다이소', sub: '', kind: 'band', color: 'neonCyan' },
+  { name: '노래방', sub: '', kind: 'blade', color: 'neonOrange' },
+  { name: '이디야커피', sub: '', kind: 'band', color: 'neonAmber' },
+  { name: '스타벅스', sub: '', kind: 'blade', color: 'neonMagenta' },
+  { name: '찜질방', sub: '', kind: 'vtext', color: 'neonRed' },
+  { name: '교촌치킨', sub: '', kind: 'band', color: 'neonOrange' },
+  { name: '전주콩나물국밥', sub: '24시', kind: 'band', color: 'neonRed' },
 ];
 
 export const CORP_EN: Readonly<Record<(typeof CORPS)[number], { name: string; tag: string }>> = {
@@ -65,50 +65,50 @@ export const CORP_EN: Readonly<Record<(typeof CORPS)[number], { name: string; ta
   대한항공: { name: 'KOREAN AIR', tag: 'GIMPO GATE' },
 };
 
-export const CARGO_CROWN = { name: 'UNHAE CARGO', tag: 'HANGANG PORT' } as const;
+export const CARGO_CROWN = { name: 'HANJIN', tag: 'LOGISTICS' } as const;
 
 export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
-  { name: '반달 당구장', sub: '' },
-  { name: '해오름 공인중개사', sub: '' },
-  { name: '물방울 코인세탁', sub: '' },
-  { name: '밤하늘 만화방', sub: '' },
-  { name: '푸른등 치과', sub: '' },
-  { name: '돌계단 노래방', sub: '' },
-  { name: '강안개 다방', sub: '' },
-  { name: '심해 수족관', sub: '' },
-  { name: '은하 전파사', sub: '' },
-  { name: '빗방울 우산집', sub: '' },
-  { name: '삼첩 한의원', sub: '' },
-  { name: '새벽시장 정육점', sub: '' },
-  { name: '불빛 안경원', sub: '' },
-  { name: '회색비 헬스', sub: 'GYM' },
-  { name: '반짝 휴대폰', sub: '' },
-  { name: '달빛 모텔', sub: '' },
-  { name: '골목 편의점', sub: '24H' },
-  { name: '번개 PC방', sub: '' },
-  { name: '언덕위 교회', sub: '' },
-  { name: '등불 고시원', sub: '' },
-  { name: '구름 찜질방', sub: '' },
+  { name: 'GS25', sub: '24H' },
+  { name: 'CU', sub: '' },
+  { name: '세븐일레븐', sub: '' },
+  { name: '이마트24', sub: '' },
+  { name: '배스킨라빈스', sub: '' },
+  { name: '뚜레쥬르', sub: '' },
+  { name: '롯데리아', sub: '' },
+  { name: '맘스터치', sub: '' },
+  { name: 'BBQ치킨', sub: '' },
+  { name: '본죽', sub: '' },
+  { name: '빽다방', sub: '' },
+  { name: '메가커피', sub: '' },
+  { name: '투썸플레이스', sub: '' },
+  { name: '설빙', sub: '' },
+  { name: '홍콩반점', sub: '' },
+  { name: '새마을식당', sub: '' },
+  { name: '역전할머니맥주', sub: '' },
+  { name: '명랑핫도그', sub: '' },
+  { name: '크린토피아', sub: '' },
+  { name: '아트박스', sub: '' },
+  { name: '국민은행', sub: '' },
+  { name: '신한은행', sub: '' },
+  { name: '공인중개사', sub: '' },
+  { name: '코인노래방', sub: '' },
+  { name: '당구장', sub: '' },
+  { name: '치과', sub: '' },
+  { name: '안경원', sub: '' },
   { name: '을지로 공구상가', sub: '' },
-  { name: '자정 국밥', sub: '' },
-  { name: '별빛 미용실', sub: '' },
-  { name: '골목 떡볶이', sub: '' },
-  { name: '언덕 세탁소', sub: '' },
-  { name: '한강 숯불갈비', sub: '' },
-  { name: 'NIGHT OWL', sub: '' },
 ];
 
 export const PAINT_COPY: readonly string[] = [
-  '새벽 제화',
-  '한강 인쇄',
+  '성수 수제화',
+  '성수 인쇄',
   '성수 공업사',
-  '동방 철공',
-  '은하 방직',
+  '뚝섬 철공',
+  '성수 방직',
   '뚝섬 정밀',
   '서울숲 목공',
-  '달빛 피혁',
-  '강변 주물',
-  '별빛 제본',
+  '성수 피혁',
+  '성수 주물',
+  '성수 제본',
 ];
 
 export const GENERIC_BLADES: readonly string[] = [
@@ -118,10 +118,10 @@ export const GENERIC_BLADES: readonly string[] = [
   '호프',
   '약국',
   '분식',
-  '만화방',
+  '만화카페',
   '사우나',
   '수리',
-  '전당포',
+  '부동산',
   '24시',
   '찜질방',
   '다방',
@@ -136,12 +136,12 @@ export const GENERIC_BLADES: readonly string[] = [
 ];
 
 export const GENERIC_VTEXT: readonly string[] = [
-  '청계회관',
+  '광장시장',
   '전자상가',
-  '삼첩회관',
-  '운해호텔',
-  '등불시장',
-  '밤의정원',
+  '낙원상가',
+  '남대문시장',
+  '동대문시장',
+  '청계천',
 ];
 
 export const PANEL_WORDS: readonly string[] = [
@@ -164,40 +164,37 @@ export const PANEL_WORDS: readonly string[] = [
 ];
 
 export const RING_COPY: readonly string[] = [
-  '◆ YEONMU HEAVY ◆ LIFT TOMORROW',
-  '◆ HWIGWANG BIO ◆ CELLS REBORN',
-  '◆ ABYSSNET ◆ CONNECT DEEPER',
-  '◆ HAWOON FINANCE ◆ ASSETS THAT FLOW',
-  '◆ TERASHIN ◆ ONE ANGSTROM DREAM',
-  '◆ CHEONGRAM ROBOTICS ◆ MACHINES BY YOUR SIDE',
+  '◆ SAMSUNG ◆ SEOUL 2088',
+  '◆ HYUNDAI ◆ MOBILITY FOR TOMORROW',
+  '◆ SK ◆ HANGANG NETWORK',
+  '◆ LG ◆ LIFE IN LIGHT',
+  '◆ NAVER ◆ SEARCH THE CITY',
+  '◆ KAKAO ◆ TALK ALL NIGHT',
+  '◆ HANWHA ◆ SPACE AND SOLAR',
+  '◆ LOTTE ◆ JAMSIL WORLD',
 ];
 
 export const SCREEN_LINES: readonly string[] = [
-  'WELCOME TO NEO SEOUL',
+  'WELCOME TO SEOUL 2088',
   'RAIN 82% TONIGHT',
-  'ABYSSNET 6G UNLIMITED',
+  'KT 6G UNLIMITED',
   'NEW SKIN, NEW YOU',
-  'FM 88.7 GHOST WAVE',
+  'MBC FM4U 91.9',
   'HANGANG NEVER SLEEPS',
-  'TERASHIN INSIDE',
-  'STAY WARM, STAY WIRED',
+  'HYUNDAI AIR MOBILITY',
+  'COUPANG ROCKET DELIVERY',
 ];
 
 export const AD_COPY: readonly { name: string; sub: string }[] = [
-  { name: '휘광바이오', sub: '새 피부 상담' },
-  { name: '심연통신', sub: '6G 무제한' },
-  { name: '청람로보틱스', sub: '가사로봇 체험' },
+  { name: '삼성전자', sub: '새 갤럭시 체험' },
+  { name: 'SK텔레콤', sub: '6G 무제한' },
+  { name: '현대자동차', sub: '하늘택시 시승' },
   { name: '한강 불꽃축제', sub: '토요일 밤' },
-  { name: '하운금융', sub: '꿈을 저축하세요' },
-  { name: '유령주파수', sub: 'FM 88.7' },
+  { name: '카카오뱅크', sub: '26주 적금' },
+  { name: '서울시립미술관', sub: '이번 주 전시' },
 ];
 
-export const TENT_COPY: readonly string[] = [
-  '반딧불 포차',
-  '강바람 포차',
-  '한강 포장마차',
-  '달빛 꼼장어',
-];
+export const TENT_COPY: readonly string[] = ['포장마차', '한강 포차', '꼼장어', '떡볶이 순대'];
 
 export const GENERIC_COLORS: readonly NeonName[] = [
   'neonRed',
