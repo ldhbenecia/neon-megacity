@@ -28,6 +28,23 @@ export const TREE = {
   soil: 0x14110e,
 } as const;
 
+export const PROP_STREET = {
+  metal: 0x34383c,
+  benchWood: 0x4a3a2a,
+  vendRed: 0x8a2228,
+  vendBlue: 0x23407a,
+  vendWhite: 0xb8bcbe,
+  kiosk: 0x1e2226,
+  pod: 0xa8b0b4,
+  robot: 0xd0d4d6,
+  scooterGreen: 0x2f8a4a,
+  scooterOrange: 0xc86a1e,
+  scooterWhite: 0xc8cccc,
+  subwayWall: 0x5a5e5c,
+  subwayStep: 0x4a4c4c,
+  glass: 0x2a3a40,
+} as const;
+
 export const FACADE_TINT = {
   apartment: 0x6b6e6c,
   hillHouse: [0x5a4a40, 0x4e5450, 0x5c5850, 0x3f4a4c],
