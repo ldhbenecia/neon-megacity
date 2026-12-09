@@ -172,7 +172,9 @@ describe.each(SEEDS)('seed %i', (seed) => {
       cheongdam: 20,
       hongdae: 60,
       itaewon: 140,
-      jongno: 230,
+      jongno: 200, // x 180 동쪽은 동대문
+      dongdaemun: 80,
+      sangam: 40,
       seongsu: 180,
       wangsimni: 160,
       seocho: 126,
