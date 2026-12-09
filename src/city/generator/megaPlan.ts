@@ -32,7 +32,7 @@ export const MEGA: Record<string, MegaPlan> = {
   yeouido: {
     peak: riverOffset(-1090, riverWidthAt(-1090) / 2 + 170),
     tiers: [
-      { count: 1, h: [430, 430], size: [56, 62] },
+      { count: 1, h: [430, 430], size: [64, 70] },
       { count: 4, h: [300, 360], size: [40, 44] },
       { count: 18, h: [120, 220], size: [22, 28] },
       { count: 12, h: [40, 100], size: [24, 36] },

@@ -9,9 +9,23 @@ export const ROAD = {
 } as const;
 
 export const STREET = {
-  treeTrunk: 0x1a1612,
   stairTread: 0x343634,
   stairRiser: 0x262828,
+} as const;
+
+export const TREE = {
+  ginkgoBark: 0x221e18,
+  ginkgoLeaf: 0x1a2212,
+  planeBark: 0x36342c, // 얼룩 수피라 다른 줄기보다 밝음
+  planeLeaf: 0x0e1c14,
+  cherryBark: 0x1c1416,
+  cherryLeaf: 0x1e1820,
+  shrub: 0x0c1810,
+  grate: 0x1a1c1e,
+  guard: 0x2a2e32,
+  ring: 0x38d8d0,
+  planterCurb: 0x3a3c3a,
+  soil: 0x14110e,
 } as const;
 
 export const FACADE_TINT = {
@@ -41,6 +55,9 @@ export const PROP = {
   planters: [0x1c2a1c, 0x3a2a22],
   pole: 0x3a3a3a,
   outsideStair: 0x3a3c3c,
+  exoSteel: 0x3a4046,
+  duct: 0x2a2e30,
+  liftShaft: 0x123a40,
 } as const;
 
 export const PLAZA = {
