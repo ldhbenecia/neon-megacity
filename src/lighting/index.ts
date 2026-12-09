@@ -138,7 +138,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     u.uMoonColor.value.copy(key.color);
     u.uMoonVis.value = env.nightFactor * THREE.MathUtils.clamp(moonDir.y / 0.05, 0, 1);
 
-    const k = envKeyAt(t);
+    const k = envKeyAt(t, env.clear);
     if (k !== envKey) {
       envKey = k;
       scene.environment = envMaps.get(k);

@@ -1,4 +1,4 @@
-// init 때만 굽는다(4키). scene.environment는 lighting 소유.
+// init 때만 굽는다(시각 4키와 맑은 낮). scene.environment는 lighting 소유.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NEON, type NeonName, type PaletteKey } from '../core/palette';
