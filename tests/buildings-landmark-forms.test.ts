@@ -89,7 +89,7 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
 
   it('yeouido-assembly (국회의사당) stays inside its site at every LOD, also on a wider site', () => {
     const real = byLandmark('yeouido-assembly');
-    for (const spec of [real, { ...real, w: 110, d: 90 }]) {
+    for (const spec of [real, { ...real, w: 110, d: 90 }, { ...real, w: 90, d: 70, rotY: -0.5 }]) {
       const T = targets();
       emitBuilding(spec, T, () => true);
       for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {

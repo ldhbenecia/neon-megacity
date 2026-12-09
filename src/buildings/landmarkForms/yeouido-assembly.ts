@@ -40,8 +40,11 @@ export function yeouidoAssembly(c: LandmarkCtx): void {
       box(sgn * (lw / 2 + 5), front + 3 + lawnD / 2, lw, 0.45, lawnD, y0, lawn);
   }
   const baseH = H * 0.08;
-  const colTop = y0 + H * 0.52;
   const slabH = H * 0.06;
+  const r = bD * 0.42;
+  const drumH = H * 0.07;
+  const rise = r * 0.62;
+  const colTop = Math.max(y0 + H * 0.45, y0 + H - 1.2 - rise - drumH - slabH); // 돔 꼭대기 장식이 스펙 높이에 닿게
   const roofY = colTop + slabH;
   g.box(ox, y0, oz, bW, baseH, bD, spec.rotY, wash(0x5e5a54, y0, 2.4, baseH), true);
   const steps = lv === 2 ? 2 : 5;
@@ -76,16 +79,23 @@ export function yeouidoAssembly(c: LandmarkCtx): void {
   g.box(ox, colTop, oz, bW, slabH, bD, spec.rotY, stone, true);
   const slab = rectOutline(ox, oz, bW, bD, spec.rotY);
   band(g, slab, roofY - slabH * 0.35, slabH * 0.2, 0.15, plain(0x4e4c46, 0.85));
-  const r = bD * 0.42;
-  const drumH = H * 0.07;
   const segs = lv === 2 ? UNIT_CYL8 : UNIT_CYL12;
   g.place(segs, ox, roofY, oz, r * 1.08, drumH * 0.4, r * 1.08, 0, stone);
   g.place(segs, ox, roofY + drumH * 0.4, oz, r, drumH * 0.6, r, 0, stone);
   const domeY = roofY + drumH;
-  const rise = Math.min(r * 0.62, y0 + H - domeY - 1.5);
   const dome = lv === 0 ? UNIT_DOME_FINE : UNIT_DOME;
   g.place(dome, ox, domeY, oz, r, rise, r, 0, wash(PATINA, domeY, 1.6, rise * 0.5));
-  g.place(UNIT_CYL8, ox, domeY + rise - 0.3, oz, r * 0.1, 1.5, r * 0.1, 0, stone);
+  g.place(
+    UNIT_CYL8,
+    ox,
+    domeY + rise - 0.3,
+    oz,
+    r * 0.1,
+    y0 + H - domeY - rise + 0.3,
+    r * 0.1,
+    0,
+    stone,
+  );
   if (lv === 2) return;
   const ring = glow(NEON.neonCyan.hex, 0.8); // 돔 테두리 야간 띠, 블룸 문턱 아래
   g.place(segs, ox, domeY - 0.4, oz, r * 1.01, 0.4, r * 1.01, 0, ring);
