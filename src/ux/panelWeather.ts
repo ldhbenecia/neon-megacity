@@ -1,31 +1,27 @@
 import type { Env } from '../core/types';
+import { WEATHER, WEATHERS, isWeather, weatherOf } from '../core/weather';
 import { segmentedArrows, type On } from './dom';
 
-export const RAIN_STEPS = [0, 0.35, 1] as const;
-
-export function rainStep(rain: number): number {
-  let best = 0;
-  RAIN_STEPS.forEach((v, i) => {
-    if (Math.abs(v - rain) < Math.abs((RAIN_STEPS[best] ?? 0) - rain)) best = i;
-  });
-  return best;
+export function weatherStep(env: Pick<Env, 'clearTarget' | 'rainTarget'>): number {
+  return WEATHERS.indexOf(weatherOf(env.clearTarget, env.rainTarget));
 }
 
-// 날씨 버튼은 env.rainTarget(ux 소유)만 쓰고, atmosphere가 env.rain을 그쪽으로 옮긴다.
+// 날씨 버튼은 ux 소유인 env.clearTarget과 rainTarget만 쓴다. lighting과 atmosphere가 clear와 rain을 그쪽으로 옮긴다
 export function wireWeather(env: Env, on: On, panel: HTMLElement | null): void {
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-rain]'));
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-weather]'));
   const render = (): void => {
-    const step = rainStep(env.rainTarget);
+    const step = weatherStep(env);
     buttons.forEach((b, i) => b.setAttribute('aria-checked', String(i === step)));
   };
   for (const b of buttons) {
     on(b, 'click', () => {
-      env.rainTarget = Number(b.dataset.rain ?? 0);
+      const w = b.dataset.weather ?? null;
+      if (!isWeather(w)) return;
+      env.clearTarget = WEATHER[w].clear;
+      env.rainTarget = WEATHER[w].rain;
       render();
     });
   }
-  segmentedArrows(on, panel?.querySelector('.segmented') ?? null, buttons, () =>
-    rainStep(env.rainTarget),
-  );
+  segmentedArrows(on, panel?.querySelector('.segmented') ?? null, buttons, () => weatherStep(env));
   render();
 }
