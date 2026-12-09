@@ -25,6 +25,7 @@ export interface DistrictSigns {
   banners?: boolean;
   alleyBlades?: boolean; // 홍대 골목 블레이드
   paint?: boolean; // 성수 창고 벽 페인트 글씨
+  campus?: boolean; // 마곡 연구소 크라운
 }
 
 const MIDTOWN: DistrictSigns = {
@@ -116,6 +117,7 @@ const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
 const QUIET_SANGGA: Partial<DistrictSigns> = { shopScale: 0.65, bladeScale: 0.5 };
 const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['guro', { tubeScale: 0.2, vtext: false, holos: false }],
+  ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
   ['dongjak', QUIET_SANGGA],
   ['seodaemun', QUIET_SANGGA],
   ['seongbuk', QUIET_SANGGA],
