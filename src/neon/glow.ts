@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ADDITIVE_TAIL, COMMON_PARS, PATH_PARS, neonMaterial, type NeonUniforms } from './glsl';
 import { NEON } from '../core/palette';
 import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './wallSigns';
+import { carModelGlsl } from './vehicleModels';
 
 // 후광 지름 상한(화면 짧은 변 비율): 가까이 ≤ HALO_NEAR_M, 멀리 ≥ HALO_FAR_M
 export const HALO_SCREEN_NEAR = 0.1;
@@ -52,6 +53,7 @@ const VERTEX = /* glsl */ `
   #define HALO_GROW_MAX_M 28.0
   #define DRONE_CYCLE ${DRONE_CYCLE.toFixed(1)}
   ${PATH_PARS}
+  ${carModelGlsl()}
   uniform float uMode;
   uniform vec3 uHead; uniform vec3 uTail; uniform vec3 uGlowA; uniform vec3 uGlowB;
   attribute vec4 iPos; attribute vec4 iColor; attribute vec4 iRect; attribute vec4 iParam;
@@ -171,36 +173,48 @@ const VERTEX = /* glsl */ `
       vec2 toCam = cameraPosition.xz - iPos.xz; // 반대편 물줄기는 틈으로 비치므로 흐리게
       vFade *= mix(0.2, 1.0, step(0.0, dot(outw, toCam)));
     } else if (uMode > 2.5) {
-      vec3 P; vec3 F; vec3 R; float fade;
-      vehicleFrame(P, F, R, fade);
-      vec3 world = P + F * position.x + vec3(0.0, position.y, 0.0) + R * position.z;
-      mvPosition = viewMatrix * vec4(world, 1.0);
-      float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), F);
-      vec3 col;
-      if (aKind < 0.5) {
-        col = uHead * (0.25 + 0.75 * smoothstep(-0.2, 0.6, facing));
-      } else if (aKind < 1.5) {
-        col = uTail * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -facing));
-      } else if (aKind < 2.5) {
-        col = uHead * 0.035 * uNight;
-      } else if (aKind < 3.5) {
-        col = mix(uGlowA, uGlowB, step(0.5, fract(iExtra.y * 0.618)));
+      float tag = floor(aKind / 10.0 + 0.01);
+      float kind = aKind - tag * 10.0;
+      vec3 col = vec3(0.0);
+      if (tag > 0.5 && abs(tag - 1.0 - carModelOf(iExtra.y)) > 0.5) {
+        mvPosition = vec4(0.0, 0.0, 1.0, 1.0); // 다른 차종의 라이트: 카메라 뒤로 보내 잘라낸다
       } else {
-        col = mix(uHead * 0.22, uGlowA * 0.45, step(0.7, fract(iExtra.y * 0.317)));
-      }
-      if (aKind < 1.5 || (aKind > 2.5 && aKind < 3.5)) {
-        float size = aKind > 2.5 ? 1.1 : (aKind < 0.5 ? 0.32 : 0.28);
+        vec3 P; vec3 F; vec3 R; float fade;
+        vehicleFrame(P, F, R, fade);
+        vec3 world = P + F * position.x + vec3(0.0, position.y, 0.0) + R * position.z;
+        mvPosition = viewMatrix * vec4(world, 1.0);
+        float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), F);
+        if (kind < 0.5 || (kind > 4.5 && kind < 5.5)) {
+          col = uHead * (0.25 + 0.75 * smoothstep(-0.2, 0.6, facing));
+        } else if (kind < 1.5 || kind > 5.5) {
+          col = uTail * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -facing));
+        } else if (kind < 2.5) {
+          col = uHead * 0.035 * uNight;
+        } else if (kind < 3.5) {
+          col = mix(uGlowA, uGlowB, step(0.5, fract(iExtra.y * 0.618)));
+        } else {
+          col = mix(uHead * 0.22, uGlowA * 0.45, step(0.7, fract(iExtra.y * 0.317)));
+        }
         float vd = -mvPosition.z;
-        float k = clamp(vd / 90.0, 1.0, 7.0);
-        float vFar = smoothstep(HALO_NEAR_M, HALO_FAR_M, vd); // 후광과 같은 화면 크기 상한
-        float vCap = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, vFar) * max(vd, 1.0)
-          / max(projectionMatrix[0][0], projectionMatrix[1][1]);
-        mvPosition.xy += aCorner * min(size * k, vCap);
-        col /= k;
+        float pxM = max(vd, 1.0) / max(projectionMatrix[0][0], projectionMatrix[1][1]); // 화면 높이 1당 m
+        if (kind > 4.5) {
+          vec3 along = (viewMatrix * vec4(R, 0.0)).xyz;
+          vec2 dir = length(along.xy) > 1e-4 ? normalize(along.xy) : vec2(1.0, 0.0);
+          mvPosition.xy += vec2(-dir.y, dir.x) * aCorner.y * max(0.06, 0.0016 * pxM); // 얇은 선, 멀어도 1~2 px
+          col *= 0.55;
+        } else if (kind < 1.5 || (kind > 2.5 && kind < 3.5)) {
+          float size = kind > 2.5 ? 1.1 : (kind < 0.5 ? 0.24 : 0.2);
+          float k = clamp(vd / 90.0, 1.0, 7.0);
+          float vFar = smoothstep(HALO_NEAR_M, HALO_FAR_M, vd); // 후광과 같은 화면 크기 상한
+          float vCap = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, vFar) * pxM;
+          mvPosition.xy += aCorner * min(size * k, vCap);
+          col /= k;
+        }
+        col *= fade;
       }
-      vCol = col * fade * mix(0.35, 1.0, uNight);
+      vCol = col * mix(0.35, 1.0, uNight);
       vUv = aCorner;
-      vKind = aKind;
+      vKind = aKind - floor(aKind / 10.0 + 0.01) * 10.0;
     } else {
       vec2 toCam = cameraPosition.xz - iPos.xz;
       float dist = length(toCam);
@@ -341,7 +355,9 @@ const FRAGMENT = /* glsl */ `
       gl_FragColor = vec4(col * a, 1.0);
     } else if (uMode > 2.5) {
       float a;
-      if (vKind > 3.5) {
+      if (vKind > 4.5) {
+        a = (1.0 - smoothstep(0.8, 1.0, abs(vUv.x))) * exp(-vUv.y * vUv.y * 2.5);
+      } else if (vKind > 3.5) {
         float pane = 1.0 - step(0.78, fract(vUv.x * 0.625));
         a = pane * smoothstep(0.0, 0.15, vUv.y) * (1.0 - smoothstep(0.85, 1.0, vUv.y));
       } else if (vKind > 1.5 && vKind < 2.5) {
