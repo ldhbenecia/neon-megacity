@@ -245,7 +245,7 @@ export type Corp = (typeof CORPS)[number];
 // 메가코어 구역별 메가타워 기업(높은 순). 실제 본사가 있는 동네 쪽으로 나눴다
 export const ZONE_CORPS: Readonly<Record<string, readonly Corp[]>> = {
   yongsan: ['CJ', '신세계', 'KT', '네이버', '카카오', '두산', '삼성'],
-  yeouido: ['한화', 'LG', 'SK', 'GS', '대한항공'],
+  yeouido: ['LG', 'SK', 'GS', '대한항공', '한화'], // 한화는 63빌딩(landmarks.ts). 고층 미디어 순서대로 붙는다
   jamsil: ['롯데', '쿠팡', '현대', '삼성', '포스코'],
 };
 

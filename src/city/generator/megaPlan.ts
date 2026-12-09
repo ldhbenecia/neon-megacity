@@ -1,5 +1,5 @@
 import { SKYLINE_PEAK } from '../constants';
-import { riverOffset, riverWidthAt } from '../river';
+import { YEOUIDO_PEAK } from '../districts';
 import type { Landmark, Vec2 } from '../types';
 
 interface TowerTier {
@@ -30,14 +30,14 @@ export const MEGA: Record<string, MegaPlan> = {
     landmark: 'yongsan-apex',
   },
   yeouido: {
-    peak: riverOffset(-1090, riverWidthAt(-1090) / 2 + 170),
+    peak: YEOUIDO_PEAK,
     tiers: [
-      { count: 1, h: [430, 430], size: [64, 70] },
-      { count: 4, h: [300, 360], size: [40, 44] },
-      { count: 18, h: [120, 220], size: [22, 28] },
+      { count: 1, h: [380, 380], size: [60, 66] }, // 파크원. 63빌딩(250 m)은 동쪽 끝 랜드마크로 따로 선다
+      { count: 3, h: [280, 340], size: [40, 44] }, // 동쪽 절반에만 서서 넷은 안 들어가는 시드가 있다
+      { count: 16, h: [120, 220], size: [22, 28] },
       { count: 12, h: [40, 100], size: [24, 36] },
     ],
-    landmark: 'yeouido-gold',
+    landmark: 'yeouido-parc1',
     clearing: { r: 160, maxH: 260 },
   },
   jamsil: {

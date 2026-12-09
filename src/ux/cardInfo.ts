@@ -67,6 +67,7 @@ export const LANDMARK_KO: Readonly<Record<string, string>> = {
   'jamsil-stadium': '경기장',
   'yongsan-apex': '초고층 업무',
   'yeouido-gold': '초고층 업무',
+  'yeouido-parc1': '초고층 업무',
   'jamsil-blade': '초고층 전망탑',
 };
 

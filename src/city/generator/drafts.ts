@@ -27,7 +27,7 @@ export interface Draft {
 const LANDMARK_ARCHETYPE: Partial<Record<LandmarkId, Archetype>> = {
   'yongsan-apex': 'setbackTower',
   'jamsil-blade': 'taperTower',
-  'yeouido-gold': 'setbackTower',
+  'yeouido-parc1': 'setbackTower',
   'namsan-mast': 'cylinderTower',
   palace: 'palaceHall',
 };
@@ -156,6 +156,7 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
       oz: 0,
       jitter: 0,
       landmark: def.id,
+      ...(def.corp ? { corp: def.corp } : {}),
     });
   }
   const lots = zoneLots.filter((l) => !l.landmark);
