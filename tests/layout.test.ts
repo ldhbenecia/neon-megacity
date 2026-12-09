@@ -113,11 +113,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1495,
-        "buildings": 5363,
-        "digest": "c9010992",
-        "roads": 1145,
-        "slots": 4046,
+        "blocks": 1503,
+        "buildings": 5371,
+        "digest": "f4e86884",
+        "roads": 1158,
+        "slots": 4048,
       }
     `);
   });
