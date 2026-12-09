@@ -6,6 +6,7 @@ import { GeoBuilder } from './builder';
 import { NullBuilder } from './lod';
 import { emitBuilding, industrialStacks } from './archetypes';
 import { namsanMast } from './landmarks';
+import { banpoIslands } from './landmarkForms/banpo-floating';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
 import { alleyRetaining, stair } from './street';
@@ -75,6 +76,13 @@ export function collectChunks(
       chunkAt(mx, mz).lod0.push((b) => alleyRetaining(b, r));
   }
   for (const l of LAYOUT.landmarks) {
+    if (l.id === 'banpo-floating') {
+      const c = chunkAt(l.x, l.z);
+      banpoIslands(c.l1, l, 1);
+      banpoIslands(c.l2, l, 2);
+      c.lod0.push((g) => banpoIslands(g, l, 0));
+      continue;
+    }
     if (l.id !== 'namsan-mast') continue;
     const c = chunkAt(l.x, l.z);
     const y0 = terrainHeight(l.x, l.z);
