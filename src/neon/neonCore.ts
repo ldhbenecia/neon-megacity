@@ -234,6 +234,15 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(drones);
     disposables.push(drones.geometry, drones.material as THREE.Material);
   });
+  let skyHolos: THREE.Mesh | null = null;
+  void import('./skyHolos').then(({ buildSkyHolos }) => {
+    if (disposed) return;
+    const built = buildSkyHolos(shared, L);
+    if (!built) return;
+    skyHolos = built.mesh;
+    group.add(skyHolos);
+    disposables.push(skyHolos.geometry, skyHolos.material as THREE.Material, built.texture);
+  });
   group.add(
     flats,
     tubeMesh,
@@ -353,6 +362,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
       if (ribbons) ribbons.visible = view.traffic && !lowFx && env.nightFactor > 0.45;
+      if (skyHolos) skyHolos.visible = view.holograms && !lowFx;
       if (drones) drones.visible = view.holograms && !lowFx && env.nightFactor > 0.45; // 낮에는 그리지 않음
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
