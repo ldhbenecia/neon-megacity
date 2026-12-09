@@ -80,7 +80,7 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
-import { EAST_EDGE_X, EDGE_ZONE_IDS, WEST_EDGE_X } from '../src/city/districts';
+import { EAST_EDGE_X, EDGE_ZONE_IDS, TEHERAN, WEST_EDGE_X, zoneExact } from '../src/city/districts';
 import { CORE_HALF_X } from '../src/city/constants';
 import { riverSweep } from '../src/city/generate';
 
@@ -115,7 +115,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1459,
         "buildings": 5397,
-        "digest": "514cf36",
+        "digest": "15a9ecc0",
         "roads": 1137,
         "slots": 3821,
       }
@@ -133,6 +133,42 @@ describe('layout v3: determinism', () => {
       expect(bl.id).toBe(i);
       for (const id of bl.buildingIds) expect(B[id]!.blockId).toBe(i);
     });
+  });
+});
+
+describe('zoneAt cache', () => {
+  it('agrees with the exact test around polygon corners and the 강남 axis cap', () => {
+    const probes: Vec2[] = [];
+    for (const zone of ZONES) {
+      if (zone.kind === 'riverside') continue;
+      for (const q of zone.polygon) probes.push(q);
+    }
+    probes.push(TEHERAN[0], TEHERAN[1], { x: 794, z: 412 });
+    let bad = 0;
+    for (const q of probes) {
+      for (let dx = -20; dx <= 20; dx += 1.3) {
+        for (let dz = -20; dz <= 20; dz += 1.3) {
+          if (zoneAt(q.x + dx, q.z + dz).id !== zoneExact(q.x + dx, q.z + dz).id) bad++;
+        }
+      }
+    }
+    expect(bad).toBe(0);
+  });
+});
+
+describe('fill zones', () => {
+  it('outline only their own side of the river, but sweep the old full grid', () => {
+    for (const [id, north] of [
+      ['fill-north', true],
+      ['fill-south', false],
+    ] as const) {
+      const z = LAYOUT.districts.find((d) => d.id === id)!;
+      for (const q of z.polygon) {
+        const dz = q.z - riverZ(q.x);
+        if (Math.abs(dz) > 1e-6) expect(dz < 0, `${id} ${q.x},${q.z}`).toBe(north);
+      }
+      expect(z.gridBounds?.length).toBe(4);
+    }
   });
 });
 

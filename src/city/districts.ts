@@ -150,6 +150,14 @@ const H = (min: number, max: number, tallShare = 0, tallMax = max): ZoneHeights 
 const yeouido = ISLANDS.find((i) => i.id === 'yeouido');
 if (!yeouido) throw new Error('yeouido island missing');
 
+// 채움 구역은 분류에서 남는 자리를 받는 마지막 구역이라 다각형은 윤곽일 뿐이다: 강 중심선에서 잘라 제 쪽만 덮는다
+function fillHalf(side: Side): Vec2[] {
+  const edge = side === 'north' ? -HALF_Z : HALF_Z;
+  const river: Vec2[] = [];
+  for (let x = -CORE_HALF_X; x <= CORE_HALF_X + 1e-6; x += 50) river.push({ x, z: riverZ(x) });
+  return [{ x: -CORE_HALF_X, z: edge }, { x: CORE_HALF_X, z: edge }, ...river.reverse()];
+}
+
 const DEFS: ZoneDef[] = [
   {
     id: 'namsan',
@@ -408,7 +416,8 @@ const DEFS: ZoneDef[] = [
     name: '강북권',
     nameEn: 'GANGBUK',
     side: 'north',
-    polygon: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
+    polygon: fillHalf('north'),
+    gridBounds: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
     gridAngle: -6 * DEG,
     origin: { x: 0, z: -900 },
     pitch: [72, 72],
@@ -686,7 +695,8 @@ const DEFS: ZoneDef[] = [
     name: '강남권',
     nameEn: 'GANGNAM',
     side: 'south',
-    polygon: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
+    polygon: fillHalf('south'),
+    gridBounds: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
     gridAngle: 6 * DEG,
     origin: { x: 0, z: 900 },
     pitch: [110, 110],
@@ -860,10 +870,34 @@ export function zoneAt(x: number, z: number): DistrictZone {
         break;
       }
     }
-    v = same ? c : MIXED;
+    v = same && !needsExact(i, k) ? c : MIXED;
     zoneGrid[idx] = v;
   }
   return v >= 0 ? (ZONES[v] as DistrictZone) : zoneExact(px, pz);
+}
+
+// 네 모서리가 같아도 셀 안에 다각형 꼭짓점이 있거나 강남 축 둘레 원호가 지나가면 경계가 셀 안을 파고든다
+let exactCells: Set<number> | null = null;
+
+function needsExact(i: number, k: number): boolean {
+  if (!exactCells) {
+    exactCells = new Set();
+    for (const zone of ZONES) {
+      if (zone.kind === 'riverside') continue;
+      for (const q of zone.polygon) {
+        const ci = Math.floor((q.x - ZC_X0) / ZONE_CELL);
+        const ck = Math.floor((q.z + HALF_Z) / ZONE_CELL);
+        if (ci >= 0 && ci < ZC_NX && ck >= 0 && ck < ZC_NZ) exactCells.add(ck * ZC_NX + ci);
+      }
+    }
+  }
+  if (exactCells.has(k * ZC_NX + i)) return true;
+  const c = { x: ZC_X0 + (i + 0.5) * ZONE_CELL, z: -HALF_Z + (k + 0.5) * ZONE_CELL };
+  const d = pointSegmentDistance(c, TEHERAN[0], TEHERAN[1]);
+  for (const bank of BANK_OF.values()) {
+    if (bank.avenueClear && Math.abs(d - bank.avenueClear) < ZONE_CELL * Math.SQRT1_2) return true;
+  }
+  return false;
 }
 
 let cornerGrid: Int16Array | null = null;
@@ -887,7 +921,7 @@ const CORNERS = [
 const ZONE_INDEX = new Map(ZONES.map((zn, i) => [zn, i]));
 const zoneIndex = (zn: DistrictZone): number => ZONE_INDEX.get(zn) as number;
 
-function zoneExact(x: number, z: number): DistrictZone {
+export function zoneExact(x: number, z: number): DistrictZone {
   CALLS.zoneExact++;
   const e = 1e-6;
   const south = !isNorthOfRiver(x, z);
