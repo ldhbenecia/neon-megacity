@@ -54,6 +54,7 @@ export function placeStreetHolos(
     const dir = rng.chance(0.5) ? 1 : -1;
     const x = s.x + Math.cos(s.rotY) * 2.8 * dir;
     const z = s.z - Math.sin(s.rotY) * 2.8 * dir;
+    if (!STREET_HOLO_KINDS.has(districtAt(x, z))) continue; // 기둥 옆 2.8 m가 구역 경계를 넘을 수 있다
     if (crowded(x, z)) continue;
     const y = s.y + sidewalkH + STREET_HOLO_LIFT + size / 2;
     const vol = signSolid('cyl', x, z, size / 2, size / 2, 0, y - size / 2, y + size / 2);

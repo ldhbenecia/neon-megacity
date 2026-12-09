@@ -1,9 +1,11 @@
 import type { PackedGeometry } from '../core/packedGeometry';
+import type { GreenbeltData } from '../terrain/greenbelt';
 import type { Layout } from './types';
 
 export interface TerrainPrebuilt {
   ground: PackedGeometry;
   channel: PackedGeometry;
+  greenbelt?: GreenbeltData; // terrain의 땅 쓰임 텍스처와 나무·송전탑 배치
 }
 
 export interface BuildingsPrebuilt {

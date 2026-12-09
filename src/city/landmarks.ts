@@ -58,9 +58,9 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     kind: 'cityGate',
     at: { x: 325, z: -665 },
     w: 26,
-    d: 12,
+    d: 23, // 옹성이 들어갈 깊이
     h: 14,
-    rotY: 0,
+    rotY: Math.PI / 2, // 옹성이 성 밖(동쪽)을 향함
     fallback: 'palaceHall',
   },
   {
