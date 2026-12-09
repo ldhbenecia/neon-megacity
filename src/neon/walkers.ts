@@ -1,0 +1,213 @@
+import { createRng } from '../core/random';
+import { mixHex } from '../core/color';
+import { MATERIAL, NEON } from '../core/palette';
+import { districtAt, terrainHeight, type Layout, type Road } from '../city/layout';
+import type { DistrictKind } from '../city/types';
+import { SIDEWALK } from '../city/constants';
+import { GridHash, segmentBounds } from '../city/spatial';
+import { crossingHalf } from '../buildings/roads';
+
+export const WALK = 0;
+export const CROSS = 1;
+
+export interface Walker {
+  kind: typeof WALK | typeof CROSS;
+  a: readonly [number, number, number];
+  b: readonly [number, number, number];
+  speed: number; // m/s
+  phase: number; // WALK: 왕복 위상 0..1, CROSS: 신호 주기 안의 시작 오프셋(초)
+  delay: number; // CROSS: 초록불 뒤 출발까지(초)
+  act: number; // 0..1, 시간대 혼잡도보다 작으면 보인다
+  color: number;
+  umbrella: number;
+}
+
+export const SIGNAL_PERIOD = 48; // s, 횡단보도 신호 한 주기
+const SIDEWALK_H = 0.15;
+
+const WEIGHT: Partial<Record<DistrictKind, number>> = {
+  core: 1,
+  midtown: 1,
+  megacore: 1,
+  sangga: 1,
+  nightlife: 1,
+  corridor: 0.7,
+  oldtown: 0.6,
+  brick: 0.5,
+  apartment: 0.25,
+  riverside: 0.2,
+  hillside: 0.08,
+  industrial: 0.06,
+};
+
+const CLOTHES: readonly number[] = [
+  MATERIAL.facadeDark,
+  MATERIAL.facadeLight,
+  MATERIAL.bracing,
+  MATERIAL.retainingWall,
+  mixHex(MATERIAL.facadeDark, NEON.neonRed.hex, 0.25),
+  mixHex(MATERIAL.facadeDark, NEON.neonCyan.hex, 0.2),
+  mixHex(MATERIAL.facadeLight, NEON.neonAmber.hex, 0.2),
+  mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.5),
+];
+const UMBRELLAS: readonly number[] = [
+  mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.7), // 편의점 투명 우산
+  MATERIAL.facadeDark,
+  mixHex(MATERIAL.facadeDark, NEON.neonMagenta.hex, 0.3),
+  mixHex(MATERIAL.facadeDark, NEON.neonTeal.hex, 0.3),
+];
+
+// 0 = 자정, 0.5 = 정오. 저녁(18~22시)이 가장 붐비고 새벽이 가장 한산하다
+export function crowdAt(t: number): number {
+  const h = (((t % 1) + 1) % 1) * 24;
+  const keys: readonly (readonly [number, number])[] = [
+    [0, 0.25],
+    [3, 0.08],
+    [6, 0.15],
+    [8, 0.6],
+    [12, 0.65],
+    [17, 0.75],
+    [20, 1],
+    [22, 0.8],
+    [24, 0.25],
+  ];
+  for (let i = 1; i < keys.length; i++) {
+    const [h1, v1] = keys[i] as readonly [number, number];
+    const [h0, v0] = keys[i - 1] as readonly [number, number];
+    if (h <= h1) return v0 + ((v1 - v0) * (h - h0)) / (h1 - h0);
+  }
+  return 0.25;
+}
+
+function crossT(r: Road, o: Road): number | null {
+  const rx = r.b.x - r.a.x;
+  const rz = r.b.z - r.a.z;
+  const sx = o.b.x - o.a.x;
+  const sz = o.b.z - o.a.z;
+  const den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((o.a.x - r.a.x) * sz - (o.a.z - r.a.z) * sx) / den;
+  const u = ((o.a.x - r.a.x) * rz - (o.a.z - r.a.z) * rx) / den;
+  if (t < -0.02 || t > 1.02 || u < -0.02 || u > 1.02) return null;
+  return t;
+}
+
+export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
+  const rng = createRng(seed);
+  const roads = L.roads.filter((r) => r.kind === 'arterial' || r.kind === 'street');
+  const grid = new GridHash();
+  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, 2)));
+  const out: Walker[] = [];
+  const look = (): Pick<Walker, 'act' | 'color' | 'umbrella'> => ({
+    act: rng.next(),
+    color: rng.pick(CLOTHES),
+    umbrella: rng.pick(UMBRELLAS),
+  });
+  for (const r of roads) {
+    const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+    if (len < 12) continue;
+    const district = districtAt((r.a.x + r.b.x) / 2, (r.a.z + r.b.z) / 2);
+    const w = WEIGHT[district] ?? 0.15;
+    const walk = SIDEWALK[district] ?? 2;
+    const dx = (r.b.x - r.a.x) / len;
+    const dz = (r.b.z - r.a.z) / len;
+    const px = -dz;
+    const pz = dx;
+    const hw = r.width / 2;
+    const P = (s: number, l: number): [number, number, number] => {
+      const x = r.a.x + dx * s + px * l;
+      const z = r.a.z + dz * s + pz * l;
+      return [x, terrainHeight(x, z) + SIDEWALK_H, z];
+    };
+    const cuts: [number, number][] = [];
+    for (const id of grid.query(segmentBounds(r.a, r.b, 2))) {
+      const o = roads[id];
+      if (!o || o === r) continue;
+      const t = crossT(r, o);
+      if (t === null) continue;
+      const h = crossingHalf(r, o);
+      cuts.push([t * len - h, t * len + h]);
+    }
+    cuts.sort((p, q) => p[0] - q[0]);
+    const free: [number, number][] = [];
+    let cur = 0;
+    for (const [a, b] of cuts) {
+      if (a > cur) free.push([cur, a]);
+      cur = Math.max(cur, b);
+    }
+    if (cur < len) free.push([cur, len]);
+    for (const [f0, f1] of free) {
+      const span = f1 - f0;
+      if (span < 10) continue;
+      for (const side of [-1, 1]) {
+        const n = Math.floor((span / 12) * w * rng.range(0.6, 1.2));
+        for (let k = 0; k < n; k++) {
+          const lane = side * (hw + Math.min(walk, 4) * rng.range(0.3, 0.75) + 0.2);
+          out.push({
+            kind: WALK,
+            a: P(f0 + 1.5, lane),
+            b: P(f1 - 1.5, lane),
+            speed: rng.range(1.0, 1.6),
+            phase: rng.next(),
+            delay: 0,
+            ...look(),
+          });
+        }
+      }
+      for (const [edge, dir] of [
+        [f0, 1],
+        [f1, -1],
+      ] as const) {
+        if (edge <= 0.01 || edge >= len - 0.01 || w < 0.45) continue;
+        const signal = rng.range(0, SIGNAL_PERIOD);
+        const n = Math.round(rng.range(2, 5) * w);
+        for (let k = 0; k < n; k++) {
+          const s = edge + dir * rng.range(1.2, 3.0);
+          const start = rng.chance(0.5) ? -1 : 1;
+          out.push({
+            kind: CROSS,
+            a: P(s, start * (hw + rng.range(0.6, 1.6))),
+            b: P(s + rng.range(-0.6, 0.6), -start * (hw + rng.range(0.6, 1.6))),
+            speed: rng.range(1.1, 1.5),
+            phase: signal,
+            delay: rng.range(0, 2.5),
+            ...look(),
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// 카메라가 칸을 옮길 때만 가까운 순서로 다시 고른다. 프레임마다 돌리지 않는다
+export class WalkerIndex {
+  private grid = new GridHash(48);
+  constructor(readonly walkers: readonly Walker[]) {
+    walkers.forEach((w, i) => {
+      const x = (w.a[0] + w.b[0]) / 2;
+      const z = (w.a[2] + w.b[2]) / 2;
+      const r = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / 2;
+      this.grid.insert(i, { minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r });
+    });
+  }
+
+  near(x: number, z: number, radius: number, max: number): number[] {
+    const hits = this.grid.query({
+      minX: x - radius,
+      minZ: z - radius,
+      maxX: x + radius,
+      maxZ: z + radius,
+    });
+    const d = new Map<number, number>();
+    for (const i of hits) {
+      const w = this.walkers[i];
+      if (!w) continue;
+      const mx = (w.a[0] + w.b[0]) / 2;
+      const mz = (w.a[2] + w.b[2]) / 2;
+      const dist = Math.hypot(mx - x, mz - z) - Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / 2;
+      if (dist <= radius) d.set(i, dist);
+    }
+    return [...d.keys()].sort((p, q) => (d.get(p) ?? 0) - (d.get(q) ?? 0) || p - q).slice(0, max);
+  }
+}
