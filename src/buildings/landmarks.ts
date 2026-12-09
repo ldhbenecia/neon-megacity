@@ -13,6 +13,7 @@ import {
   type V3,
 } from './builder';
 import { gateTower, wash } from './gyeongbok';
+import { jongnoTower } from './landmarkForms/jongno-tower';
 import { band, glow, plain, rectOutline, walls, type Outline, type P2 } from './shapes';
 import { SEOUL_COLORS, frame } from './seoul';
 
@@ -52,6 +53,9 @@ export function emitLandmark(
       return true;
     case 'yeouido-gold':
       yeouidoSlab(c);
+      return true;
+    case 'jongno-tower':
+      jongnoTower(g, spec, wall, roof, lv);
       return true;
     default:
       return false;
