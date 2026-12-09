@@ -20,8 +20,9 @@ import { DECK_THICKNESS } from './profile';
 // 아래면, 교각, 고가 노면은 가로등과 창 빛을 못 받아 1배면 해질녘에 검게 떨어진다. 3배도 지상 도로보다 밝지 않다.
 const INFRA_FILL = 3;
 
-function toGeometry(m: MeshData): THREE.BufferGeometry {
+function toGeometry(m: MeshData, pulse = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
+  if (pulse) g.setAttribute('pulse', new THREE.Float32BufferAttribute(m.pulses, 1));
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(m.normals, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(m.colors, 3));
@@ -75,12 +76,37 @@ const FAR_EMISSIVE_CALL = /* glsl */ `
 #include <fog_fragment>`;
 
 // 먼 조명이 bloom 덩어리 대신 가는 점과 선으로 남게 한다. post가 없는 ci에서는 조금 어두워질 뿐이다.
-function farEmissiveBasic(params: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+const PULSE_VERTEX = /* glsl */ `
+attribute float pulse;
+varying float vPulse;
+void main() {
+  vPulse = pulse;`;
+const PULSE_FRAGMENT = /* glsl */ `
+if ( vPulse > 0.0 ) gl_FragColor.rgb *= 0.35 + 0.65 * ( 0.5 + 0.5 * sin( uInfraTime * 1.7 - vPulse ) );
+${FAR_EMISSIVE_CALL}`; // pulse 0은 고정 밝기
+
+function farEmissiveBasic(
+  params: THREE.MeshBasicMaterialParameters,
+  time?: { value: number },
+): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, ...params });
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${FAR_EMISSIVE_GLSL}\nvoid main() {`)
-      .replace('#include <fog_fragment>', FAR_EMISSIVE_CALL);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'void main() {',
+      `${FAR_EMISSIVE_GLSL}\nvoid main() {`,
+    );
+    if (time) {
+      shader.uniforms.uInfraTime = time;
+      shader.vertexShader = shader.vertexShader.replace('void main() {', PULSE_VERTEX);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float uInfraTime;\nvarying float vPulse;\nvoid main() {')
+        .replace('#include <fog_fragment>', PULSE_FRAGMENT);
+    } else {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        FAR_EMISSIVE_CALL,
+      );
+    }
     applyEmissiveFog(shader);
   };
   return m;
@@ -151,7 +177,7 @@ function buildDetail(
     datas.forEach((m, i) => {
       let id = -1;
       if (m.vertexCount > 0) {
-        const g = toGeometry(m);
+        const g = toGeometry(m, key === 'glow');
         id = batch.addInstance(batch.addGeometry(g));
         g.dispose();
       }
@@ -174,11 +200,17 @@ export function init(ctx: Ctx): CityModuleInstance {
   const parts = buildInfra(L, infraColors(), ctx.env.quality !== 'ci');
 
   const group = new THREE.Group();
+  const infraTime = { value: 0 };
   group.name = 'infra';
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
-  const mesh = (data: MeshData, material: THREE.Material, name: string): THREE.Mesh => {
-    const g = toGeometry(data);
+  const mesh = (
+    data: MeshData,
+    material: THREE.Material,
+    name: string,
+    pulse = false,
+  ): THREE.Mesh => {
+    const g = toGeometry(data, pulse);
     geometries.push(g);
     materials.push(material);
     const m = new THREE.Mesh(g, material);
@@ -212,8 +244,8 @@ export function init(ctx: Ctx): CityModuleInstance {
   const paint = mesh(parts.markings, paintMat, 'infra-paint');
   paint.receiveShadow = true;
 
-  const glowMat = farEmissiveBasic({});
-  const glow = mesh(parts.glow, glowMat, 'infra-glow');
+  const glowMat = farEmissiveBasic({}, infraTime);
+  const glow = mesh(parts.glow, glowMat, 'infra-glow', true);
 
   // 가산 재질은 fogColor로 섞으면 회색 판이 더해지므로 검정으로 페이드한다.
   const washMat = new THREE.MeshBasicMaterial({
@@ -378,7 +410,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     paintMat,
   ] as THREE.MeshStandardMaterial[];
   return {
-    update() {
+    update(_dt, elapsed) {
+      infraTime.value = elapsed;
       if (lod) refreshDetail(false);
       const day = DAY_LIGHTS + (1 - DAY_LIGHTS) * ctx.env.nightFactor;
       const gain = ctx.env.neonGain * ctx.env.powerOn * settings.gain * day;

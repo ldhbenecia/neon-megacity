@@ -7,6 +7,8 @@ const CABLES = 8; // 주탑 하나의 한쪽 면, 한 방향
 const RING_SEGMENTS = 16;
 const RING_R = 4; // m
 const PYLON_H = 60; // 레이아웃에 높이가 없을 때 데크 위 주탑 높이(m)
+const LEG_STEPS = 6;
+const CABLE_STEPS = 5;
 
 export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const H = b.structureH > 0 ? b.structureH : PYLON_H;
@@ -22,6 +24,22 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
       const foot = P(sgn * legL, under - 2);
       const head = P(sgn * 1.2, apex - 8);
       parts.concrete.beam(foot, head, 2.4, 3.2, c.concrete, f.u);
+      const leg = sub(head, foot); // 다리 양 모서리의 발광 윤곽, 위로 오르는 물결
+      for (const e of [-1.25, 1.25]) {
+        const edge = scale(f.u, e);
+        for (let k = 0; k < LEG_STEPS; k++) {
+          parts.glow.withPulse(1 + k * 0.55, () => {
+            parts.glow.beam(
+              add(foot, add(edge, scale(leg, k / LEG_STEPS))),
+              add(foot, add(edge, scale(leg, (k + 1) / LEG_STEPS))),
+              0.12,
+              0.12,
+              c.pylonEdge,
+              f.u,
+            );
+          });
+        }
+      }
       const along = sub(head, foot);
       const out = norm([
         f.v[0] * sgn * along[1],
@@ -64,8 +82,21 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
           const top = P(sgn * 0.7, yTop, dir * 0.9);
           const deck = P(sgn * (b.width / 2 - 0.6), b.deckY + 0.3, dir * d);
           parts.steel.beam(top, deck, 0.22, 0.22, c.archSteel);
-          if (k % 2 === 0) continue;
           const span = sub(deck, top);
+          if (k % 2 === 0) {
+            for (let j = 0; j < CABLE_STEPS; j++) {
+              parts.glow.withPulse(1 + k * 0.3 + (CABLE_STEPS - j) * 0.6, () => {
+                parts.glow.beam(
+                  add(top, scale(span, j / CABLE_STEPS)),
+                  add(top, scale(span, (j + 1) / CABLE_STEPS)),
+                  0.07,
+                  0.07,
+                  c.cableLine,
+                );
+              });
+            }
+            continue;
+          }
           const n = Math.floor(len(span) / 12);
           for (let j = 1; j < n; j++) {
             parts.points.push({
