@@ -38,7 +38,7 @@ import {
   type StripSlice,
 } from '../src/terrain/shape';
 import { buildChannel } from '../src/terrain/channel';
-import { buildGround, mountainSplit } from '../src/terrain/ground';
+import { buildGround, mergeFlatCells, mountainSplit } from '../src/terrain/ground';
 import { forestMask } from '../src/terrain/forest';
 import { FORM_REACH } from '../src/terrain/peakForms';
 import { shadeValleys, valleyShade } from '../src/terrain/groundColor';
@@ -316,6 +316,48 @@ describe('ground grid', () => {
     }
     expect(down).toBe(0);
   }, 20_000);
+
+  it('merging flat cells keeps the covered area and the surface, with far fewer triangles', () => {
+    const full = buildGround(false);
+    const merged = buildGround();
+    const stats = (g: THREE.BufferGeometry) => {
+      const pos = g.getAttribute('position');
+      const index = g.getIndex()!;
+      let area = 0;
+      for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+        const ux = pos.getX(b) - pos.getX(a);
+        const uz = pos.getZ(b) - pos.getZ(a);
+        const vx = pos.getX(c) - pos.getX(a);
+        const vz = pos.getZ(c) - pos.getZ(a);
+        area += Math.abs(ux * vz - uz * vx) / 2;
+      }
+      return { tris: index.count / 3, area };
+    };
+    const f = stats(full);
+    const m = stats(merged);
+    expect(Math.abs(m.area - f.area) / f.area).toBeLessThan(1e-6);
+    expect(m.tris).toBeLessThan(f.tris * 0.8);
+    // 합친 묶음 안쪽 정점은 버려지고, 남은 정점의 위치와 색은 그대로다.
+    expect(merged.getAttribute('position').array).toEqual(full.getAttribute('position').array);
+    expect(merged.getAttribute('color').array).toEqual(full.getAttribute('color').array);
+  }, 30_000);
+
+  it('mergeFlatCells joins aligned uniform blocks only', () => {
+    const nx = 9;
+    const h = new Float32Array(nx * nx);
+    h[2 * nx + 6] = 1; // 한 정점만 솟은 격자
+    const { blocks, covered } = mergeFlatCells(
+      nx,
+      nx,
+      () => true,
+      (a, k) => h[a] === h[k],
+    );
+    expect(blocks).toContainEqual([0, 0, 4]);
+    expect(blocks.some(([i, j, n]) => i <= 6 && i + n >= 6 && j <= 2 && j + n >= 2)).toBe(false);
+    expect(covered[0]).toBe(1);
+    expect(covered[1 * 8 + 5]).toBe(0);
+  });
 
   it('split mountain cells and coarse cells share their edges exactly (no cracks)', () => {
     const g = buildGround();
