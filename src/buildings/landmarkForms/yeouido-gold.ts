@@ -11,7 +11,7 @@ export function yeouidoGold(c: LandmarkCtx): void {
   const { spec, g, lv } = c;
   const H = spec.h;
   const y0 = spec.baseY;
-  const T0 = spec.d * 0.36;
+  const T0 = Math.min(spec.d * 0.7, spec.w * 0.36); // 정사각 부지든 긴 부지든 판 비율이 약 1:2.7
   const e0 = T0 * 0.3;
   const L0 = spec.w * 0.96 - 2 * e0;
   const bodyH = H * 0.9;
