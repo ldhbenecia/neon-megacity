@@ -121,31 +121,22 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
 ];
 
+// 하늘의 비행 차량은 대부분 멀리 보이므로 선체 하나(44 삼각형)
 export const FLYER_HULLS: readonly HullSpec[] = [
   {
     len: 6,
-    wid: 2.4,
+    wid: 2.6,
     hgt: 1.15,
     base: -0.5,
     stations: [
-      { x: -3, w: 0.5, h: 0.45, lift: 0.3 },
-      { x: -2.1, w: 0.92, h: 0.85, lift: 0.06 },
-      { x: 1.2, w: 1, h: 1, lift: 0 },
+      { x: -3, w: 0.55, h: 0.5, lift: 0.28 },
+      { x: 0.6, w: 1, h: 1, lift: 0 },
       { x: 3, w: 0.5, h: 0.5, lift: 0.22 },
     ],
     glass: [2, 3, 4],
     glassFrom: 1,
-    glassTo: 3,
+    glassTo: 2,
   },
-  ...[-1.75, 1.75].map((z): HullSpec => ({
-    len: 4,
-    wid: 0.75,
-    hgt: 0.55,
-    base: -0.45,
-    z,
-    stations: ends(2, 0.6, 0.6, 0.6, 0.2),
-    glass: [],
-  })),
 ];
 
 export function carModel(seed: number): number {

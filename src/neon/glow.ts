@@ -176,7 +176,8 @@ const VERTEX = /* glsl */ `
       vec3 P; vec3 F; vec3 R; float fade;
       vehicleFrame(P, F, R, fade);
       vec3 lp = position * iDim + aAbs; // 차 불빛은 단위 차 기준
-      if (uVehNear > 0.0 && distance(cameraPosition, P) > uVehNear) fade = 0.0;
+      float camP = distance(cameraPosition, P);
+      if (uVehNear > 0.0 ? camP > uVehNear : (uVehNear < 0.0 && camP < -uVehNear)) fade = 0.0;
       vec3 world = P + F * lp.x + vec3(0.0, lp.y, 0.0) + R * lp.z;
       mvPosition = viewMatrix * vec4(world, 1.0);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), F);

@@ -57,6 +57,6 @@ describe('2088 vehicle models', () => {
 
   it('stays within a small triangle budget per vehicle', () => {
     for (const m of CAR_MODELS) expect(faces(m.hulls).length).toBeLessThanOrEqual(96);
-    expect(faces(FLYER_HULLS).length).toBeLessThanOrEqual(200);
+    expect(faces(FLYER_HULLS).length).toBeLessThanOrEqual(48); // 옛 상자 4개와 같은 수준
   });
 });

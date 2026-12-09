@@ -119,7 +119,7 @@ const lightDim = (v: Vehicle): Dim => {
 
 // 차 불빛은 단위 차(길이·높이·폭 1)에 iDim을 곱하고 aAbs(m)를 더한다. 비행 차량은 iDim 1, aAbs 없음
 // 5, 6은 전조등과 후미등 라이트 바: 가로는 월드 길이, 두께는 화면에서 최소 굵기를 지킨다
-function lightGeometry(set: 'carFar' | 'carBars' | 'flyer'): THREE.BufferGeometry {
+function lightGeometry(set: 'carFar' | 'carNear' | 'flyer'): THREE.BufferGeometry {
   const pos: number[] = [];
   const abs: number[] = [];
   const corner: number[] = [];
@@ -174,17 +174,17 @@ function lightGeometry(set: 'carFar' | 'carBars' | 'flyer'): THREE.BufferGeometr
       sprite(front, 0.05, z, 0, 0);
       sprite(-front, 0.05, z, 0, 1);
     }
-    bar(front, 0.1, h.wid * 0.4, 0, 0, 5);
-    bar(-front, 0.1, h.wid * 0.42, 0, 0, 6);
     sprite(0, -0.75, 0, 0, 3);
-  } else if (set === 'carBars') {
-    bar(0.5, 1, 0.4, 0.04, 0.05, 5);
-    bar(-0.5, 1, 0.42, -0.04, 0.05, 6);
+  } else if (set === 'carFar') {
+    sprite(0.5, 1, 0, 0.04, 0); // 멀리서는 두 등이 한 점으로 보인다
+    sprite(-0.5, 1, 0, -0.04, 1);
   } else {
     for (const z of [-0.36, 0.36]) {
       sprite(0.5, 1, z, 0.04, 0);
       sprite(-0.5, 1, z, -0.04, 1);
     }
+    bar(0.5, 1, 0.4, 0.04, 0.05, 5);
+    bar(-0.5, 1, 0.42, -0.04, 0.05, 6);
     quad(
       [
         [0.5, 0, 0, 0.24, 0.06, -1.4, 0, -1.4 / 2.6],
@@ -265,7 +265,7 @@ export function trainCars(trains: readonly Vehicle[], paths: readonly Path[]): V
 function lightMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
-  nearOnly = 0, // m, 0이면 거리 제한 없음
+  nearOnly = 0, // m, 0이면 거리 제한 없음, 음수면 그 거리 밖만
 ): THREE.ShaderMaterial {
   return glowMaterial(shared, GlowMode.vehicle, {
     uniforms: {
@@ -398,7 +398,8 @@ export function buildTraffic(
   const bmFar = bodyMaterial(shared, tex, 2);
   const lm = lightMaterial(shared, tex);
   const lmNear = lightMaterial(shared, tex, NEAR_R);
-  disposables.push(bm, bmNear, bmFar, lm, lmNear);
+  const lmFar = lightMaterial(shared, tex, -NEAR_R);
+  disposables.push(bm, bmNear, bmFar, lm, lmNear, lmFar);
   const addMesh = (
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
@@ -455,15 +456,15 @@ export function buildTraffic(
     const paint = (v: Vehicle): number => carPaint(v.seed);
     lightsAll = pack(paths, cars, paint, lightDim);
     bodiesAll = pack(paths, cars, paint, bodyDim);
-    const fl = addMesh(lightGeometry('carFar'), lm, 'car-lights', true);
+    const fl = addMesh(lightGeometry('carFar'), lmFar, 'car-far-lights', true);
     attach(fl, lightsAll, cars.length);
     const fb = addMesh(farBoxGeometry(), bmFar, 'car-far-bodies');
     attach(fb, bodiesAll, cars.length);
     scaled.push({ geo: fl, n: cars.length }, { geo: fb, n: cars.length });
-    const bars = addMesh(lightGeometry('carBars'), lmNear, 'car-near-bars', true);
-    const barData = emptyPacked(NEAR_MAX);
-    attach(bars, barData, 0, true);
-    nearMeshes.push({ geo: bars, data: barData, model: -1 });
+    const nearLights = addMesh(lightGeometry('carNear'), lmNear, 'car-near-lights', true);
+    const nearLightData = emptyPacked(NEAR_MAX);
+    attach(nearLights, nearLightData, 0, true);
+    nearMeshes.push({ geo: nearLights, data: nearLightData, model: -1 });
     CAR_MODELS.forEach((m, mi) => {
       const geo = addMesh(hullGeometry(m.hulls), bmNear, `car-${m.name}-bodies`);
       const data = emptyPacked(NEAR_MAX);
@@ -533,7 +534,7 @@ export function buildTraffic(
       if (!camera || !nearMeshes.length) return;
       since += dt;
       camera.getWorldPosition(cam);
-      if (since < 0.25 && cam.distanceToSquared(last) < 20 * 20) return; // 여유 NEAR_MARGIN 안
+      if (since < 0.25 && cam.distanceToSquared(last) < 15 * 15) return; // 여유 NEAR_MARGIN 안
       since = 0;
       last.copy(cam);
       refreshNear(Math.round(cars.length * current));

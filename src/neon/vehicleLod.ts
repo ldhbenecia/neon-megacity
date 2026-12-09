@@ -1,8 +1,8 @@
 import { pathPoint, type Path, type Vehicle } from './lanes';
 
-export const NEAR_R = 120; // m, 이 안의 차만 새 모델과 라이트 바로 그린다
-export const NEAR_MARGIN = 40; // m, 목록을 고르는 사이 차와 카메라가 움직이는 여유
-export const NEAR_MAX = 480;
+export const NEAR_R = 90; // m, 이 안의 차만 새 모델과 라이트 바로 그린다
+export const NEAR_MARGIN = 30; // m, 목록을 고르는 사이 차와 카메라가 움직이는 여유
+export const NEAR_MAX = 240;
 
 // 셰이더 vehicleFrame과 같은 식(차선 옆 밀림은 여유로 덮는다)
 export function carPosition(
