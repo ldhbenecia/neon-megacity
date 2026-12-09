@@ -552,6 +552,21 @@ each such PR reports its initial JS, triangles, draw calls and frame time, and w
 frame does not need (holograms, drone shows, far detail) goes into lazy chunks. `npm run size`
 warns above 350 KB and fails above 400 KB.
 
+**Update (neon boot chunk).** At 350.0 KB on main 8860e51 the neon implementation moved to its
+own chunk (`src/neon/neonCore.ts`, 37.4 KB gzip); `src/neon/index.ts` is a shell that starts the
+`import()` when the app chunk is evaluated, so the fetch runs beside the city worker, not after it.
+`main.ts` already waits for `awaitPrebuilt(name)` before each module's init, and the shell
+registers its download there (`provideBootChunk`), so neon is always initialised before
+`__city.powered`, in the same order as before. A failed download is retried once (same as the UI
+chunk; Chromium may answer the retry from its failed-module cache), then the city boots without
+neon and logs a warning. This is not a saving in bytes: `npm run size` lists the chunk as `boot`
+and prints `boot-parallel` (initial + boot) on its own line; the 350 KB target still applies to
+initial only. Measured with `npm run perf` on the M4 (18 scenarios, medians): initial 349.1 →
+310.8 KB, initial + boot 348.2 KB; setup 81 → 56 ms, neon init 413 → 307 ms, compile 252 → 188 ms,
+first frame 69 → 45 ms, interactive (power-on) 3030 → 2239 ms. Two runs only, so the absolute
+gain is noisy, but no stage got slower. The earlier "dropped" verdict above was for lazy chunks
+fetched at their own boot stage; this one is fetched at evaluation time.
+
 ## Asset budget (external files)
 
 External models, textures and fonts are allowed (CLAUDE.md): files under `public/assets/`, each

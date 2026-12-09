@@ -46,10 +46,28 @@ export interface InfraColors {
   skylight: RGB;
   coreGlass: RGB;
   coreLine: RGB;
+  collarCyan: RGB;
+  collarAmber: RGB;
+  collarMagenta: RGB;
+  collarWhite: RGB;
+  podCyan: RGB;
+  podAmber: RGB;
+  podMagenta: RGB;
+  podWhite: RGB;
+  jacket: RGB;
+  gantry: RGB;
+  gantryLine: RGB;
+  workLamp: RGB;
+  pylonEdge: RGB;
+  cableLine: RGB;
+  freightEdge: RGB;
+  freightLane: RGB;
 }
 
 const GUIDEWAY = 0x9fabb2;
 const CORE_GLASS = 0x0d171c;
+const JACKET = 0x5a6468; // 풍화한 재킷 강재
+const GANTRY = 0xb89a2a; // 안전 노랑
 
 function mix(a: RGB, b: RGB): RGB {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -97,5 +115,21 @@ export function infraColors(): InfraColors {
     skylight: lin(NEON.neonCyan.hex, 1.4),
     coreGlass: lin(CORE_GLASS),
     coreLine: lin(NEON.neonCyan.hex, 2.2),
+    collarCyan: lin(NEON.neonCyan.hex, 2.2),
+    collarAmber: lin(NEON.neonAmber.hex, 2),
+    collarMagenta: lin(NEON.neonMagenta.hex, 2),
+    collarWhite: lin(NEON.neonWhite.hex, 1.6),
+    podCyan: lin(NEON.neonCyan.hex, 2.5),
+    podAmber: lin(NEON.neonAmber.hex, 2.5),
+    podMagenta: lin(NEON.neonMagenta.hex, 2.5),
+    podWhite: lin(NEON.neonWhite.hex, 2),
+    jacket: lin(JACKET),
+    gantry: lin(GANTRY),
+    gantryLine: lin(NEON.neonAmber.hex, 1.8),
+    workLamp: lin(NEON.neonWhite.hex, 2.4),
+    pylonEdge: lin(NEON.neonCyan.hex, 2),
+    cableLine: lin(NEON.neonWhite.hex, 1.2),
+    freightEdge: lin(NEON.neonTeal.hex, 1.3), // 가려지는 아래층 방음벽 띠를 잇는다
+    freightLane: lin(NEON.neonAmber.hex, 1.8),
   };
 }
