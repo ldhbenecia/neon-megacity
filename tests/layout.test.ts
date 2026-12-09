@@ -78,6 +78,7 @@ import {
 } from '../src/city/math';
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
+import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
 
 const EPS = 1e-6;
 const B = LAYOUT.buildings;
@@ -110,7 +111,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1387,
         "buildings": 5380,
-        "digest": "d3342d67",
+        "digest": "79f8534c",
         "roads": 1120,
         "slots": 3314,
       }
@@ -128,6 +129,45 @@ describe('layout v3: determinism', () => {
       expect(bl.id).toBe(i);
       for (const id of bl.buildingIds) expect(B[id]!.blockId).toBe(i);
     });
+  });
+});
+
+describe('layout v3: real names', () => {
+  it('gives every mega tower a real corp from its zone list, landmark towers included', () => {
+    const corp = (id: string) => B.find((b) => b.tags.landmark === id)?.tags.corp;
+    expect(corp('jamsil-blade')).toBe('롯데');
+    expect(corp('yeouido-gold')).toBe('한화');
+    for (const b of B.filter((x) => x.tags.corp)) {
+      expect(CORPS).toContain(b.tags.corp);
+      expect(ZONE_CORPS[b.zoneId]).toContain(b.tags.corp);
+    }
+    const zonesOf = new Map<string, Set<string>>();
+    for (const b of B.filter((x) => x.tags.corp)) {
+      const c = b.tags.corp as string;
+      zonesOf.set(c, (zonesOf.get(c) ?? new Set()).add(b.zoneId));
+    }
+    for (const [c, zones] of zonesOf) expect(zones.size, c).toBeLessThan(3);
+  });
+
+  it('names landmarks after the real buildings', () => {
+    const name = (id: string) => LAYOUT.landmarks.find((l) => l.id === id)?.name;
+    expect(name('jamsil-blade')).toBe('롯데월드타워');
+    expect(name('yeouido-gold')).toBe('63빌딩');
+    expect(name('dongdaemun-plaza')).toBe('DDP');
+    expect(name('yeongdong-hall')).toBe('코엑스');
+    expect(name('namsan-mast')).toBe('N서울타워');
+  });
+
+  it('names apartment complexes with a Seoul apartment brand', () => {
+    const complexes = new Set(B.map((b) => b.tags.complex).filter((c): c is string => !!c));
+    expect(complexes.size).toBeGreaterThan(0);
+    for (const c of complexes) {
+      expect(
+        APT_BRANDS.some((brand) => c.includes(brand)),
+        c,
+      ).toBe(true);
+      expect(c).toMatch(/\d+단지$/u);
+    }
   });
 });
 
@@ -865,7 +905,7 @@ describe('layout v3: building names', () => {
     expect(named('jongno').some((n) => n.includes('트레이드센터'))).toBe(false);
     // Complexes group up to 4 neighbouring slabs of one row, numbered per strip.
     const banpo = B.filter((b) => b.zoneId === 'apt-banpo' && b.archetype === 'apartmentSlab');
-    expect(banpo[0]?.tags.name).toBe('반포 1단지 101동');
+    expect(banpo[0]?.tags.name).toMatch(/^반포\S+ 1단지 101동$/u);
     const byComplex = new Map<string, typeof B>();
     for (const b of B.filter((x) => x.archetype === 'apartmentSlab')) {
       const k = b.tags.complex as string;

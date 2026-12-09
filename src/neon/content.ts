@@ -47,12 +47,22 @@ export const SHOPS: readonly Shop[] = [
 ];
 
 export const CORP_EN: Readonly<Record<(typeof CORPS)[number], { name: string; tag: string }>> = {
-  연무중공업: { name: 'YEONMU HEAVY', tag: 'LIFT TOMORROW' },
-  휘광바이오: { name: 'HWIGWANG BIO', tag: 'CELLS REBORN' },
-  심연통신: { name: 'ABYSSNET', tag: 'CONNECT DEEPER' },
-  하운금융: { name: 'HAWOON FINANCE', tag: 'HANGANG FINANCIAL' },
-  'teraSHIN 반도체': { name: 'TERASHIN', tag: 'ONE ANGSTROM' },
-  청람로보틱스: { name: 'CHEONGRAM ROBOTICS', tag: 'MACHINES BY YOUR SIDE' },
+  삼성: { name: 'SAMSUNG', tag: 'SEOCHO CAMPUS' },
+  현대: { name: 'HYUNDAI', tag: 'SAMSEONG-DONG' },
+  LG: { name: 'LG', tag: 'YEOUIDO TWIN' },
+  SK: { name: 'SK', tag: 'SEORIN HQ' },
+  롯데: { name: 'LOTTE', tag: 'JAMSIL' },
+  한화: { name: 'HANWHA', tag: 'YEOUIDO' },
+  네이버: { name: 'NAVER', tag: 'GREEN FACTORY' },
+  카카오: { name: 'KAKAO', tag: 'PANGYO LINK' },
+  포스코: { name: 'POSCO', tag: 'TEHERAN-RO' },
+  KT: { name: 'KT', tag: 'GWANGHWAMUN' },
+  CJ: { name: 'CJ', tag: 'NAMSAN' },
+  신세계: { name: 'SHINSEGAE', tag: 'MYEONG-DONG' },
+  두산: { name: 'DOOSAN', tag: 'DONGDAEMUN' },
+  GS: { name: 'GS', tag: 'YEOKSAM' },
+  쿠팡: { name: 'COUPANG', tag: 'SONGPA' },
+  대한항공: { name: 'KOREAN AIR', tag: 'GIMPO GATE' },
 };
 
 export const CARGO_CROWN = { name: 'UNHAE CARGO', tag: 'HANGANG PORT' } as const;

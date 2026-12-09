@@ -115,10 +115,12 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     }
   });
 
-  it('uses Hangul or neutral names: no hanja, no brands', () => {
-    for (const l of LAYOUT.landmarks) {
-      expect(l.name, l.id).not.toMatch(/\p{Script=Han}/u);
-      expect(l.name, l.id).not.toMatch(/롯데|코엑스|세빛|두타|삼성|LOTTE|COEX|SAMSUNG/iu);
-    }
+  it('uses the real names without hanja', () => {
+    for (const l of LAYOUT.landmarks) expect(l.name, l.id).not.toMatch(/\p{Script=Han}/u);
+    const name = (id: string) => LAYOUT.landmarks.find((l) => l.id === id)?.name;
+    expect(name('jongno-tower')).toBe('종로타워');
+    expect(name('seoul-station')).toBe('서울역');
+    expect(name('banpo-floating')).toBe('세빛섬');
+    expect(name('sangam-stadium')).toBe('서울월드컵경기장');
   });
 });
