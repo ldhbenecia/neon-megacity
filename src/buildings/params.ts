@@ -208,8 +208,28 @@ export interface ChunkGrid {
   size: number;
 }
 
-export function chunkGrid(layout: { extentX: number; extentZ: number }, size: number): ChunkGrid {
-  return { halfX: layout.extentX / 2, halfZ: layout.extentZ / 2, size };
+// 지도 확장으로 extent 밖에 놓인 건물과 블록도 제 칸을 갖도록 내용물 범위까지 넓힌다. 밖의 점은 가장자리 칸으로 몰려 LOD0이 안 붙는다
+export function chunkGrid(
+  layout: {
+    extentX: number;
+    extentZ: number;
+    buildings?: readonly { x: number; z: number }[];
+    blocks?: readonly { x: number; z: number; w: number; d: number }[];
+  },
+  size: number,
+): ChunkGrid {
+  let hx = layout.extentX / 2;
+  let hz = layout.extentZ / 2;
+  for (const b of layout.buildings ?? []) {
+    hx = Math.max(hx, Math.abs(b.x) + 1);
+    hz = Math.max(hz, Math.abs(b.z) + 1);
+  }
+  for (const b of layout.blocks ?? []) {
+    const r = Math.hypot(b.w, b.d) / 2;
+    hx = Math.max(hx, Math.abs(b.x) + r);
+    hz = Math.max(hz, Math.abs(b.z) + r);
+  }
+  return { halfX: hx, halfZ: hz, size };
 }
 
 export function chunkCount(half: number, size: number): number {
