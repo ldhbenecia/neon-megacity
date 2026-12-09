@@ -172,23 +172,26 @@ export function raycastSurface(o: Vec3, dir: Vec3, maxT = 6000): number | null {
   return null;
 }
 
-export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3): Pose {
-  const first = frameBuilding(b, camera);
+export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3, whole = false): Pose {
+  const first = frameBuilding(b, camera, { whole });
   const candidates: Pose[] = [first];
   for (const elevation of [undefined, 35 * DEG, 50 * DEG, 65 * DEG]) {
     for (const bearingOffset of [0, 30, -30, 60, -60, 90, -90].map((d) => d * DEG)) {
       if (elevation === undefined && bearingOffset === 0) continue;
       candidates.push(
-        frameBuilding(b, camera, { bearingOffset, ...(elevation ? { elevation } : {}) }),
+        frameBuilding(b, camera, { bearingOffset, whole, ...(elevation ? { elevation } : {}) }),
       );
     }
   }
   for (const c of candidates) {
     const p = c.position;
     if (p.y < cameraFloor(p.x, p.z) || buildingContaining(L, p.x, p.y, p.z) !== null) continue;
-    const dir = { x: c.target.x - p.x, y: c.target.y - p.y, z: c.target.z - p.z };
-    const hit = raycastBuildings(L, p, dir);
-    if (!hit || hit.id === b.id) return c;
+    const ys = whole ? [0.15, 0.5, 0.85].map((f) => b.baseY + b.h * f) : [c.target.y]; // 랜드마크는 아래, 가운데, 위가 모두 보여야 함
+    const seen = ys.every((y) => {
+      const hit = raycastBuildings(L, p, { x: c.target.x - p.x, y: y - p.y, z: c.target.z - p.z });
+      return !hit || hit.id === b.id;
+    });
+    if (seen) return c;
   }
   return first;
 }
