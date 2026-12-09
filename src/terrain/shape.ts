@@ -701,7 +701,7 @@ export function noise2(x: number, z: number): number {
 }
 
 const plainRidges = new WeakMap<Ridge, Ridge>();
-/** The ridge without its formed peaks, whose smooth bumps would fill the forms' saddles. */
+// 형태 봉우리의 둥근 혹을 빼야 바위 사이 안부가 메워지지 않는다
 function plainRidge(ridge: Ridge): Ridge {
   let r = plainRidges.get(ridge);
   if (!r) {
@@ -711,13 +711,11 @@ function plainRidge(ridge: Ridge): Ridge {
   return r;
 }
 
-/** Signed bearing offset (radians, -π..π) from `from` to `angle`. */
 function angleOffset(angle: number, from: number): number {
   return Math.atan2(Math.sin(angle - from), Math.cos(angle - from));
 }
 
 // Up to ±12% off the layout ridgeHeight; sampled on a circle of the noise so it stays seamless.
-// Formed peaks (the named northern mountains) replace their smooth bump with their own silhouette.
 export function ridgeProfile(ridge: Ridge, angle: number): number {
   const base = ridgeHeight(plainRidge(ridge), angle);
   const c = Math.cos(angle);
@@ -737,10 +735,7 @@ export function ridgeProfile(ridge: Ridge, angle: number): number {
   return h;
 }
 
-/**
- * Bearings (0..2π, increasing) to sample a ridge ring at: `segments` even steps, `fine` times
- * denser across formed peaks so their rock teeth keep their shape.
- */
+// 0..2π 증가. 형태 봉우리 구간만 fine배로 촘촘히 잘라 톱니를 살린다
 export function ridgeAngles(ridge: Ridge, fine = 8): number[] {
   const step = (Math.PI * 2) / ridge.segments;
   const inForm = (a: number): boolean =>

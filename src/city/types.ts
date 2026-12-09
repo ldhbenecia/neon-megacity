@@ -230,7 +230,6 @@ export interface Highway {
   corridorHalf: number; // 건축 금지 띠 반폭 = (width + 6) / 2
 }
 
-/** Silhouette terrain draws for a named peak (terrain/peakForms.ts); absent: a smooth bump. */
 export type PeakForm = 'bukhan' | 'dobong' | 'surak';
 
 export interface RidgePeak {
@@ -239,7 +238,7 @@ export interface RidgePeak {
   height: number;
   /** Angular half width (radians). */
   width: number;
-  form?: PeakForm;
+  form?: PeakForm; // terrain/peakForms.ts의 실루엣, 없으면 둥근 혹
 }
 
 export interface Ridge {
