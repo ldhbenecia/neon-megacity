@@ -16,7 +16,7 @@ export function placeBanners(c: Ctx, rng: Rng): void {
   const allBlades = c.out.flats.filter((f) => f.kind === 'blade');
   for (const r of c.L.roads) {
     if (placed >= BANNER_MAX) return;
-    if (!districtSigns(r.district).banners) continue;
+    if (!districtSigns(r.district, r.zoneId).banners) continue;
     if ((r.kind !== 'alley' && r.kind !== 'street') || r.width > 14) continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 30) continue;
