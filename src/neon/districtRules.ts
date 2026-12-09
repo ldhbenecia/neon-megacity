@@ -13,6 +13,7 @@ export interface DistrictSigns {
   street: boolean;
   shops: boolean; // 오피스 슬래브에도 상가처럼 저층 간판
   tubes: boolean;
+  tubeScale?: number; // 튜브를 다는 건물 비율(없으면 1)
   vtext: boolean;
   holos: boolean;
   shopScale: number; // 1 = v2 밀도
@@ -111,16 +112,29 @@ const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['corridor', { media: true }],
 ]);
 
-const signsByDistrict = new Map<DistrictKind, DistrictSigns>();
+// 구역 분할(#207)로 생긴 주거·저층 위주 구역: 같은 kind의 도심보다 어둡게(ART_DIRECTION "어둠이 기본")
+const QUIET_SANGGA: Partial<DistrictSigns> = { shopScale: 0.65, bladeScale: 0.5 };
+const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
+  ['guro', { tubeScale: 0.2, vtext: false, holos: false }],
+  ['dongjak', QUIET_SANGGA],
+  ['seodaemun', QUIET_SANGGA],
+  ['seongbuk', QUIET_SANGGA],
+  ['dongdaemun-gu', QUIET_SANGGA],
+]);
 
-export function districtSigns(district: DistrictKind): DistrictSigns {
-  let rules = signsByDistrict.get(district);
-  if (!rules) signsByDistrict.set(district, (rules = resolveDistrictSigns(district)));
+const signsByDistrict = new Map<string, DistrictSigns>();
+
+export function districtSigns(district: DistrictKind, zoneId = ''): DistrictSigns {
+  const key = `${district}|${zoneId}`;
+  let rules = signsByDistrict.get(key);
+  if (!rules) signsByDistrict.set(key, (rules = resolveDistrictSigns(district, zoneId)));
   return rules;
 }
 
-function resolveDistrictSigns(district: DistrictKind): DistrictSigns {
+function resolveDistrictSigns(district: DistrictKind, zoneId: string): DistrictSigns {
   if (isUnbuilt(district)) return DARK;
+  const zone = ZONE_OVERRIDES.get(zoneId);
+  if (zone) return { ...resolveDistrictSigns(district, ''), ...zone };
   const base = baseKindOf(district);
   // 표에 없는 구역은 midtown(꺼지지 않게)
   const rules =
