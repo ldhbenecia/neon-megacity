@@ -113,11 +113,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1507,
-        "buildings": 5397,
-        "digest": "d3e9ad8d",
-        "roads": 1137,
-        "slots": 4039,
+        "blocks": 1495,
+        "buildings": 5363,
+        "digest": "c9010992",
+        "roads": 1145,
+        "slots": 4046,
       }
     `);
   });
@@ -315,7 +315,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(mega).toBeLessThanOrEqual(28);
   });
 
-  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 555 m and 여의도 430 m', () => {
+  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 555 m and 여의도 파크원 380 m', () => {
     const sorted = [...B].sort((a, b) => b.h - a.h);
     const top = sorted[0]!;
     expect(top.h).toBe(600);
@@ -326,12 +326,14 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(mark('jamsil-blade').h).toBe(555);
     expect(mark('jamsil-blade').archetype).toBe('taperTower');
     expect(sorted[1]!.tags.landmark).toBe('jamsil-blade');
-    expect(mark('yeouido-gold').h).toBe(430);
-    expect(mark('yeouido-gold').zoneId).toBe('yeouido');
+    expect(mark('yeouido-parc1').h).toBe(380);
+    expect(mark('yeouido-parc1').zoneId).toBe('yeouido');
+    expect(mark('yeouido-gold').h).toBe(250);
+    expect(mark('yeouido-gold').floors).toBe(63);
     for (const b of B.filter((x) => x.h >= MEGA_MIN_H)) expect(b.district).toBe('megacore');
     const ids = LAYOUT.landmarks.map((l) => l.id).sort();
     expect(ids).toEqual(
-      ['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-gold', 'yongsan-apex']
+      ['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-parc1', 'yongsan-apex']
         .concat(LANDMARK_DEFS.map((d) => d.id))
         .sort(),
     );
@@ -342,7 +344,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
       B.filter((b) => b.zoneId === id && b.h >= lo && b.h < hi).length;
     expect(inZone('yongsan', 280, 599)).toBeGreaterThanOrEqual(5);
     expect(inZone('yongsan', 120, 280)).toBeGreaterThanOrEqual(12);
-    expect(inZone('yeouido', 300)).toBeGreaterThanOrEqual(5);
+    expect(inZone('yeouido', 300)).toBeGreaterThanOrEqual(4); // 금융가는 섬 동쪽 절반
     expect(inZone('yeouido', 120, 300)).toBeGreaterThanOrEqual(15);
     expect(inZone('jamsil', 150, 499)).toBeGreaterThanOrEqual(8);
     const apex = B.find((b) => b.tags.landmark === 'yongsan-apex')!;
