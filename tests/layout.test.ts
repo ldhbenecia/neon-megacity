@@ -39,6 +39,7 @@ import {
   deckHeightAt,
   districtAt,
   highwaySamples,
+  isNorthOfRiver,
   raycastBuildings,
   ridgeHeight,
   riverSignedDistance,
@@ -79,6 +80,9 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
+import { WEST_EDGE_X } from '../src/city/districts';
+import { CORE_HALF_X } from '../src/city/constants';
+import { riverSweep } from '../src/city/generate';
 
 const EPS = 1e-6;
 const B = LAYOUT.buildings;
@@ -109,11 +113,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1387,
-        "buildings": 5380,
-        "digest": "db09b640",
-        "roads": 1120,
-        "slots": 3314,
+        "blocks": 1463,
+        "buildings": 5451,
+        "digest": "4349167e",
+        "roads": 1146,
+        "slots": 3612,
       }
     `);
   });
@@ -129,6 +133,31 @@ describe('layout v3: determinism', () => {
       expect(bl.id).toBe(i);
       for (const id of bl.buildingIds) expect(B[id]!.blockId).toBe(i);
     });
+  });
+});
+
+describe('layout v3: west extension', () => {
+  it('puts 강서 in the new west strip, south of the river', () => {
+    const gangseo = B.filter((b) => b.zoneId === 'gangseo');
+    expect(gangseo.length).toBeGreaterThan(30);
+    for (const b of gangseo) {
+      expect(b.x).toBeLessThan(WEST_EDGE_X + 1);
+      expect(isNorthOfRiver(b.x, b.z)).toBe(false);
+    }
+  });
+
+  it('classifies the old overhang as before: beyond the old edge it clamps to the old map', () => {
+    expect(zoneAt(-2090, 1000).id).toBe(zoneAt(-1999, 1000).id);
+    expect(zoneAt(2150, -1100).id).toBe(zoneAt(1999, -1100).id);
+    expect(zoneAt(-2150, 1000).id).toBe('gangseo');
+  });
+
+  it('sweeps the old river range first, then the new ends', () => {
+    const xs = riverSweep(40, 75);
+    const core = xs.filter((x) => Math.abs(x) <= CORE_HALF_X - 40);
+    expect(xs.slice(0, core.length)).toEqual(core);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(-CITY.halfX + 40);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(CITY.halfX - 40);
   });
 });
 
@@ -250,7 +279,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
       'hw-naebu-e-ramp',
     ]);
     expect(LAYOUT.ridges.map((r) => r.radius)).toEqual([3200, 4800, 7000]);
-    expect(LAYOUT.extentX).toBe(4000);
+    expect(LAYOUT.extentX).toBe(4400);
     expect(LAYOUT.extentZ).toBe(2600);
     expect(LAYOUT.namedRoads.map((r) => r.name)).toContain('테헤란로');
     expect(LAYOUT.islands.map((i) => i.id)).toEqual([

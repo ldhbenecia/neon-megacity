@@ -12,7 +12,7 @@ import type {
   StreetSlot,
   Vec2,
 } from '../types';
-import { zoneRng, buildableGround, inKeepout } from './ground';
+import { zoneRng, buildableGround, inKeepout, riverSweep } from './ground';
 import type { LotsResult } from './lots';
 
 const SIGN_STREETS = new Set<DistrictZone['kind']>(['sangga', 'nightlife', 'oldtown']);
@@ -94,7 +94,7 @@ export function buildSlots(
     }
   }
   for (const side of [-1, 1] as const) {
-    for (let x = -HALF_X + 40; x <= HALF_X - 40; x += 75) {
+    for (const x of riverSweep(40, 75)) {
       if (!rng.chance(0.75)) continue;
       const f = riverFrame(x);
       const p = bankPoint(x, side, -parkWidthAt(x) / 2);

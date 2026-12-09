@@ -3,6 +3,7 @@ import { hashString, obbBounds, obbSegmentDistance, toLocal, toWorld, type Obb }
 import { PALACE_RECT, isForest, MOUNTAIN_RANGES, terrainHeight } from '../river';
 import { GridHash, segmentBounds } from '../spatial';
 import type { DistrictZone, Vec2 } from '../types';
+import { CORE_HALF_X, HALF_X } from '../constants';
 
 export const zoneRng = (seed: number, key: string): Rng =>
   createRng((seed ^ hashString(key)) >>> 0);
@@ -92,4 +93,15 @@ export const PALACE_FRONT: Obb = {
 
 export function hasGrid(zone: DistrictZone): boolean {
   return zone.kind !== 'riverside' && zone.kind !== 'park' && zone.roadPitch > 0;
+}
+
+// 강을 따라 x를 훑는 시드 루프용: 확장 전 범위를 먼저, 늘어난 서쪽과 동쪽 끝을 나중에 돌려 기존 난수 순서를 지킨다
+export function riverSweep(margin: number, step: number): number[] {
+  const core: number[] = [];
+  for (let x = -CORE_HALF_X + margin; x <= CORE_HALF_X - margin; x += step) core.push(x);
+  const west: number[] = [];
+  for (let x = (core[0] as number) - step; x >= -HALF_X + margin; x -= step) west.push(x);
+  const east: number[] = [];
+  for (let x = (core.at(-1) as number) + step; x <= HALF_X - margin; x += step) east.push(x);
+  return [...core, ...west, ...east];
 }

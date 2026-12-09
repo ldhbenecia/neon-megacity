@@ -2,7 +2,8 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import { TEHERAN } from '../districts';
 import { SKYLINE_PEAK } from '../constants';
 import { footprintObb, obbBounds, pointSegmentDistance } from '../math';
-import { HALF_X, HALF_Z, RIVER } from '../river';
+import { HALF_Z, RIVER } from '../river';
+import { CORE_HALF_X } from '../constants';
 import { GridHash, segmentBounds } from '../spatial';
 import type { BuildingSpec, SkyLane, Vec2 } from '../types';
 import { MEGA } from './megaPlan';
@@ -21,7 +22,7 @@ export function makeSkyLanes(buildings: readonly BuildingSpec[], hash: GridHash)
   const [ta, tb] = TEHERAN;
   const tmid = { x: (ta.x + tb.x) / 2, z: (ta.z + tb.z) / 2 };
   const river = RIVER.samples.filter(
-    (p, i) => i % 20 === 0 && Math.abs(p.x) < HALF_X - 60 && Math.abs(p.z) < HALF_Z - 60,
+    (p, i) => i % 20 === 0 && Math.abs(p.x) < CORE_HALF_X - 60 && Math.abs(p.z) < HALF_Z - 60,
   );
   const defs: { id: string; points: Vec2[]; closed: boolean; floor: number }[] = [
     { id: 'sky-yongsan-ring', points: ring(SKYLINE_PEAK, 430), closed: true, floor: 140 },

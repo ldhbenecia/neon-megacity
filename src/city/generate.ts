@@ -16,7 +16,7 @@ import { makeSkyLanes, buildingHash } from './generator/skyLanes';
 import { makeLandmarks, landmarkSites } from './generator/landmarks';
 
 export { MAX_SLENDER } from './generator/megaPlan';
-export { FLAT_GROUND, PALACE_FRONT_DEPTH } from './generator/ground';
+export { FLAT_GROUND, PALACE_FRONT_DEPTH, riverSweep } from './generator/ground';
 export { MEDIA_SLABS } from './generator/singleLots';
 export { fitScale } from './generator/drafts';
 export { NEIGHBOUR_GAP, tooSimilar } from './generator/heightRules';
