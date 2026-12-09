@@ -186,9 +186,9 @@ test.describe('city controls', () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#panel')).toBeVisible();
-    await expect(page.locator('[data-rain="0.35"]')).toHaveAttribute('aria-checked', 'true');
-    await page.locator('[data-rain="1"]').click();
-    await expect(page.locator('[data-rain="1"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-weather="overcast"]')).toHaveAttribute('aria-checked', 'true');
+    await page.locator('[data-weather="rain"]').click();
+    await expect(page.locator('[data-weather="rain"]')).toHaveAttribute('aria-checked', 'true');
     const before = await cam(page);
     const box = await page.locator('#panel').boundingBox();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);

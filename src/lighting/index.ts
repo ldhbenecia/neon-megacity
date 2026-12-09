@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CLEAR_SKY_FILL_GAIN,
   DAY_SKY_FILL,
   NIGHT_FILL_AMBIENT,
   paletteAt,
@@ -7,6 +8,7 @@ import {
   type RGB,
 } from '../core/palette';
 import type { Ctx, CityModuleInstance } from '../core/types';
+import { stepClear } from '../core/weather';
 import { createEnvMaps } from './envMap';
 import { createSky } from './sky';
 import {
@@ -72,15 +74,16 @@ export function init(ctx: Ctx): CityModuleInstance {
   const zenithRgb: [number, number, number] = [0, 0, 0];
   env.skyFill = skyFill;
   let frame = 0;
-  let pal: PaletteSample = paletteAt(env.timeOfDay);
+  let pal: PaletteSample = paletteAt(env.timeOfDay, env.clear);
   let palTime = env.timeOfDay;
+  let palClear = env.clear;
 
   function apply(dt: number, warmup: boolean): void {
     const t = env.timeOfDay;
-    if (t !== palTime) {
-      // paletteAt는 할당하므로 시간이 바뀔 때만 다시 샘플
-      pal = paletteAt(t);
+    if (t !== palTime || env.clear !== palClear) {
+      pal = paletteAt(t, env.clear); // 할당하므로 시간이나 날씨가 바뀔 때만 다시 샘플
       palTime = t;
+      palClear = env.clear;
     }
 
     sunDirectionAt(t, env.sunDirection);
@@ -96,7 +99,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     setSrgb(horizonAnti, pal.horizonAntiSun);
     env.skyColor.toArray(zenithRgb);
     fillColor.fromArray(fillColorAt(env.sunElevation, zenithRgb, NIGHT_FILL_AMBIENT, fillRgb));
-    skyFill.fromArray(skyFillAt(env.sunElevation, zenithRgb, DAY_SKY_FILL, skyFillRgb));
+    const skyFillMax = DAY_SKY_FILL * (1 + (CLEAR_SKY_FILL_GAIN - 1) * env.clear);
+    skyFill.fromArray(skyFillAt(env.sunElevation, zenithRgb, skyFillMax, skyFillRgb));
     env.neonGain = pal.neonGain;
     env.windowLitRatio = pal.windowLitRatio;
 
@@ -165,6 +169,7 @@ export function init(ctx: Ctx): CityModuleInstance {
         settings.dayMinutes * 60,
         env.timeLocked || settings.paused,
       );
+      env.clear = stepClear(env.clear, env.clearTarget, dt);
       apply(dt, frame < 3);
       frame++;
     },

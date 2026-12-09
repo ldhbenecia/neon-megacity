@@ -69,6 +69,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     sunDirection: env.sunDirection,
     dayFactor: env.dayFactor,
     rain: env.rain,
+    clear: env.clear,
     fogColor: env.fogColor,
   };
 
@@ -80,6 +81,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       detail.update(env.skyFill);
       ridgeEnv.dayFactor = env.dayFactor;
       ridgeEnv.rain = env.rain;
+      ridgeEnv.clear = env.clear;
       water.update(elapsed, env.nightFactor, env.skyColor, env.horizonColor);
       ridges.update(elapsed, ridgeEnv, renderer.getPixelRatio());
       rim.update(ridgeEnv);

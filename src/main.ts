@@ -16,6 +16,7 @@ import { startAnalytics, track } from './ux/analytics';
 import { createGui } from './ux/gui';
 import { createLoader, initUx, nextFrame, parseUxQuery, type Ux } from './ux/index';
 import { QUALITY_STORAGE_KEY, storedTier, tierFromRenderer } from './ux/quality';
+import { initialWeather } from './core/weather';
 
 const START_TIME = 0.76; // ?time= 없으면 해 지기 직전(18:14)에서 시작
 
@@ -83,6 +84,7 @@ function createView(renderer: THREE.WebGLRenderer): {
 }
 
 function initialEnv(): Env {
+  const weather = initialWeather(query);
   return {
     timeOfDay: query.time ?? START_TIME,
     timeLocked: query.time !== undefined,
@@ -96,8 +98,10 @@ function initialEnv(): Env {
     skyColor: new THREE.Color(NIGHT.skyColor),
     neonGain: NIGHT.neonGain,
     windowLitRatio: NIGHT.windowLitRatio,
-    rain: query.rain ?? 0.35,
-    rainTarget: query.rain ?? 0.35,
+    rain: weather.rain,
+    rainTarget: weather.rain,
+    clear: weather.clear,
+    clearTarget: weather.clear,
     wetness: 0.55,
     fogColor: new THREE.Color(NIGHT.fogColor),
     fogDensity: NIGHT.fogDensity,

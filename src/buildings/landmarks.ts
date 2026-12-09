@@ -193,32 +193,88 @@ function jamsilBlade(c: Ctx): void {
   const yT = y0 + bodyH;
   const top = y0 + H;
   const wT = width(1);
-  const gap = wT * 0.3;
-  const ux = Math.cos(spec.rotY);
-  const uz = -Math.sin(spec.rotY);
   const m = c.lv === 2 ? 3 : 8;
   const ring = glow(NEON.windowWarm.hex, 2.2);
-  const steel = plain(0x8f9aa3, 0.35);
-  const slot = glow(NEON.windowWarm.hex, 1.6);
-  for (const sgn of [-1, 1]) {
-    for (let k = 0; k < m; k++) {
-      const t = (k + 0.5) / m;
-      const hw = (wT / 2 - gap / 2) * (1 - 0.5 * t);
-      const off = gap / 2 + hw / 2 + t * t * wT * 0.3;
-      const d = wT * (1 - 0.45 * t);
-      const o = rectOutline(spec.x + sgn * ux * off, spec.z + sgn * uz * off, hw, d, spec.rotY);
-      const ya = yT + ((top - yT) * k) / m;
-      const yb = yT + ((top - yT) * (k + 1)) / m;
-      walls(g, o, ya, yb, () => steel);
-      if (k === m - 1) c.g.cap(o.pts, yb, steel);
-      band(g, o, yb - 0.8, 0.8, 0.2, ring); // 먼 스카이라인에서 읽히도록 모든 LOD에 그림
-      if (sgn === 1) {
-        g.box(spec.x, ya, spec.z, gap * 0.7, yb - ya, d * 0.85, spec.rotY, slot);
-      }
-      if (k === m - 1) beacon(c, o.cx, yb, o.cz);
+  const steel = plain(SEOUL_COLORS.steel, 0.35);
+  const slit = glow(NEON.windowWarm.hex, 1.4);
+  // 몸통 단면을 갈라진 틈 양쪽 반쪽으로 잘라 위로 더 좁히며 이어 올린다. 틈 폭도 단면에 비례해 위상이 일정하다
+  const half = (sgn: 1 | -1): RoundPt[] => clipHalf(q, 0.15, sgn);
+  for (const sgn of [-1, 1] as const) {
+    const h0 = half(sgn);
+    const rings: { y: number; w: number; band: boolean }[] = [];
+    for (let k = 0; k <= m; k++) {
+      const s = k / m;
+      const y = yT + (top - yT) * s;
+      const w = wT * (1 - 0.55 * Math.pow(s, 1.3));
+      rings.push({ y, w, band: false });
+      if (k > 0 && k < m)
+        rings.push({
+          y: y + 0.8,
+          w: wT * (1 - 0.55 * Math.pow(s + 0.8 / (top - yT), 1.3)),
+          band: true,
+        });
     }
+    const pts = (r: { y: number; w: number }): V3[] => h0.map((v) => P(v.x * r.w, r.y, v.z * r.w));
+    for (let k = 1; k < rings.length; k++) {
+      const lo2 = pts(rings[k - 1] as (typeof rings)[number]);
+      const hi = rings[k] as (typeof rings)[number];
+      const hi2 = pts(hi);
+      const pl = (rings[k - 1] as (typeof rings)[number]).w * perim;
+      let u = 0;
+      for (let i = 0; i < h0.length; i++) {
+        const j = (i + 1) % h0.length;
+        const slitFace = (h0[i] as RoundPt).a < -9 && (h0[j] as RoundPt).a < -9;
+        const st = hi.band ? ring : slitFace ? slit : c.wall(pl, 1);
+        const A = lo2[i] as V3;
+        const B = lo2[j] as V3;
+        const C = hi2[j] as V3;
+        const D = hi2[i] as V3;
+        const n = unit(cross(sub(B, A), sub(D, A)));
+        const len = Math.hypot(B[0] - A[0], B[2] - A[2]);
+        const a0 = g.vertex(A, n, u, st);
+        const b0 = g.vertex(B, n, u + len, st);
+        const b1 = g.vertex(C, n, u + len, st);
+        const a1 = g.vertex(D, n, u, st);
+        g.tri(a0, b0, b1);
+        g.tri(a0, b1, a1);
+        u += len;
+      }
+    }
+    const last = rings[rings.length - 1] as (typeof rings)[number];
+    const capPts = pts(last).map((p) => ({ x: p[0], z: p[2] }));
+    g.cap(capPts, last.y, steel);
+    const cx = capPts.reduce((t, p) => t + p.x, 0) / capPts.length;
+    const cz = capPts.reduce((t, p) => t + p.z, 0) / capPts.length;
+    beacon(c, cx, last.y, cz);
   }
 }
+
+// 볼록 다각형을 로컬 x = sgn * g0 평면으로 자른 반쪽. 잘린 면의 점은 a = -10으로 표시
+function clipHalf(q: readonly RoundPt[], g0: number, sgn: 1 | -1): RoundPt[] {
+  const out: RoundPt[] = [];
+  const inside = (p: RoundPt): boolean => sgn * p.x >= g0;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i] as RoundPt;
+    const b = q[(i + 1) % q.length] as RoundPt;
+    if (inside(a)) out.push(a);
+    if (inside(a) !== inside(b)) {
+      const t = (sgn * g0 - a.x) / (b.x - a.x);
+      out.push({ x: sgn * g0, z: a.z + (b.z - a.z) * t, a: -10 });
+    }
+  }
+  return out;
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const unit = (a: V3): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
 
 function yeouidoSlab(c: Ctx): void {
   const { spec, g } = c;

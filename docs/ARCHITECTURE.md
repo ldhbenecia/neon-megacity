@@ -34,26 +34,28 @@ camera rig and HUD), so feature PRs never need to edit `src/main.ts`.
 
 Only the owner writes a field; everyone else reads it. Types and comments live in `src/core/types.ts`.
 
-| field                          | owner      | meaning                                                                                    |
-| ------------------------------ | ---------- | ------------------------------------------------------------------------------------------ |
-| `timeOfDay`                    | lighting\* | 0..1, 0 = midnight, 0.5 = noon. Initial value from `?time`                                 |
-| `timeLocked`                   | ux (main)  | true when `?time=` was given; lighting must not advance `timeOfDay`                        |
-| `quality`                      | ux (main)  | `'high' \| 'medium' \| 'low'` (user, may change) or `'ci'` (CI, fixed)                     |
-| `sunDirection`, `sunElevation` | lighting   | unit vector toward the sun, and its y                                                      |
-| `dayFactor`, `nightFactor`     | lighting   | 0..1 smooth blend, sum to 1                                                                |
-| `lampsOn`                      | lighting   | 0 day .. 1 from sunset (sun below 0.4) through night; heritage washes in buildings read it |
-| `horizonColor`, `skyColor`     | lighting   | sky colors (palette)                                                                       |
-| `horizonAntiColor`             | lighting   | horizon away from the sun (optional; set in lighting init)                                 |
-| `fillFactor`, `fillColor`      | lighting   | shadow fill: weight 0..1 (night and late sunset) and its linear color                      |
-| `skyFill`                      | lighting   | day sky fill for shade, linear; consumers multiply by albedo                               |
-| `neonGain`                     | lighting   | sign brightness multiplier: night 1.0, sunset 0.7, day 0.3                                 |
-| `windowLitRatio`               | lighting   | city-wide lit window ratio; buildings applies per-district factors                         |
-| `rain`                         | atmosphere | 0..1 rain intensity this frame, eased toward `rainTarget`                                  |
-| `rainTarget`                   | ux         | 0..1 rain the user picked (weather buttons). Initial value from `?rain`                    |
-| `wetness`                      | atmosphere | 0..1 surface wetness (road roughness, reflection decals)                                   |
-| `fogColor`, `fogDensity`       | atmosphere | final FogExp2 color / density this frame (palette base × rain)                             |
-| `powerOn`                      | ux         | 0..1 boot fade-in; lighting multiplies exposure, neon lights up by zone                    |
-| `selectedBuilding`             | ux         | picked building id or null; neon draws the highlight                                       |
+| field                          | owner      | meaning                                                                                                                                   |
+| ------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `timeOfDay`                    | lighting\* | 0..1, 0 = midnight, 0.5 = noon. Initial value from `?time`                                                                                |
+| `timeLocked`                   | ux (main)  | true when `?time=` was given; lighting must not advance `timeOfDay`                                                                       |
+| `quality`                      | ux (main)  | `'high' \| 'medium' \| 'low'` (user, may change) or `'ci'` (CI, fixed)                                                                    |
+| `sunDirection`, `sunElevation` | lighting   | unit vector toward the sun, and its y                                                                                                     |
+| `dayFactor`, `nightFactor`     | lighting   | 0..1 smooth blend, sum to 1                                                                                                               |
+| `lampsOn`                      | lighting   | 0 day .. 1 from sunset (sun below 0.4) through night; heritage washes in buildings read it                                                |
+| `horizonColor`, `skyColor`     | lighting   | sky colors (palette)                                                                                                                      |
+| `horizonAntiColor`             | lighting   | horizon away from the sun (optional; set in lighting init)                                                                                |
+| `fillFactor`, `fillColor`      | lighting   | shadow fill: weight 0..1 (night and late sunset) and its linear color                                                                     |
+| `skyFill`                      | lighting   | day sky fill for shade, linear; consumers multiply by albedo                                                                              |
+| `neonGain`                     | lighting   | sign brightness multiplier: night 1.0, sunset 0.7, day 0.3                                                                                |
+| `windowLitRatio`               | lighting   | city-wide lit window ratio; buildings applies per-district factors                                                                        |
+| `rain`                         | atmosphere | 0..1 rain intensity this frame, eased toward `rainTarget`                                                                                 |
+| `rainTarget`                   | ux         | 0..1 rain the user picked (weather buttons). Initial value from `?rain`                                                                   |
+| `clear`                        | lighting   | 0 overcast .. 1 clear, eased toward `clearTarget`; read by lighting and atmosphere (`paletteAt(t, clear)`), terrain (ridge fog, far haze) |
+| `clearTarget`                  | ux         | 0 or 1 from the weather buttons (맑음 / 흐림 / 비). Initial value from `?weather`                                                         |
+| `wetness`                      | atmosphere | 0..1 surface wetness (road roughness, reflection decals)                                                                                  |
+| `fogColor`, `fogDensity`       | atmosphere | final FogExp2 color / density this frame (palette base × rain)                                                                            |
+| `powerOn`                      | ux         | 0..1 boot fade-in; lighting multiplies exposure, neon lights up by zone                                                                   |
+| `selectedBuilding`             | ux         | picked building id or null; neon draws the highlight                                                                                      |
 
 \* Exception: while `timeLocked` is true, ux writes `timeOfDay` from the timeline scrubber. Lighting does not
 advance `timeOfDay` while locked, so the two never write it in the same frame.
@@ -79,13 +81,14 @@ The only moon disc is drawn by lighting's sky dome; atmosphere draws stars (and 
 Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`. Camera presets and limits live in `src/core/cameraPoses.ts` (re-exported by `query.ts`).
 They exist for deterministic screenshots, e2e tests and debugging.
 
-| param         | effect                                                                            |
-| ------------- | --------------------------------------------------------------------------------- |
-| `?time=0..1`  | initial `env.timeOfDay` and sets `env.timeLocked = true` (cycle paused)           |
-| `?cam=name`   | camera preset from `CAMERA_PRESETS`: overview, street, core, topdown, skyline     |
-| `?rain=0..1`  | initial `env.rain` and `env.rainTarget`                                           |
-| `?nogui`      | hides the lil-gui panel                                                           |
-| `?quality=ci` | software-GL test tier for CI e2e: see below; `high\|medium\|low` pick a user tier |
+| param         | effect                                                                                               |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `?time=0..1`  | initial `env.timeOfDay` and sets `env.timeLocked = true` (cycle paused)                              |
+| `?cam=name`   | camera preset from `CAMERA_PRESETS`: overview, street, core, topdown, skyline                        |
+| `?rain=0..1`  | initial `env.rain` and `env.rainTarget`                                                              |
+| `?weather=`   | `clear`, `overcast` (default) or `rain`: initial `clear` and rain; `?rain` overrides the rain amount |
+| `?nogui`      | hides the lil-gui panel                                                                              |
+| `?quality=ci` | software-GL test tier for CI e2e: see below; `high\|medium\|low` pick a user tier                    |
 
 Numbers are clamped to 0..1; invalid values are ignored.
 

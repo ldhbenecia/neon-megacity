@@ -51,6 +51,7 @@ export interface PlacementOptions {
   maxRings?: number;
   maxHolos?: number;
   sidewalkH?: number;
+  decks?: ReadonlyMap<number, readonly (readonly [number, number])[]>; // 건물 id -> 그 건물을 꿰는 공중 기단의 y 범위
 }
 
 // `faces[id]`는 buildingFaces(L.buildings[id])와 같아야 한다
@@ -69,6 +70,7 @@ export function placeSigns(
     occupied: new Map(),
     roadGap: roadGapIndex(L),
     bladeCursor: 0,
+    decks: opts.decks ?? new Map(),
   };
   const maxScreens = opts.maxScreens ?? 20;
   let ringBudget = opts.maxRings ?? 14;
@@ -193,4 +195,13 @@ export function placeSigns(
   placeBanners(c, createRng(seed + 99));
   thinToBudget(c, signBudget(L) - (opts.reserved ?? 0), mainGap);
   return c.out;
+}
+
+export function podiumDecks(
+  pods: readonly { members: readonly number[]; y0: number; y1: number }[],
+): Map<number, [number, number][]> {
+  const out = new Map<number, [number, number][]>();
+  for (const p of pods)
+    for (const id of p.members) out.set(id, [...(out.get(id) ?? []), [p.y0, p.y1]]);
+  return out;
 }
