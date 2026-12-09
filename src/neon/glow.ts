@@ -201,7 +201,7 @@ const VERTEX = /* glsl */ `
         mvPosition.xy += vec2(-dir.y, dir.x) * aCorner.y * max(0.06, 0.0016 * pxM); // 얇은 선, 멀어도 1~2 px
         col *= 0.55;
       } else if (kind < 1.5 || (kind > 2.5 && kind < 3.5)) {
-        float size = kind > 2.5 ? 1.1 : (kind < 0.5 ? 0.24 : 0.2);
+        float size = kind > 2.5 ? 1.1 : (kind < 0.5 ? 0.24 : 0.2) * (uVehNear < 0.0 ? 1.35 : 1.0); // 먼 단계는 #279 이전 크기
         float k = clamp(vd / 90.0, 1.0, 7.0);
         float vFar = smoothstep(HALO_NEAR_M, HALO_FAR_M, vd); // 후광과 같은 화면 크기 상한
         float vCap = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, vFar) * pxM;
