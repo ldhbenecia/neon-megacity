@@ -7,7 +7,7 @@ import type { Block, BuildingSpec, Layout, Road } from '../city/types';
 import { ROAD } from './colors';
 import { mergeIntervals } from './params';
 
-export { PUDDLE_SIZE, puddleData } from './wetSurface';
+export { PUDDLE_SIZE, puddleData } from './puddle';
 
 export { ROAD_Y };
 
