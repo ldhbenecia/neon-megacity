@@ -4,7 +4,7 @@ import { TEHERAN } from '../districts';
 import { MEGA_MIN_H } from '../constants';
 import { clamp, pointSegmentDistance } from '../math';
 import { TALL_GROUND, TALL_H, terrainHeight } from '../river';
-import type { Archetype, DistrictZone, Landmark, LandmarkId } from '../types';
+import type { Archetype, DistrictZone, Landmark, LandmarkId, Vec2 } from '../types';
 import { MAX_SLENDER, MEGA } from './megaPlan';
 import type { Lot } from './lotBook';
 
@@ -335,17 +335,84 @@ function showroomDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
   }
 }
 
+// 고른 격자에 비슷한 높이가 늘어서지 않게: 봉우리 한두 곳에서 가장 높고 바깥으로 낮아지며, 블록 단위로 저층과 빈터를 섞는다
+const MIDTOWN_OPEN = 0.08; // 빈 블록(광장, 공원) 비율, 필지가 MIDTOWN_OPEN_MIN개 넘는 구역만
+const MIDTOWN_OPEN_MIN = 120;
+const MIDTOWN_LOW = 0.22; // 봉우리에서 먼 블록 중 저층 블록 비율
+
+function midtownPeaks(lots: readonly Lot[], rng: Rng): { c: Vec2; r: number }[] {
+  if (lots.length === 0) return [];
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const l of lots) {
+    x0 = Math.min(x0, l.obb.x);
+    x1 = Math.max(x1, l.obb.x);
+    z0 = Math.min(z0, l.obb.z);
+    z1 = Math.max(z1, l.obb.z);
+  }
+  const span = Math.hypot(x1 - x0, z1 - z0);
+  const r = clamp(span * 0.28, 160, 520); // m
+  const first = rng.pick(lots).obb;
+  const peaks = [{ c: { x: first.x, z: first.z }, r }];
+  if (span > 900) {
+    const far = lots.filter((l) => Math.hypot(l.obb.x - first.x, l.obb.z - first.z) > span * 0.45);
+    if (far.length > 0) {
+      const o = rng.pick(far).obb;
+      peaks.push({ c: { x: o.x, z: o.z }, r: r * 0.75 });
+    }
+  }
+  return peaks;
+}
+
 function midtownDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
+  const peaks = midtownPeaks(lots, rng);
+  const near = (l: Lot): number =>
+    peaks.reduce((m, p) => {
+      const d = Math.hypot(l.obb.x - p.c.x, l.obb.z - p.c.z) / p.r;
+      return Math.max(m, Math.exp(-d * d));
+    }, 0);
+  const open = lots.length > MIDTOWN_OPEN_MIN ? MIDTOWN_OPEN : 0;
+  const blockMode = new Map<number, 'open' | 'low' | 'normal'>();
+  const modeOf = (l: Lot, f: number): 'open' | 'low' | 'normal' => {
+    let m = blockMode.get(l.blockId);
+    if (!m) {
+      const u = rng.next();
+      m = u < open ? 'open' : f < 0.5 && u < open + MIDTOWN_LOW ? 'low' : 'normal';
+      blockMode.set(l.blockId, m);
+    }
+    return m;
+  };
   for (const lot of lots) {
+    const f = near(lot);
+    const mode = modeOf(lot, f);
+    if (mode === 'open') continue;
     if (rng.chance(0.08)) continue;
+    if (mode === 'low') {
+      const a = weighted<Archetype>(rng, [
+        ['sangga', 50],
+        ['lowOffice', 40],
+        ['showroomBox', 10],
+      ]);
+      drafts.push(make(lot, a, a === 'sangga' ? sanggaHeight(rng) : rng.range(9, 22)));
+      continue;
+    }
     const a = weighted<Archetype>(rng, [
-      ['officeSlab', 50],
-      ['setbackTower', 30],
-      ['bracedTower', 10],
-      ['sangga', 10],
+      ['officeSlab', 45 - 20 * f],
+      ['setbackTower', 25 + 20 * f],
+      ['bracedTower', 8 + 10 * f],
+      ['sangga', 14 * (1 - f)],
+      ['lowOffice', 8 * (1 - f)],
     ]);
-    let h = a === 'sangga' ? sanggaHeight(rng) : rng.range(H.min, H.max);
-    if (a !== 'sangga' && rng.chance(H.tallShare)) h = Math.min(h * 1.5, H.tallMax);
+    if (a === 'sangga') {
+      drafts.push(make(lot, a, sanggaHeight(rng)));
+      continue;
+    }
+    const base = H.min + (H.max - H.min) * (0.1 + 0.9 * f);
+    let h = clamp(base * rng.range(0.75, 1.25), Math.min(H.min, 14), H.max);
+    if (f > 0.6 && rng.chance(H.tallShare * 2)) h = Math.min(h * 1.5, H.tallMax);
+    if (a === 'lowOffice') h = Math.min(h, 24);
     drafts.push(make(lot, a, h));
   }
 }

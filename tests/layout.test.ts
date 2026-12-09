@@ -113,9 +113,9 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1463,
-        "buildings": 5451,
-        "digest": "c3661227",
+        "blocks": 1442,
+        "buildings": 5373,
+        "digest": "e101e2c6",
         "roads": 1146,
         "slots": 3612,
       }
@@ -133,6 +133,18 @@ describe('layout v3: determinism', () => {
       expect(bl.id).toBe(i);
       for (const id of bl.buildingIds) expect(B[id]!.blockId).toBe(i);
     });
+  });
+});
+
+describe('layout v3: midtown relief', () => {
+  it('구로 mixes low blocks and a height peak instead of an even grid', () => {
+    const g = B.filter((b) => b.zoneId === 'guro');
+    const low = g.filter((b) => b.h < 25).length / g.length;
+    expect(low).toBeGreaterThan(0.15);
+    const means = LAYOUT.blocks
+      .filter((bl) => bl.zoneId === 'guro')
+      .map((bl) => bl.buildingIds.reduce((s, id) => s + B[id]!.h, 0) / bl.buildingIds.length);
+    expect(Math.max(...means) / Math.min(...means)).toBeGreaterThan(4);
   });
 });
 
