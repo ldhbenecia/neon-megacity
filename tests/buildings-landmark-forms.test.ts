@@ -15,8 +15,8 @@ const byLandmark = (id: string): BuildingSpec => {
   return spec;
 };
 
-describe('landmark forms (cityGate, stationHall)', () => {
-  for (const id of ['heunginjimun', 'sungnyemun', 'seoul-station']) {
+describe('landmark forms (cityGate, stationHall, curvedHall)', () => {
+  for (const id of ['heunginjimun', 'sungnyemun', 'seoul-station', 'dongdaemun-plaza']) {
     it(`${id} stays inside its footprint and keeps its form at every LOD`, () => {
       const spec = byLandmark(id);
       const T = targets();
@@ -50,6 +50,34 @@ describe('landmark forms (cityGate, stationHall)', () => {
           Math.max(spec.w, spec.d) / 2 + 0.3,
         );
       }
+    }
+  });
+
+  it('yeouido-gold (63빌딩) tapers from a wide base inside its footprint at every LOD', () => {
+    const spec = byLandmark('yeouido-gold');
+    const T = targets();
+    emitBuilding(spec, T, () => true);
+    for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+      expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+      const p = g!.getAttribute('position');
+      const base = [Infinity, -Infinity];
+      const high = [Infinity, -Infinity];
+      const grow = (r: number[], x: number): void => {
+        r[0] = Math.min(r[0]!, x);
+        r[1] = Math.max(r[1]!, x);
+      };
+      for (let i = 0; i < p.count; i++) {
+        const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+        expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.3);
+        expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.3);
+        const y = p.getY(i) - spec.baseY;
+        if (y > spec.h * 0.025 && y < spec.h * 0.04) grow(base, l.x);
+        if (y > spec.h * 0.7 && y < spec.h * 0.89) grow(high, l.x);
+      }
+      expect(high[1]! - high[0]!).toBeLessThan((base[1]! - base[0]!) * 0.65);
+      g!.computeBoundingBox();
+      expect(g!.boundingBox!.max.y).toBeGreaterThanOrEqual(spec.baseY + spec.h - 1);
+      expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 1.5); // 꼭대기 표시등 1.2 m
     }
   });
 
