@@ -156,7 +156,7 @@ describe('chunks and LOD (4.4, 4.5)', () => {
     const grid = chunkGrid(LAYOUT, CITY.chunkSize);
     const nx = chunkCount(grid.halfX, grid.size);
     const nz = chunkCount(grid.halfZ, grid.size);
-    expect(nx * nz).toBeLessThanOrEqual(81);
+    expect(nx * nz).toBeLessThanOrEqual(108); // 확장된 지도의 건물과 블록을 덮는 12 × 9
     const corner = chunkIndex(-grid.halfX + 1, grid.halfZ - 1, grid);
     expect(corner).toEqual({ i: 0, j: nz - 1 });
     const c = chunkCenter(corner.i, corner.j, grid);
@@ -168,6 +168,9 @@ describe('chunks and LOD (4.4, 4.5)', () => {
       expect(k.i).toBeLessThan(nx);
       expect(k.j).toBeGreaterThanOrEqual(0);
       expect(k.j).toBeLessThan(nz);
+      const c2 = chunkCenter(k.i, k.j, grid);
+      expect(Math.abs(b.x - c2.x)).toBeLessThanOrEqual(grid.size * 0.75); // 가장자리 칸으로 몰리지 않는다
+      expect(Math.abs(b.z - c2.z)).toBeLessThanOrEqual(grid.size * 0.75);
     }
   });
 
