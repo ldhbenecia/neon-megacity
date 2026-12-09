@@ -12,6 +12,7 @@ import { SANGGA_ALLEY } from './generator/lotGrid';
 import { buildLots } from './generator/lots';
 import { buildSpecs } from './generator/specs';
 import { buildSlots } from './generator/slots';
+import { seamBlocks } from './generator/seam';
 import { makeSkyLanes, buildingHash } from './generator/skyLanes';
 import { makeLandmarks, landmarkSites } from './generator/landmarks';
 
@@ -126,7 +127,8 @@ export function generateLayout(seed = 2077): Layout {
     for (const id of b.buildingIds) (buildings[id] as BuildingSpec).blockId = i;
     b.id = i;
   });
-  const slots = buildSlots(seed, roads, buildings, bridges, alleys, [...sites.values()]);
+  const seam = seamBlocks(buildings, highways, usedBlocks.length + openBlocks.length);
+  const slots = buildSlots(seed, roads, buildings, bridges, alleys, [...sites.values()], seam);
 
   return {
     seed,
@@ -148,7 +150,7 @@ export function generateLayout(seed = 2077): Layout {
     highways,
     ridges: makeRidges(seed),
     roads,
-    blocks: [...usedBlocks, ...openBlocks],
+    blocks: [...usedBlocks, ...openBlocks, ...seam],
     buildings,
     slots,
     islands: ISLANDS.map((i) => ({ ...i, polygon: i.polygon.map((p) => ({ ...p })) })),

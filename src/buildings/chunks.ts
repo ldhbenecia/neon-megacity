@@ -6,9 +6,11 @@ import { GeoBuilder } from './builder';
 import { NullBuilder } from './lod';
 import { emitBuilding, industrialStacks } from './archetypes';
 import { namsanMast } from './landmarks';
+import { banpoIslands } from './landmarkForms/banpo-floating';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
 import { alleyRetaining, stair } from './street';
+import { planStreetProps, streetProp } from './streetProps';
 import { tree } from './trees';
 
 export function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
@@ -65,6 +67,7 @@ export function collectChunks(
   for (const s of LAYOUT.slots) {
     if (s.kind === 'tree') chunkAt(s.x, s.z).lod0.push((b) => tree(b, s));
   }
+  for (const p of planStreetProps(LAYOUT)) chunkAt(p.x, p.z).lod0.push((b) => streetProp(b, p));
   for (const r of LAYOUT.roads) {
     const mx = (r.a.x + r.b.x) / 2;
     const mz = (r.a.z + r.b.z) / 2;
@@ -73,6 +76,13 @@ export function collectChunks(
       chunkAt(mx, mz).lod0.push((b) => alleyRetaining(b, r));
   }
   for (const l of LAYOUT.landmarks) {
+    if (l.id === 'banpo-floating') {
+      const c = chunkAt(l.x, l.z);
+      banpoIslands(c.l1, l, 1);
+      banpoIslands(c.l2, l, 2);
+      c.lod0.push((g) => banpoIslands(g, l, 0));
+      continue;
+    }
     if (l.id !== 'namsan-mast') continue;
     const c = chunkAt(l.x, l.z);
     const y0 = terrainHeight(l.x, l.z);

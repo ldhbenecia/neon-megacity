@@ -12,6 +12,7 @@ export interface LandmarkDef {
   rotY: number;
   fallback: Archetype | null; // null: 건물이 아님(수상 시설 등)
   zone?: string;
+  corp?: string; // 기업 표기(고층 미디어는 영어로 바뀐다)
 }
 
 export const LANDMARK_DEFS: readonly LandmarkDef[] = [
@@ -19,13 +20,26 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'yeouido-assembly',
     name: '국회의사당',
     kind: 'domeHall',
-    at: { x: -1150, z: 300 },
-    w: 70,
-    d: 46,
+    at: { x: -1160, z: 200 }, // 섬 서쪽 끝(북쪽 강변 띠 때문에 좁다). 앞마당 포함 부지, 섬 축에 맞춰 돌린다
+    w: 90,
+    d: 70,
     h: 40,
-    rotY: 0,
+    rotY: -0.5,
     fallback: 'officeSlab',
+    zone: 'yeouido-west',
+  },
+  {
+    id: 'yeouido-gold',
+    name: '63빌딩',
+    kind: 'steppedSlab',
+    at: { x: -740, z: 540 }, // 섬 동쪽 끝 한강변. 실제 약 250 m, 63층
+    w: 54,
+    d: 32,
+    h: 250,
+    rotY: -0.5,
+    fallback: 'setbackTower',
     zone: 'yeouido',
+    corp: '한화',
   },
   {
     id: 'dongdaemun-plaza',
@@ -44,9 +58,9 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     kind: 'cityGate',
     at: { x: 325, z: -665 },
     w: 26,
-    d: 12,
+    d: 23, // 옹성이 들어갈 깊이
     h: 14,
-    rotY: 0,
+    rotY: Math.PI / 2, // 옹성이 성 밖(동쪽)을 향함
     fallback: 'palaceHall',
   },
   {
@@ -122,7 +136,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     at: { x: 25, z: 440 },
     w: 80,
     d: 30,
-    h: 14,
+    h: 18,
     rotY: 0,
     fallback: null,
   },

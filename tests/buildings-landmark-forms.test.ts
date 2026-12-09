@@ -6,6 +6,8 @@ import { apiFaces, emitBuilding } from '../src/buildings/archetypes';
 import { GeoBuilder } from '../src/buildings/builder';
 import { emitPalaceCustom } from '../src/buildings/gyeongbok';
 import { roundedSquare } from '../src/buildings/landmarks';
+import { banpoIslands } from '../src/buildings/landmarkForms/banpo-floating';
+import { RIVER } from '../src/city/river';
 import { shoelace } from '../src/buildings/shapes';
 import { targets, windingAgreement } from './buildings-helpers';
 
@@ -22,6 +24,7 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
     'seoul-station',
     'dongdaemun-plaza',
     'jongno-tower',
+    'sangam-stadium',
   ]) {
     it(`${id} stays inside its footprint and keeps its form at every LOD`, () => {
       const spec = byLandmark(id);
@@ -109,6 +112,28 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
     }
   });
 
+  it('jamsil-stadium (잠실종합운동장) roof rim rises along the long sides and dips at the ends', () => {
+    const spec = byLandmark('jamsil-stadium');
+    const T = targets();
+    emitBuilding(spec, T, () => true);
+    for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+      expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+      const p = g!.getAttribute('position');
+      let side = 0;
+      let end = 0;
+      for (let i = 0; i < p.count; i++) {
+        const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+        expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.6);
+        expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.6);
+        const y = p.getY(i) - spec.baseY;
+        if (Math.abs(l.x) < spec.w * 0.08) side = Math.max(side, y);
+        if (Math.abs(l.z) < spec.d * 0.08) end = Math.max(end, y);
+      }
+      expect(side).toBeGreaterThan(spec.h * 0.9);
+      expect(end).toBeLessThan(side - spec.h * 0.25);
+    }
+  });
+
   it('roundedSquare winds like rectOutline, with outward normals', () => {
     for (const arc of [2, 4]) {
       const q = roundedSquare(10, 2, arc);
@@ -146,6 +171,26 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
         .update(Buffer.from((pos.array as Float32Array).buffer))
         .digest('hex');
       expect([pos.count, hash]).toEqual(want[lv]);
+    }
+  });
+});
+
+describe('banpo floating islands', () => {
+  it('float on the river inside their footprint at every LOD', () => {
+    const l = LAYOUT.landmarks.find((m) => m.id === 'banpo-floating')!;
+    for (const lv of [0, 1, 2] as const) {
+      const b = new GeoBuilder(0, 0);
+      banpoIslands(b, l, lv);
+      const g = b.build()!;
+      expect(windingAgreement(g)).toBeGreaterThan(0.97);
+      const p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const q = toLocal(p.getX(i) - l.x, p.getZ(i) - l.z, l.rotY);
+        expect(Math.abs(q.x)).toBeLessThanOrEqual(l.w / 2 + 0.3);
+        expect(Math.abs(q.z)).toBeLessThanOrEqual(l.d / 2 + 0.3);
+        expect(p.getY(i)).toBeGreaterThanOrEqual(RIVER.waterY - 0.5);
+        expect(p.getY(i)).toBeLessThanOrEqual(RIVER.waterY + 1.2 + l.h + 0.5);
+      }
     }
   });
 });
