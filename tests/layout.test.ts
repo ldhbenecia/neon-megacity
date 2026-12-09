@@ -113,11 +113,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1447,
+        "blocks": 1495,
         "buildings": 5363,
-        "digest": "d77992de",
+        "digest": "2c15e556",
         "roads": 1145,
-        "slots": 3828,
+        "slots": 4046,
       }
     `);
   });
@@ -193,6 +193,30 @@ describe('open blocks', () => {
       expect(bl.buildingIds.length === 0, `block ${i}`).toBe(i >= first);
     });
     expect(LAYOUT.blocks.some((bl) => bl.open && bl.zoneId === 'guro')).toBe(true);
+  });
+});
+
+describe('edge seam', () => {
+  it('leaves the band between the old map edge and the edge strips as open blocks with trees', () => {
+    const seam = LAYOUT.blocks.filter((bl) => bl.open && Math.abs(bl.x) > 1800 && bl.d === 50);
+    expect(seam.filter((bl) => bl.x < 0).length).toBeGreaterThan(10);
+    expect(seam.filter((bl) => bl.x > 0).length).toBeGreaterThan(5);
+    for (const bl of seam) {
+      expect(bl.w).toBeLessThanOrEqual(120);
+      for (const b of B) {
+        if (Math.abs(b.x - bl.x) > 200 || Math.abs(b.z - bl.z) > 200) continue;
+        expect(
+          obbOverlap({ x: bl.x, z: bl.z, hw: bl.w / 2, hd: bl.d / 2, rotY: bl.rotY }, obb(b)),
+          `seam ${bl.id} vs ${b.id}`,
+        ).toBe(false);
+      }
+    }
+    const trees = LAYOUT.slots.filter(
+      (s) =>
+        s.kind === 'tree' &&
+        seam.some((bl) => Math.abs(s.x - bl.x) < bl.w / 2 && Math.abs(s.z - bl.z) < 25),
+    );
+    expect(trees.length).toBeGreaterThan(100);
   });
 });
 
@@ -377,7 +401,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
       expect(n(k), k).toBeLessThanOrEqual(hi);
     };
     within('streetLight', 1300, 2000);
-    within('tree', 650, 1600);
+    within('tree', 650, 2100); // 끝 구역과 이음 선형 공원 나무 포함
     // 구로 and 관악 replaced part of 영등포's 상가 grid (SEOUL.md 4.1), so fewer sign poles.
     within('signPole', 650, 1200);
     within('pojangmacha', 60, 130);
