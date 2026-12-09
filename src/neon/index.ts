@@ -266,6 +266,14 @@ export function init(ctx: Ctx): CityModuleInstance {
   const traffic = buildTraffic(shared, paths, vehicles);
   group.add(traffic.group);
   disposables.push(traffic);
+  let ribbons: THREE.Mesh | null = null;
+  void import('./skyRibbons').then(({ buildSkyRibbons }) => {
+    if (disposed) return;
+    ribbons = buildSkyRibbons(shared, paths);
+    if (!ribbons) return;
+    group.add(ribbons);
+    disposables.push(ribbons.geometry, ribbons.material as THREE.Material);
+  });
 
   const lights = createLightPool(lightCandidates(P, street));
   group.add(lights.group);
@@ -344,6 +352,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uPower.value = env.powerOn;
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
+      if (ribbons) ribbons.visible = view.traffic && !lowFx && env.nightFactor > 0.45;
       if (drones) drones.visible = view.holograms && !lowFx && env.nightFactor > 0.45; // 낮에는 그리지 않음
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
