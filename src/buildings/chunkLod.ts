@@ -27,6 +27,7 @@ export interface ChunkLods {
   update(budgetMs: number): void;
   pending: () => number; // 스크린샷 스크립트가 0이 되기를 기다림
   lod0Count: () => number;
+  addLod0: (x: number, z: number, part: (b: GeoBuilder) => void) => boolean; // 늦게 불러온 근경 디테일, 가까운 청크가 없으면 false
   triangles: { l1: number; l2: number };
   dispose(): void;
 }
@@ -38,6 +39,7 @@ export function createChunkLods(
   facade: THREE.Material,
   facadeNear: THREE.Material,
   ci: boolean,
+  chunkHalf = Infinity, // m, addLod0이 받는 청크 중심과의 최대 거리
 ): ChunkLods {
   const geometries: THREE.BufferGeometry[] = [];
   const triangles = [0, 0];
@@ -162,8 +164,26 @@ export function createChunkLods(
     }
   }
 
+  const addLod0 = (x: number, z: number, part: (b: GeoBuilder) => void): boolean => {
+    let best: ChunkLod | null = null;
+    let bestD = Infinity;
+    for (const c of lods) {
+      const d = Math.max(Math.abs(c.o.x - x), Math.abs(c.o.z - z));
+      if (d < bestD) {
+        best = c;
+        bestD = d;
+      }
+    }
+    if (!best || bestD > chunkHalf) return false;
+    best.lod0.push(part);
+    if (best.l0) releaseLod0(best); // 이미 만든 LOD0은 버리고 다음 update가 디테일까지 다시 만든다
+    if (job?.c === best) job = null;
+    return true;
+  };
+
   return {
     update,
+    addLod0,
     pending: () => pending,
     lod0Count: () => lod0Count,
     triangles: { l1: triangles[0] ?? 0, l2: triangles[1] ?? 0 },
