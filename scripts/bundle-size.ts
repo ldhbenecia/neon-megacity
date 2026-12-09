@@ -9,6 +9,8 @@ const TARGET_KB = 350;
 const LIMIT_KB = 400;
 // 워커(약 54 KB)는 three-lite 별칭이 깨져도 약 8 KB만 커져 크기 상한으로는 못 가른다.
 const WORKER_LIMIT_KB = 60;
+// 정적 참조는 없지만 부팅 때 바로 받아 init 전에 기다리는 청크(src/core/prebuilt.ts provideBootChunk)
+const BOOT_CHUNKS = ['neonCore'];
 const THREE_CORE_MARKER = '__THREE__'; // three 진입 모듈(Three.Core.js)에만 있고 트리 셰이킹에도 남는 표식
 
 let files;
@@ -19,13 +21,23 @@ try {
   process.exit(1);
 }
 const kb = (b: number): string => (b / 1024).toFixed(1);
-for (const f of files)
-  console.log(`${f.initial ? 'initial' : 'lazy   '}  ${f.file}  ${kb(f.gzip)} KB gzip`);
+const boot = bootChunks(files);
+const kind = (f: { file: string; initial: boolean }): string =>
+  f.initial ? 'initial' : boot.has(f.file) ? 'boot   ' : 'lazy   ';
+for (const f of files) console.log(`${kind(f)}  ${f.file}  ${kb(f.gzip)} KB gzip`);
 const initial = files.filter((f) => f.initial).reduce((a, f) => a + f.gzip, 0) / 1024;
+const bootKb = files.filter((f) => boot.has(f.file)).reduce((a, f) => a + f.gzip, 0) / 1024;
 const all = files.reduce((a, f) => a + f.gzip, 0) / 1024;
 console.log(
   `initial ${initial.toFixed(1)} KB gzip, all ${all.toFixed(1)} KB (target ${TARGET_KB}, ceiling ${LIMIT_KB})`,
 );
+console.log(
+  `boot-parallel ${bootKb.toFixed(1)} KB gzip (fetched during boot, before power-on; initial + boot ${(initial + bootKb).toFixed(1)} KB)`,
+);
+if (BOOT_CHUNKS.some((name) => ![...boot].some((f) => f.includes(`/${name}-`)))) {
+  console.error(`boot chunk missing: expected ${BOOT_CHUNKS.join(', ')} in dist/assets`);
+  process.exit(1);
+}
 if (initial === 0) {
   console.error('no script referenced from dist/index.html');
   process.exit(1);
@@ -64,4 +76,24 @@ for (const w of assets.warnings) console.warn(`::warning::${w}`);
 if (assets.errors.length) {
   for (const e of assets.errors) console.error(e);
   process.exit(1);
+}
+
+// BOOT_CHUNKS와 그 청크가 정적으로 가져오는, 초기에 없는 청크
+function bootChunks(list: readonly { file: string; initial: boolean }[]): Set<string> {
+  const byFile = new Map(list.map((f) => [f.file, f]));
+  const out = new Set<string>();
+  const queue = list
+    .filter((f) => !f.initial && BOOT_CHUNKS.some((n) => f.file.includes(`/${n}-`)))
+    .map((f) => f.file);
+  while (queue.length > 0) {
+    const file = queue.pop() as string;
+    if (out.has(file)) continue;
+    out.add(file);
+    const code = readFileSync(join('dist', file), 'utf8');
+    for (const m of code.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) {
+      const dep = `assets/${m[1] ?? ''}`;
+      if (byFile.get(dep)?.initial === false) queue.push(dep);
+    }
+  }
+  return out;
 }
