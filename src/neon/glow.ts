@@ -24,8 +24,17 @@ const HALO_DEFS = /* glsl */ `
 `;
 
 // 여러 효과가 프로그램 하나를 공유(uMode 분기): 재질마다 uniform만 다르고 define, side는 같아야 함
-export const GlowMode = { halo: 0, holo: 1, decal: 2, vehicle: 3, fountain: 4, paint: 5 } as const;
+export const GlowMode = {
+  halo: 0,
+  holo: 1,
+  decal: 2,
+  vehicle: 3,
+  fountain: 4,
+  paint: 5,
+  drone: 6,
+} as const;
 export type GlowMode = (typeof GlowMode)[keyof typeof GlowMode];
+const DRONE_CYCLE = 48; // s, 한강 → 서울 2088 → 원 → 흩어짐 → 한강
 
 const PAINT_DEFS = /* glsl */ `
   #define PAINT_PAD_X ${PAINT_PAD_X.toFixed(3)}
@@ -38,6 +47,7 @@ const VERTEX = /* glsl */ `
   ${PAINT_DEFS}
   ${HALO_DEFS}
   #define HALO_GROW_MAX_M 28.0
+  #define DRONE_CYCLE ${DRONE_CYCLE.toFixed(1)}
   ${PATH_PARS}
   uniform float uMode;
   uniform vec3 uHead; uniform vec3 uTail; uniform vec3 uGlowA; uniform vec3 uGlowB;
@@ -92,6 +102,27 @@ const VERTEX = /* glsl */ `
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
       vFace = smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
+    } else if (uMode > 5.5) {
+      // iPos.xyz, iColor.xyz, iRect.xyz = 대형 세 개의 자리, iParam.xyz = 흩어진 자리, iPos.w = 시드
+      float seed = iPos.w;
+      float t = mod(uTime * step(0.5, uMotion) - seed * 0.6, DRONE_CYCLE); // 움직임 줄이기면 첫 대형에 멈춤
+      vec3 P;
+      if (t < 12.0) P = iPos.xyz;
+      else if (t < 16.0) P = mix(iPos.xyz, iColor.xyz, smoothstep(12.0, 16.0, t));
+      else if (t < 28.0) P = iColor.xyz;
+      else if (t < 32.0) P = mix(iColor.xyz, iRect.xyz, smoothstep(28.0, 32.0, t));
+      else if (t < 40.0) P = iRect.xyz;
+      else if (t < 44.0) P = mix(iRect.xyz, iParam.xyz, smoothstep(40.0, 44.0, t));
+      else P = mix(iParam.xyz, iPos.xyz, smoothstep(44.0, 48.0, t));
+      P += vec3(sin(uTime * 1.3 + seed * 40.0), sin(uTime * 1.7 + seed * 23.0), cos(uTime * 1.1 + seed * 31.0)) * 0.5 * uMotion;
+      mvPosition = viewMatrix * vec4(P, 1.0);
+      float vd = max(-mvPosition.z, 1.0);
+      float size = max(0.7, vd * 0.0016); // 멀어도 1~2 px은 남게, 대신 어둡게
+      mvPosition.xy += position.xy * size;
+      vec3 col = mix(uGlowA, uGlowB, step(0.8, fract(seed * 7.13)));
+      float blink = 0.75 + 0.25 * sin(uTime * 3.0 + seed * 50.0);
+      vCol = col * 1.6 * blink * (0.7 / size) * smoothstep(0.45, 0.85, uNight) * uPower;
+      vUv = position.xy;
     } else if (uMode > 4.5) {
       // iPos = 벽 위 아래쪽 중심, iParam.xy = 벽 법선, iSize = 글씨 폭과 높이. 쿼드는 조명까지 늘어남
       vec3 n = vec3(iParam.x, 0.0, iParam.y);
@@ -205,6 +236,9 @@ const FRAGMENT = /* glsl */ `
       vec3 col = mix(tex, uTint * lum, 0.35) * 3.0;
       float a = vParam.y * scan * smoothstep(0.03, 0.25, lum) * vPower * uGain * abs(vFace);
       gl_FragColor = vec4(col * a, 1.0);
+    } else if (uMode > 5.5) {
+      float d = dot(vUv, vUv);
+      gl_FragColor = vec4(vCol * (exp(-d * 6.0) + 0.5 * exp(-d * 30.0)), 1.0);
     } else if (uMode > 4.5) {
       float vy = vUv.y * PAINT_RISE - PAINT_BELOW;
       vec2 tuv = vec2((vUv.x - 0.5) * PAINT_PAD_X + 0.5, vy);
