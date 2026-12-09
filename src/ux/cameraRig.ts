@@ -193,7 +193,8 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       return;
     }
     hud.showCard(null);
-    flyTo(frameBuildingClear(LAYOUT, b, toV3(camera.position)), () => hud.showCard(b));
+    const whole = b.tags.landmark !== undefined; // 랜드마크는 전체 실루엣이 들어오게 물러선다
+    flyTo(frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () => hud.showCard(b));
   };
 
   let presetKey: number | null = null;
