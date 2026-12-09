@@ -3,7 +3,7 @@ import { NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { Layout } from '../city/layout';
 import type { NeonUniforms } from './glsl';
-import { CROSS, SIGNAL_PERIOD, WalkerIndex, crowdAt, planWalkers } from './walkers';
+import { WAIT, WalkerIndex, crowdAt, planWalkers } from './walkers';
 
 export const PED_MAX = 1000; // 20삼각형 × 1000 = 장면당 2만 삼각형
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
@@ -96,17 +96,15 @@ void pedFrame(out vec3 P, out vec3 F, out vec3 R, out float show, out float movi
     fwd = f < 0.5 ? 1.0 : -1.0;
     moving = 1.0;
   } else {
-    float tt = uTime + iP.x;
-    float flip = mod(floor(tt / ${SIGNAL_PERIOD.toFixed(1)}), 2.0);
-    float g = clamp((mod(tt, ${SIGNAL_PERIOD.toFixed(1)}) - iP.y) * iB.w / len, 0.0, 1.0);
-    s = flip > 0.5 ? 1.0 - g : g;
-    fwd = flip > 0.5 ? -1.0 : 1.0;
-    moving = step(0.001, g) * step(g, 0.999);
+    s = 0.0;
+    fwd = 1.0;
+    moving = 0.0;
   }
   vec2 d = (b.xz - a.xz) / len * fwd;
   F = vec3(d.x, 0.0, d.y);
   R = vec3(-d.y, 0.0, d.x);
   P = mix(a, b, s);
+  P.xz += (1.0 - moving) * R.xz * sin(uTime * 0.7 + iP.y) * 0.04;
   P.y += moving * abs(sin(uTime * 6.5 + iP.w * 6.28)) * 0.05;
   show = step(iP.z, uCrowd);
 }
@@ -201,7 +199,7 @@ export function buildPedestrians(shared: NeonUniforms, L: Pick<Layout, 'roads'>)
     ids.forEach((id, i) => {
       const w = walkers[id];
       if (!w) return;
-      iA.set([w.a[0], w.a[1], w.a[2], w.kind === CROSS ? 1 : 0], i * 4);
+      iA.set([w.a[0], w.a[1], w.a[2], w.kind === WAIT ? 1 : 0], i * 4);
       iB.set([w.b[0], w.b[1], w.b[2], w.speed], i * 4);
       iP.set([w.phase, w.delay, w.act, (id % 97) / 97], i * 4);
       color.setHex(w.color).toArray(iColor, i * 3);

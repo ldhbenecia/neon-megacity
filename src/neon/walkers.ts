@@ -8,21 +8,20 @@ import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
 
 export const WALK = 0;
-export const CROSS = 1;
+export const WAIT = 1; // 횡단보도 끝에서 건너편을 보고 서 있다. 차량에 신호 정지가 없어 차로는 건너지 않는다
 
 export interface Walker {
-  kind: typeof WALK | typeof CROSS;
+  kind: typeof WALK | typeof WAIT;
   a: readonly [number, number, number];
   b: readonly [number, number, number];
   speed: number; // m/s
-  phase: number; // WALK: 왕복 위상 0..1, CROSS: 신호 주기 안의 시작 오프셋(초)
-  delay: number; // CROSS: 초록불 뒤 출발까지(초)
+  phase: number; // WALK: 왕복 위상 0..1
+  delay: number; // WAIT: 몸을 흔드는 위상
   act: number; // 0..1, 시간대 혼잡도보다 작으면 보인다
   color: number;
   umbrella: number;
 }
 
-export const SIGNAL_PERIOD = 48; // s, 횡단보도 신호 한 주기
 const SIDEWALK_H = 0.15;
 
 const WEIGHT: Partial<Record<DistrictKind, number>> = {
@@ -79,6 +78,24 @@ export function crowdAt(t: number): number {
   return 0.25;
 }
 
+type P2 = { x: number; z: number };
+function pointGap(p: P2, a: P2, b: P2): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)),
+  );
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+}
+
+function segmentGap(p: P2, q: P2, a: P2, b: P2): number {
+  const side = (o: P2, u: P2, v: P2): number =>
+    (u.x - o.x) * (v.z - o.z) - (u.z - o.z) * (v.x - o.x);
+  if (side(p, q, a) * side(p, q, b) < 0 && side(a, b, p) * side(a, b, q) < 0) return 0;
+  return Math.min(pointGap(p, a, b), pointGap(q, a, b), pointGap(a, p, q), pointGap(b, p, q));
+}
+
 function crossT(r: Road, o: Road): number | null {
   const rx = r.b.x - r.a.x;
   const rz = r.b.z - r.a.z;
@@ -94,9 +111,19 @@ function crossT(r: Road, o: Road): number | null {
 
 export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
   const rng = createRng(seed);
-  const roads = L.roads.filter((r) => r.kind === 'arterial' || r.kind === 'street');
+  const all = L.roads.filter((r) => r.kind !== 'stair');
+  const roads = all.filter((r) => r.kind === 'arterial' || r.kind === 'street');
   const grid = new GridHash();
-  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, 2)));
+  all.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
+  const clear = (w: Walker): boolean => {
+    const p = { x: w.a[0], z: w.a[2] };
+    const q = w.kind === WAIT ? p : { x: w.b[0], z: w.b[2] };
+    for (const id of grid.query(segmentBounds(p, q, 0.5))) {
+      const r = all[id];
+      if (r && segmentGap(p, q, r.a, r.b) < r.width / 2 + 0.3) return false;
+    }
+    return true;
+  };
   const out: Walker[] = [];
   const look = (): Pick<Walker, 'act' | 'color' | 'umbrella'> => ({
     act: rng.next(),
@@ -121,7 +148,7 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
     };
     const cuts: [number, number][] = [];
     for (const id of grid.query(segmentBounds(r.a, r.b, 2))) {
-      const o = roads[id];
+      const o = all[id];
       if (!o || o === r) continue;
       const t = crossT(r, o);
       if (t === null) continue;
@@ -159,25 +186,24 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
         [f1, -1],
       ] as const) {
         if (edge <= 0.01 || edge >= len - 0.01 || w < 0.45) continue;
-        const signal = rng.range(0, SIGNAL_PERIOD);
         const n = Math.round(rng.range(2, 5) * w);
         for (let k = 0; k < n; k++) {
           const s = edge + dir * rng.range(1.2, 3.0);
           const start = rng.chance(0.5) ? -1 : 1;
           out.push({
-            kind: CROSS,
+            kind: WAIT,
             a: P(s, start * (hw + rng.range(0.6, 1.6))),
             b: P(s + rng.range(-0.6, 0.6), -start * (hw + rng.range(0.6, 1.6))),
             speed: rng.range(1.1, 1.5),
-            phase: signal,
-            delay: rng.range(0, 2.5),
+            phase: 0,
+            delay: rng.range(0, 6.28),
             ...look(),
           });
         }
       }
     }
   }
-  return out;
+  return out.filter(clear); // 골목·T자 끝처럼 구간을 끊지 못한 곳에서 차로에 걸치는 보행자를 뺀다
 }
 
 // 카메라가 칸을 옮길 때만 가까운 순서로 다시 고른다. 프레임마다 돌리지 않는다
