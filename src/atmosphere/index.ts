@@ -75,8 +75,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.add(settings, 'stars').name('Stars');
   folder.close();
 
-  let palette: PaletteSample = paletteAt(env.timeOfDay);
+  let palette: PaletteSample = paletteAt(env.timeOfDay, env.clear);
   let paletteTime = env.timeOfDay;
+  let paletteClear = env.clear;
   const dayLow = new Color();
   const dayHigh = new Color();
   const tmp = new Color();
@@ -90,6 +91,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   applyPalette();
   const cloudInputs = {
     rain: 0,
+    clear: 0,
     night: 1,
     horizon: env.horizonColor,
     sunDir: fog.sunDir,
@@ -102,9 +104,13 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   return {
     update(dt, elapsed) {
-      if (Math.abs(env.timeOfDay - paletteTime) > PALETTE_EPSILON) {
-        palette = paletteAt(env.timeOfDay);
+      if (
+        Math.abs(env.timeOfDay - paletteTime) > PALETTE_EPSILON ||
+        Math.abs(env.clear - paletteClear) > PALETTE_EPSILON
+      ) {
+        palette = paletteAt(env.timeOfDay, env.clear);
         paletteTime = env.timeOfDay;
+        paletteClear = env.clear;
         applyPalette();
       }
       env.rain = stepRain(env.rain, env.rainTarget, dt);
@@ -117,7 +123,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       const below = rainAltitudeFade(camera.position.y);
       rain?.update(elapsed, r, env.fogColor, below);
 
-      stars.update(elapsed, settings.stars ? palette.stars * (1 - 0.6 * Math.min(1, r)) : 0);
+      const starVis = palette.stars * (1 - 0.6 * Math.min(1, r)) * (1 + 0.8 * env.clear); // 맑은 밤은 별이 또렷하다
+      stars.update(elapsed, settings.stars ? starVis : 0);
 
       // 맵 배율을 곱한 밤 안개 기준이라 맵이 넓어도 빔 헤일로가 같다
       const fogK = Math.min(2, Math.max(0.5, f.density / (NIGHT.fogDensity * mapFog)));
@@ -128,6 +135,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       );
 
       cloudInputs.rain = r;
+      cloudInputs.clear = env.clear;
       cloudInputs.night = env.nightFactor;
       cloudInputs.sunset = fog.scatter * 0.8;
       cloudInputs.fogK = f.density * 0.35;

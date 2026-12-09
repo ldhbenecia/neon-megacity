@@ -8,6 +8,7 @@ export type * from '../city/types';
 
 // high·medium·low: 사용자 단계(onQuality로 반영, 런타임에 프로그램 변형을 바꾸지 않음). ci: CI SwiftShader 전용 고정 단계(docs/PERF.md)
 export type Quality = 'high' | 'medium' | 'low' | 'ci';
+export type Weather = 'clear' | 'overcast' | 'rain';
 
 // 필드마다 쓰는 소유자가 하나다. 소유자는 자기 update에서 쓰므로 뒤 순서 모듈은 같은 프레임 값을 본다
 export interface Env {
@@ -28,6 +29,8 @@ export interface Env {
   windowLitRatio: number; // lighting, 도시 전체 창 점등 비율. buildings가 구역별로 곱한다
   rain: number; // atmosphere, 0..1
   rainTarget: number; // ux, 사용자가 고른 비. atmosphere가 rain을 이쪽으로 옮긴다
+  clear: number; // lighting, 0 흐림..1 맑음. clearTarget을 따라가며 lighting과 atmosphere가 팔레트를 섞는다
+  clearTarget: number; // ux, 사용자가 고른 맑음(0 또는 1)
   wetness: number; // atmosphere, 0..1
   fogColor: THREE.Color; // atmosphere
   fogDensity: number; // atmosphere, 이번 프레임 FogExp2 밀도

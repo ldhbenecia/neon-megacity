@@ -95,7 +95,7 @@ export function createRim(ridge: Ridge): Rim {
       farAnti[0] = anti.r;
       farAnti[1] = anti.g;
       farAnti[2] = anti.b;
-      far[2] = env.dayFactor;
+      far[2] = env.dayFactor * (1 - 0.8 * env.clear); // 맑은 낮은 먼 연무가 옅다
     },
     dispose() {
       far[2] = 0;

@@ -1,5 +1,6 @@
 import { CAMERA_PRESETS, type CameraPreset } from './cameraPoses';
-import type { Quality } from './types';
+import type { Quality, Weather } from './types';
+import { isWeather } from './weather';
 
 export * from './cameraPoses';
 
@@ -7,6 +8,7 @@ export interface QueryOptions {
   time?: number;
   cam?: CameraPreset;
   rain?: number;
+  weather?: Weather;
   quality?: Quality;
   nogui: boolean;
 }
@@ -29,6 +31,8 @@ export function parseQuery(search: string): QueryOptions {
   if (time !== undefined) opts.time = time;
   const rain = unit(params.get('rain'));
   if (rain !== undefined) opts.rain = rain;
+  const weather = params.get('weather');
+  if (isWeather(weather)) opts.weather = weather;
   const cam = params.get('cam');
   if (isPreset(cam)) opts.cam = cam;
   const quality = params.get('quality');

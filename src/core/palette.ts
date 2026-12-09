@@ -148,6 +148,78 @@ export const DAWN: PaletteKey = {
   bloomThreshold: 0.9,
 };
 
+// 맑음(env.clear = 1): 같은 시각의 맑은 날. 안개가 옅고 해가 세며 하늘이 파랗다. 네온 배율은 그대로
+export const CLEAR_NIGHT: PaletteKey = {
+  ...NIGHT,
+  skyColor: 0x01050d,
+  horizonColor: 0x0d2f3a,
+  horizonAntiSun: 0x0d2f3a,
+  cityGlow: 0x164a48,
+  cityGlowIntensity: 0.3,
+  fogColor: 0x072028,
+  fogSunColor: 0x072028,
+  fogDensity: 0.0005,
+  hemiSky: 0x15344a,
+  hemiIntensity: 0.42,
+  sunColor: 0xa9c8e0,
+  sunIntensity: 0.22,
+};
+
+export const CLEAR_SUNSET: PaletteKey = {
+  ...SUNSET,
+  skyColor: 0x22386e,
+  horizonColor: 0xff7a36,
+  horizonAntiSun: 0x3a6e86,
+  fogColor: 0x584e5c,
+  fogSunColor: 0xff8a48,
+  fogDensity: 0.00042,
+  hemiSky: 0x6a6488,
+  hemiIntensity: 0.75,
+  sunColor: 0xffa060,
+  sunIntensity: 2.2,
+  stars: 0.3,
+  toneMappingExposure: 0.98,
+};
+
+export const CLEAR_DAY: PaletteKey = {
+  ...DAY,
+  skyColor: 0x3f7fc8,
+  horizonColor: 0xb4d2e8,
+  horizonAntiSun: 0xb4d2e8,
+  cityGlow: 0xb4d2e8,
+  fogColor: 0xa6c2d8,
+  fogSunColor: 0xc8d8e4,
+  fogDensity: 0.00013,
+  hemiSky: 0x9cc6ee,
+  hemiGround: 0x5c5444,
+  hemiIntensity: 1.25,
+  sunColor: 0xfff4e2,
+  sunIntensity: 4.2,
+  toneMappingExposure: 0.95,
+  envMapIntensity: 1.1,
+};
+
+export const CLEAR_DAWN: PaletteKey = {
+  ...DAWN,
+  skyColor: 0x1a3058,
+  horizonColor: 0xe08e62,
+  horizonAntiSun: 0x2e5a6c,
+  fogColor: 0x3e4c58,
+  fogDensity: 0.00045,
+  hemiSky: 0x4a6280,
+  hemiIntensity: 0.65,
+  sunIntensity: 1.4,
+};
+
+const CLEAR_OF: ReadonlyMap<PaletteKey, PaletteKey> = new Map([
+  [NIGHT, CLEAR_NIGHT],
+  [SUNSET, CLEAR_SUNSET],
+  [DAY, CLEAR_DAY],
+  [DAWN, CLEAR_DAWN],
+]);
+
+export const CLEAR_SKY_FILL_GAIN = 1.6; // 맑은 낮 그늘의 하늘 채움 배율(DAY_SKY_FILL에 곱한다)
+
 /**
  * Keyframes over timeOfDay (0 = midnight). Plateaus hold the 3.1 ranges; between keys
  * `paletteAt` blends with smoothstep. Sorted, first at 0 and last at 1 (same palette → seamless wrap).
@@ -215,21 +287,45 @@ export function paletteSegment(timeOfDay: number): { a: PaletteKey; b: PaletteKe
   return { a: a.key, b: b.key, w };
 }
 
-/** Pure palette lookup for a time of day (wraps outside 0..1). */
-export function paletteAt(timeOfDay: number): PaletteSample {
-  const { a, b, w: lin } = paletteSegment(timeOfDay);
-  const w = smooth(lin);
-  const out = {} as Record<string, RGB | number>;
+function blendKeys(
+  a: PaletteKey,
+  b: PaletteKey,
+  w: number,
+  out: Record<string, RGB | number>,
+  k: number,
+): void {
   for (const f of COLOR_FIELDS) {
     const ca = hexToRgb(a[f]);
     const cb = hexToRgb(b[f]);
-    out[f] = [
+    const c: RGB = [
       ca[0] + (cb[0] - ca[0]) * w,
       ca[1] + (cb[1] - ca[1]) * w,
       ca[2] + (cb[2] - ca[2]) * w,
     ];
+    const prev = out[f] as RGB | undefined;
+    out[f] = prev
+      ? [
+          prev[0] + (c[0] - prev[0]) * k,
+          prev[1] + (c[1] - prev[1]) * k,
+          prev[2] + (c[2] - prev[2]) * k,
+        ]
+      : c;
   }
-  for (const f of NUMBER_FIELDS) out[f] = a[f] + (b[f] - a[f]) * w;
+  for (const f of NUMBER_FIELDS) {
+    const v = a[f] + (b[f] - a[f]) * w;
+    const prev = out[f] as number | undefined;
+    out[f] = prev === undefined ? v : prev + (v - prev) * k;
+  }
+}
+
+// 순수 조회(0..1 밖은 감싼다). clear는 0 흐림..1 맑음
+export function paletteAt(timeOfDay: number, clear = 0): PaletteSample {
+  const { a, b, w: lin } = paletteSegment(timeOfDay);
+  const w = smooth(lin);
+  const out = {} as Record<string, RGB | number>;
+  blendKeys(a, b, w, out, 1);
+  const c = Math.min(1, Math.max(0, clear));
+  if (c > 0) blendKeys(CLEAR_OF.get(a) ?? a, CLEAR_OF.get(b) ?? b, w, out, c);
   return out as PaletteSample;
 }
 

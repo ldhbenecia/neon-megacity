@@ -29,6 +29,7 @@ uniform vec3 uHorizonAnti;
 uniform vec3 uSunDir;
 uniform float uDay;
 uniform float uRain;
+uniform float uClear;
 uniform vec3 uFogColor;
 varying vec3 vColor;
 varying vec3 vWorld;
@@ -40,7 +41,7 @@ void main() {
   vec3 horizon = mix(uHorizonAnti, uHorizon, pow(horizonSide(dir, uSunDir), 2.2));
   vec3 base = mix(vColor, horizon * 0.28, uDay);
   float mist = (1.0 - smoothstep(0.0, 0.7, vTop)) * 0.22;
-  float fog = clamp(vFog + (1.0 - vFog) * mist, 0.0, 1.0);
+  float fog = clamp(vFog + (1.0 - vFog) * mist, 0.0, 1.0) * (1.0 - 0.45 * uClear);
   // Rain thickens the scene fog over the buildings; the ridges sink into it the same way.
   fog = 1.0 - (1.0 - fog) * (1.0 - 0.75 * uRain);
   gl_FragColor = vec4(mix(base, mix(horizon, uFogColor, uRain), fog), 1.0);
@@ -96,10 +97,9 @@ export interface RidgeEnv {
   horizonAnti: THREE.Color;
   sunDirection: THREE.Vector3;
   dayFactor: number;
-  /** env.rain, 0..1. */
   rain: number;
-  /** env.fogColor (rain-brightened fog). */
-  fogColor: THREE.Color;
+  clear: number; // env.clear, 맑으면 원경 안개가 옅어 능선이 또렷하다
+  fogColor: THREE.Color; // env.fogColor(비에 밝아진 안개)
 }
 
 function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
@@ -177,6 +177,7 @@ export function createRidges(ridges: readonly Ridge[]): Ridges {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uDay: { value: 0 },
     uRain: { value: 0 },
+    uClear: { value: 0 },
     uFogColor: { value: new THREE.Color() },
   };
   const ringMat = new THREE.ShaderMaterial({
@@ -227,6 +228,7 @@ export function createRidges(ridges: readonly Ridge[]): Ridges {
       ringU.uSunDir.value.copy(env.sunDirection);
       ringU.uDay.value = env.dayFactor;
       ringU.uRain.value = env.rain;
+      ringU.uClear.value = env.clear;
       ringU.uFogColor.value.copy(env.fogColor);
       beaconU.uTime.value = elapsed;
       beaconU.uGain.value = (1 - 0.75 * env.dayFactor) * (1 - 0.7 * env.rain);
