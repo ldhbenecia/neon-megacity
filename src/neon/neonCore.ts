@@ -24,7 +24,8 @@ import {
   skyPaths,
 } from './lanes';
 import { LIGHT_BUDGETS, createLightPool } from './lights';
-import { placeSigns } from './placement';
+import { placeSigns, podiumDecks } from './placement';
+import { planPodiums } from '../buildings/megaworks';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -97,7 +98,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   const atlas = buildAtlas(catalog, ctx.renderer);
   disposables.push(atlas.texture);
   const street = planStreet(L, catalog, sidewalkH);
-  const P = placeSigns(L, faces, catalog, { reserved: street.flats.length, sidewalkH });
+  const P = placeSigns(L, faces, catalog, {
+    reserved: street.flats.length,
+    sidewalkH,
+    decks: podiumDecks(planPodiums(L)),
+  });
 
   const flats = buildFlatSigns(shared, atlas.texture, catalog, [
     ...P.flats.filter((f) => !f.wash),
