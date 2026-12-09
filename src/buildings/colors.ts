@@ -43,6 +43,17 @@ export const PROP = {
   outsideStair: 0x3a3c3c,
 } as const;
 
+export const PLAZA = {
+  bench: 0x3a2c20,
+  rubber: [0x7a2a22, 0x1f5a5a],
+  play: [0xd8a020, 0x2a8ad8, 0xd8402a, 0x3ab04a],
+  stone: 0x34383a,
+  water: 0x06141a,
+  tile: 0x23272a,
+  plinth: 0x14181c,
+  counter: 0x2a2622,
+} as const;
+
 export const FACADE_DAY = {
   // 유리 알베도는 선형
   glassNight: [0.012, 0.016, 0.02],

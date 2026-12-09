@@ -1,0 +1,294 @@
+import { NEON, TERRAIN_COLORS } from '../core/palette';
+import { createRng, type Rng } from '../core/random';
+import { terrainHeight } from '../city/mountains';
+import type { Block, Layout } from '../city/types';
+import type { GeoBuilder, Style } from './builder';
+import { PLAZA, PROP, ROAD } from './colors';
+import { seeded01 } from './params';
+import { SIDEWALK_H } from './roads';
+import { glow, plain, toWorldP } from './shapes';
+import { tree } from './street';
+
+// 빈터(Block.open)를 구역 성격에 맞는 광장으로 채운다. 바닥 포장과 인도 테두리는 roads.ts의 보도 슬래브가 깐다
+export type PlazaKind = 'park' | 'sunken' | 'media' | 'market';
+
+export interface Plaza {
+  block: number;
+  kind: PlazaKind;
+  seed: number;
+}
+
+const EDGE = 2.5; // m, 가장자리에 남기는 보도 띠
+
+export function plazaKind(b: Block, seed: number): PlazaKind {
+  const short = Math.min(b.w, b.d);
+  switch (b.district) {
+    case 'apartment':
+    case 'hillside':
+    case 'campus':
+      return 'park';
+    case 'sangga':
+    case 'oldtown':
+      return seed < 0.6 ? 'market' : 'media';
+    case 'midtown':
+    case 'core':
+    case 'megacore':
+      return short >= 40 && seed < 0.65 ? 'sunken' : 'media';
+    default:
+      return 'media';
+  }
+}
+
+export function planPlazas(L: Layout): Plaza[] {
+  return L.blocks
+    .filter((b) => b.open && Math.min(b.w, b.d) >= 8)
+    .map((b) => {
+      const seed = seeded01(b.id * 7919 + 17);
+      return { block: b.id, kind: plazaKind(b, seed), seed };
+    });
+}
+
+interface Site {
+  g: GeoBuilder;
+  b: Block;
+  rng: Rng;
+  hw: number; // 안쪽 반폭(로컬 x)
+  hd: number;
+  at(lx: number, lz: number): { x: number; y: number; z: number };
+  box(lx: number, lz: number, w: number, h: number, d: number, s: Style, dy?: number): void;
+}
+
+function site(g: GeoBuilder, b: Block, seed: number): Site {
+  const at = (lx: number, lz: number): { x: number; y: number; z: number } => {
+    const p = toWorldP(b.x, b.z, b.rotY, lx, lz);
+    return { x: p.x, y: terrainHeight(p.x, p.z) + SIDEWALK_H, z: p.z };
+  };
+  return {
+    g,
+    b,
+    rng: createRng(Math.floor(seed * 0x7fffffff) + b.id),
+    hw: b.w / 2 - EDGE,
+    hd: b.d / 2 - EDGE,
+    at,
+    box(lx, lz, w, h, d, s, dy = 0) {
+      const p = at(lx, lz);
+      g.box(p.x, p.y + dy, p.z, w, h, d, b.rotY, s);
+    },
+  };
+}
+
+function plant(S: Site, lx: number, lz: number): void {
+  const p = S.at(lx, lz);
+  tree(S.g, { kind: 'tree', x: p.x, y: p.y, z: p.z, rotY: S.b.rotY, seed: S.rng.int(0, 1e6) });
+}
+
+function lamp(S: Site, lx: number, lz: number, hex: number = NEON.windowWarm.hex): void {
+  S.box(lx, lz, 0.18, 4, 0.18, plain(PROP.pole, 0.5));
+  S.box(lx, lz, 0.6, 0.25, 0.6, glow(hex, 2), 4);
+}
+
+function bench(S: Site, lx: number, lz: number, alongX: boolean): void {
+  const wood = plain(PLAZA.bench, 0.8);
+  S.box(lx, lz, alongX ? 1.8 : 0.5, 0.45, alongX ? 0.5 : 1.8, wood);
+}
+
+// 공원: 잔디, 십자 길, 나무, 놀이터, 벤치, 가로등
+function park(S: Site): void {
+  const { hw, hd, rng } = S;
+  const flat =
+    Math.abs(S.at(-hw, -hd).y - S.at(hw, hd).y) < 0.3 &&
+    Math.abs(S.at(hw, -hd).y - S.at(-hw, hd).y) < 0.3;
+  const path = 3;
+  if (flat) {
+    const lawn = plain(TERRAIN_COLORS.park, 0.95);
+    for (const [sx, sz] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const) {
+      const cx = (sx * (hw + path / 2)) / 2;
+      const cz = (sz * (hd + path / 2)) / 2;
+      S.box(cx, cz, hw - path / 2, 0.12, hd - path / 2, lawn);
+    }
+  }
+  const play = Math.min(hw, hd) >= 9 && rng.next() < 0.75;
+  const pq: [number, number] = [rng.next() < 0.5 ? -1 : 1, rng.next() < 0.5 ? -1 : 1];
+  const spacing = 11 + rng.next() * 3;
+  const cells = Math.ceil((2 * hw - 3) / spacing) * Math.ceil((2 * hd - 3) / spacing);
+  const keep = Math.min(0.8, 45 / Math.max(1, cells)); // 큰 블록도 나무 45그루 안팎으로 고르게
+  for (let x = -hw + 2; x <= hw - 2; x += spacing) {
+    for (let z = -hd + 2; z <= hd - 2; z += spacing) {
+      const jx = x + rng.range(-1.5, 1.5);
+      const jz = z + rng.range(-1.5, 1.5);
+      if (Math.abs(jx) < path + 1 || Math.abs(jz) < path + 1) continue;
+      if (
+        play &&
+        Math.sign(jx) === pq[0] &&
+        Math.sign(jz) === pq[1] &&
+        Math.abs(jx) < 14 &&
+        Math.abs(jz) < 14
+      )
+        continue;
+      if (rng.next() < keep) plant(S, jx, jz);
+    }
+  }
+  if (play) playground(S, pq[0] * Math.min(hw / 2, 7), pq[1] * Math.min(hd / 2, 7));
+  for (const s of [-1, 1]) {
+    bench(S, s * Math.min(hw - 2, 6), path / 2 + 0.6, true);
+    bench(S, path / 2 + 0.6, s * Math.min(hd - 2, 6), false);
+    lamp(S, s * (hw - 1), 0);
+    lamp(S, 0, s * (hd - 1));
+  }
+}
+
+function playground(S: Site, cx: number, cz: number): void {
+  const pad = plain(PLAZA.rubber[S.rng.int(0, 1)] ?? PLAZA.rubber[0], 0.9); // 고무 바닥
+  const bright = PLAZA.play;
+  const col = (i: number): Style =>
+    plain(bright[(i + S.rng.int(0, 3)) % bright.length] ?? PLAZA.play[0], 0.6);
+  S.box(cx, cz, 9, 0.1, 9, pad, 0.05);
+  S.box(cx - 2.5, cz - 2, 2, 2.4, 2, col(0));
+  S.box(cx - 2.5, cz - 2, 2.4, 0.3, 2.4, col(1), 2.4);
+  S.box(cx - 2.5, cz + 0.4, 0.9, 0.2, 3.2, col(2), 1); // 미끄럼틀(경사 대신 낮은 판)
+  for (const dx of [1.2, 3.8]) S.box(cx + dx, cz + 2, 0.15, 2.6, 0.15, col(3));
+  S.box(cx + 2.5, cz + 2, 2.8, 0.15, 0.15, col(3), 2.6);
+  for (const dx of [1.9, 3.1]) S.box(cx + dx, cz + 2, 0.5, 0.08, 0.3, col(1), 0.6);
+  S.box(cx + 2.5, cz - 2.5, 2.4, 1.8, 0.12, col(2)); // 정글짐 판
+}
+
+// 선큰 광장: 테두리 단을 올리고 계단으로 내려가는 가운데 마당. 가운데는 물이나 나무 섬
+function sunken(S: Site): void {
+  const { hw, hd, rng } = S;
+  const stone = plain(PLAZA.stone, 0.8);
+  const step = plain(ROAD.curb, 0.8);
+  const rim = 4;
+  const H = 1.6;
+  const ring = (inset: number, h: number, w: number, s: Style): void => {
+    const ax = hw - inset - w / 2;
+    const az = hd - inset - w / 2;
+    for (const sz of [-1, 1]) S.box(0, sz * az, 2 * (hw - inset), h, w, s);
+    for (const sx of [-1, 1]) S.box(sx * ax, 0, w, h, 2 * (hd - inset) - 2 * w, s);
+  };
+  ring(0, H, rim, stone);
+  ring(rim, H * 0.66, 1.4, step);
+  ring(rim + 1.4, H * 0.33, 1.4, step);
+  const inner = rim + 2.8;
+  const edge = glow(rng.next() < 0.5 ? NEON.neonCyan.hex : NEON.neonAmber.hex, 1.6);
+  for (const sz of [-1, 1]) S.box(0, sz * (hd - rim + 0.1), 2 * (hw - rim), 0.12, 0.2, edge, H);
+  for (const sx of [-1, 1]) S.box(sx * (hw - rim + 0.1), 0, 0.2, 0.12, 2 * (hd - rim), edge, H);
+  const iw = hw - inner;
+  const id = hd - inner;
+  if (iw > 3 && id > 3) {
+    if (rng.next() < 0.55) {
+      S.box(0, 0, iw * 1.2, 0.5, id * 1.2, stone);
+      S.box(0, 0, iw * 1.2 - 0.8, 0.08, id * 1.2 - 0.8, plain(PLAZA.water, 0.05), 0.45); // 물
+      S.box(0, 0, 0.8, 2.5, 0.8, glow(NEON.neonCyan.hex, 1.2), 0.5);
+    } else {
+      S.box(0, 0, iw, 0.6, id, plain(TERRAIN_COLORS.park, 0.95));
+      plant(S, 0, 0);
+      if (iw > 6) for (const s of [-1, 1]) plant(S, s * iw * 0.5, 0);
+    }
+  }
+  const n = Math.max(1, Math.floor((hw + hd) / 12));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    for (const s of [-1, 1]) {
+      S.box(-hw + 2 * hw * t, s * (hd - rim / 2), 2.2, 0.8, 2.2, stone, H);
+      const p = S.at(-hw + 2 * hw * t, s * (hd - rim / 2));
+      tree(S.g, {
+        kind: 'tree',
+        x: p.x,
+        y: p.y + H + 0.8,
+        z: p.z,
+        rotY: S.b.rotY,
+        seed: rng.int(0, 1e6),
+      });
+    }
+  }
+}
+
+// 미디어 광장: 바닥 격자 무늬, 가운데 발광 조형물, 볼라드와 벤치
+function media(S: Site): void {
+  const { hw, hd, rng } = S;
+  const tile = plain(PLAZA.tile, 0.4);
+  const g = 6;
+  for (let x = -hw + g / 2; x < hw; x += g)
+    for (let z = -hd + g / 2; z < hd; z += g)
+      if ((Math.round(x / g) + Math.round(z / g)) % 2 === 0)
+        S.box(x, z, g - 0.3, 0.04, g - 0.3, tile);
+  const hues = [NEON.neonMagenta.hex, NEON.neonCyan.hex, NEON.neonAmber.hex];
+  const hex = hues[rng.int(0, 2)] ?? NEON.neonCyan.hex;
+  const H = Math.min(16, 6 + Math.min(hw, hd) * 0.6);
+  const form = rng.next();
+  const dark = plain(PLAZA.plinth, 0.4);
+  if (form < 0.4) {
+    S.box(0, 0, 3.4, 0.6, 3.4, dark);
+    S.box(0, 0, 2.2, H, 2.2, glow(hex, 1.6), 0.6); // 발광 기둥 스크린
+    S.box(0, 0, 2.6, 0.3, 2.6, dark, H + 0.6);
+  } else if (form < 0.75) {
+    const r = Math.min(H * 0.45, Math.min(hw, hd) * 0.8);
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      S.box(Math.cos(a) * r, 0, 1, 1, 1, glow(hex, 1.8), r + Math.sin(a) * r + 0.6); // 세운 빛 고리
+    }
+    S.box(0, 0, 0.6, 0.6, 0.6, dark);
+  } else {
+    S.box(0, 0, 0.5, H * 0.7, 0.5, dark);
+    S.box(0, 0, 4, 3, 4, glow(hex, 1.4), H * 0.7); // 떠 있는 스크린 큐브
+  }
+  const bol = glow(hues[(hues.indexOf(hex) + 1) % 3] ?? NEON.neonAmber.hex, 1.6);
+  for (const [sx, sz] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const) {
+    S.box(sx * (hw - 1), sz * (hd - 1), 0.35, 1, 0.35, bol);
+    if (Math.min(hw, hd) > 7) bench(S, sx * (hw * 0.55), sz * (hd * 0.55), hw > hd);
+  }
+  if (Math.min(hw, hd) > 10) for (const s of [-1, 1]) plant(S, s * hw * 0.75, -s * hd * 0.7);
+}
+
+// 장터 광장: 천막 노점 줄과 그 아래 따뜻한 불빛
+function market(S: Site): void {
+  const { hw, hd, rng } = S;
+  const post = plain(PROP.sanggaMetal, 0.6);
+  const counter = plain(PLAZA.counter, 0.8);
+  const light = glow(NEON.windowWarm.hex, 1.8);
+  const along = hw >= hd;
+  const L = along ? hw : hd;
+  const W = along ? hd : hw;
+  const rows: number[] = [];
+  for (let r = -W + 2; r <= W - 2 + 1e-6; r += 5.5) rows.push(r); // 노점 줄 사이로 1.5 m 남짓 통로
+  if (rows.length === 0) rows.push(0);
+  for (const r of rows) {
+    for (let u = -L + 2; u <= L - 2; u += 3.4) {
+      if (rng.next() < 0.15) continue;
+      const lx = along ? u : r;
+      const lz = along ? r : u;
+      const roof = plain(PROP.awnings[rng.int(0, PROP.awnings.length - 1)] ?? PROP.awnings[0], 0.8);
+      for (const [dx, dz] of [
+        [-1.4, -1.4],
+        [1.4, -1.4],
+        [1.4, 1.4],
+        [-1.4, 1.4],
+      ] as const)
+        S.box(lx + dx, lz + dz, 0.1, 2.5, 0.1, post);
+      S.box(lx, lz, 3.2, 0.25, 3.2, roof, 2.5);
+      S.box(lx, lz, 2.8, 0.06, 2.8, light, 2.42);
+      S.box(lx, lz, 2.6, 0.9, 1, counter);
+    }
+  }
+  lamp(S, 0, 0, NEON.neonAmber.hex);
+}
+
+export function emitPlaza(g: GeoBuilder, b: Block, p: Plaza): void {
+  const S = site(g, b, p.seed);
+  if (S.hw < 2 || S.hd < 2) return;
+  if (p.kind === 'park') park(S);
+  else if (p.kind === 'sunken') sunken(S);
+  else if (p.kind === 'market') market(S);
+  else media(S);
+}

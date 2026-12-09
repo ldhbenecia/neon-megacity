@@ -4,6 +4,7 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
+import { emitPlaza, planPlazas } from './plazas';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -254,6 +255,11 @@ export function createSkyworks(
     const b = L.buildings[r.id];
     if (b) put(b.zoneId, b.x, b.z, (g) => emitRoof(g, b, r));
   }
+  const plazas = planPlazas(L);
+  for (const p of plazas) {
+    const b = L.blocks[p.block];
+    if (b) put(b.zoneId, b.x, b.z, (g) => emitPlaza(g, b, p));
+  }
   const meshes: THREE.Mesh[] = [];
   for (const [zone, o] of byZone) {
     const g = new GeoBuilder(o.x, o.z);
@@ -271,7 +277,7 @@ export function createSkyworks(
     meshes.push(mesh);
   }
   return {
-    spans: spans.length + podiums.length + roofs.length,
+    spans: spans.length + podiums.length + roofs.length + plazas.length,
     dispose(): void {
       for (const m of meshes) {
         m.removeFromParent();
