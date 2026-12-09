@@ -13,8 +13,10 @@ describe('open-lot plazas', () => {
     expect(plazas.map((p) => p.block)).toEqual(open.map((b) => b.id));
     expect(planPlazas(LAYOUT)).toEqual(plazas);
     for (const p of plazas) {
-      const d = LAYOUT.blocks[p.block]!.district;
-      if (d === 'apartment') expect(p.kind).toBe('park');
+      const b = LAYOUT.blocks[p.block]!;
+      const d = b.district;
+      const thin = Math.max(b.w, b.d) / Math.min(b.w, b.d) >= 2.5;
+      if (d === 'apartment') expect(p.kind).toBe(thin ? 'linear' : 'park');
       if (d === 'midtown') expect(['sunken', 'media']).toContain(p.kind);
     }
     expect(new Set(plazas.map((p) => p.kind)).size).toBeGreaterThanOrEqual(3);
@@ -38,7 +40,7 @@ describe('open-lot plazas', () => {
     }
     expect(far).toBeLessThan(40_000); // 먼 칸 메시에 남는 광장은 삼각형 2만 아래
     expect(near).toBeGreaterThan(far);
-    expect(near).toBeLessThan(250_000);
+    expect(near / plazas.length).toBeLessThan(8000); // 근경은 청크마다 늦게 만들어 빈터 하나 몫으로 잰다
   });
 
   it('paves open blocks with the sidewalk slab', () => {
