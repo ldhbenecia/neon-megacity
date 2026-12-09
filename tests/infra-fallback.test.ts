@@ -24,7 +24,7 @@ import {
 } from '../src/infra/bridges';
 import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
-import { hwPath, nearestOnPath, type HwPath } from '../src/infra/highways';
+import { hwPath, nearestOnPath, type HwPath } from '../src/infra/highwayPath';
 import { MeshData } from '../src/infra/mesh';
 import { createParts, type ColumnInstance, type InfraParts } from '../src/infra/parts';
 import { DECK_THICKNESS } from '../src/infra/profile';

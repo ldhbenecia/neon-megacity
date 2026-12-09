@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Bridge, Highway, Road, SkyLane, Vec3 } from '../city/layout';
+import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
 
@@ -9,12 +10,10 @@ export interface Path {
   length: number;
   closed: boolean;
   kind: 'ground' | 'bridge' | 'highway' | 'flying' | 'rail';
-  /** Rail tracks run one way; alternate tracks take turns. */
   oneWay?: 1 | -1;
   fade: number;
   altitude?: readonly [number, number];
-  /** Ground paths on arterials keep full traffic when the ground cap thins side streets. */
-  arterial?: boolean;
+  arterial?: boolean; // 차량 상한에서도 간선은 유지
 }
 
 export interface Vehicle {
@@ -40,7 +39,7 @@ export function resample(pts: readonly Vec3[], n: number): { points: Vec3[]; len
   const out: Vec3[] = [];
   let j = 0;
   for (let k = 0; k < n; k++) {
-    const s = (length * k) / (n - 1);
+    const s = n > 1 ? (length * k) / (n - 1) : 0;
     while (j < pts.length - 2 && (cum[j + 1] ?? 0) < s) j++;
     const a = pts[j] as Vec3;
     const b = pts[j + 1] ?? a;
@@ -54,14 +53,9 @@ export function resample(pts: readonly Vec3[], n: number): { points: Vec3[]; len
 export function endFade(u: number, path: Pick<Path, 'closed' | 'fade' | 'length'>): number {
   if (path.closed || path.fade <= 0) return 1;
   const f = Math.min(0.45, path.fade / Math.max(path.length, 1e-6));
-  const s = (e0: number, e1: number, x: number): number => {
-    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-    return t * t * (3 - 2 * t);
-  };
-  return s(0, f, u) * s(1, 1 - f, u);
+  return smoothstep(0, f, u) * smoothstep(1, 1 - f, u);
 }
 
-/** Sample spacing (m) along roads that bend with the terrain, and the tolerance for a straight grade. */
 export const ROAD_SAMPLE_M = 3;
 const ROAD_FLAT_TOL = 0.005;
 
@@ -74,8 +68,7 @@ export function groundPaths(
     if (r.kind !== 'arterial' && r.kind !== 'street') continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 40) continue;
-    // Raised roads bend with the terrain at every slope break: sample them so traffic follows the
-    // surface; a straight grade keeps its two end points.
+    // 경사가 꺾이는 곳마다 표본을 둬 차가 노면을 따름
     const n = Math.max(1, Math.ceil(len / ROAD_SAMPLE_M));
     const pts: Vec3[] = [];
     for (let i = 0; i <= n; i++) {
@@ -131,7 +124,6 @@ export function bridgePaths(
 
 const RAIL_MAX_SAMPLES = 512;
 
-/** Rail track polylines (rail top, approach slopes included) from infra, one path per track. */
 export function railPaths(
   tracks: ReadonlyMap<string, readonly { points: readonly Vec3[] }[]>,
 ): Path[] {
@@ -139,13 +131,12 @@ export function railPaths(
   for (const [id, list] of tracks) {
     list.forEach((t, i) => {
       if (t.points.length < 2) return;
-      // Even 2 m stations (the path shader assumes even spacing) keep infra's grade breaks
-      // within a metre.
-      let len = 0;
+      let len = 0; // 경로 셰이더는 등간격을 가정
       t.points.forEach((q, k) => {
         const p = t.points[k - 1];
         if (p) len += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
       });
+      if (len < 2) return;
       const r = resample([...t.points], Math.min(RAIL_MAX_SAMPLES, Math.ceil(len / 2) + 1));
       out.push({
         id: `rail-${id}-${i}`,
@@ -163,15 +154,12 @@ export function railPaths(
 
 const SKY_SAMPLES_PER_100M = 4;
 
-// Drone lanes come from the layout (Layout.skyLanes), never from highway ids. Path y is 0, so
-// `altitude` is an absolute height band that vehicleStreams lifts each drone into.
+// 드론 경로 y는 0, altitude는 절대 높이 범위
 export function skyPaths(lanes: readonly SkyLane[]): Path[] {
   const out: Path[] = [];
   for (const lane of lanes) {
-    // A broken lane must fail loudly, not vanish like hw-ring did.
-    if (lane.points.length < 2) throw new Error(`sky lane ${lane.id} has fewer than 2 points`);
-    // Prefer the layout's own samples: its clearance is measured on exactly that path.
-    let pts: Vec3[];
+    if (lane.points.length < 2) throw new Error(`sky lane ${lane.id} has fewer than 2 points`); // 조용히 사라지지 않게
+    let pts: Vec3[]; // clearance를 잰 그 표본
     if (lane.samples && lane.samples.length >= 2) {
       pts = lane.samples.map((p) => ({ x: p.x, y: 0, z: p.z }));
     } else {
@@ -183,8 +171,7 @@ export function skyPaths(lanes: readonly SkyLane[]): Path[] {
       const n = Math.max(8, Math.round((curve.getLength() / 100) * SKY_SAMPLES_PER_100M));
       pts = curve.getSpacedPoints(n).map((v) => ({ x: v.x, y: 0, z: v.z }));
     }
-    // Closed lanes keep the repeated end point: the shader wraps u with fract().
-    const r = resample(pts, pts.length);
+    const r = resample(pts, pts.length); // 셰이더가 fract로 감음
     out.push({
       id: lane.id,
       points: r.points,
@@ -214,8 +201,7 @@ export interface StreamOptions {
   groundCap?: number;
 }
 
-// laneOffsets: + = right of the curve direction. The reverse direction's frame is mirrored, so
-// divided highways reuse the positive offsets for both directions; ramps are one-way.
+// laneOffsets: +는 진행 방향 오른쪽, 역방향은 거울상
 export function laneSlots(
   p: Path,
   hw: ReadonlyMap<string, Highway>,
@@ -234,8 +220,15 @@ export function laneSlots(
   return both(offs.filter((o) => o > 0));
 }
 
-/** Ground vehicles on the whole map (art direction 6.2, v3 decision). */
-export const GROUND_CAP = 1200;
+const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
+  ground: [30, 50],
+  flying: [110, 160],
+  rail: [55, 75],
+  bridge: [65, 100],
+  highway: [65, 100],
+};
+
+export const GROUND_CAP = 1200; // ART_DIRECTION 6.2
 
 export function vehicleStreams(
   paths: readonly Path[],
@@ -246,8 +239,7 @@ export function vehicleStreams(
   const hw = new Map(highways.map((h) => [h.id, h]));
   const density = { ground: 2.2, bridge: 26, highway: 34, flying: 3, rail: 1.2, ...opts.density };
   const perLane = (p: Path): number => Math.max(1, Math.round((density[p.kind] * p.length) / 1000));
-  // Over the cap, side streets lose cars first (some none); arterials shrink only if they alone
-  // exceed the cap. A no-op on maps under the cap, so their streams stay identical.
+  // 상한 초과 시 이면도로부터 줄이고 간선은 혼자 넘칠 때만
   const groundCount = (art: boolean): number =>
     paths
       .filter((p) => p.kind === 'ground' && !!p.arterial === art)
@@ -265,25 +257,15 @@ export function vehicleStreams(
   const carry = { main: 0, side: 0 };
   paths.forEach((p, pi) => {
     for (const slot of laneSlots(p, hw)) {
-      const dir = slot.dir;
       let count = perLane(p);
       const scale = p.kind !== 'ground' ? 1 : p.arterial ? mainScale : sideScale;
       if (scale < 1) {
-        // Carry the fraction across lanes so short streets do not all round down to zero.
-        const key = p.arterial ? 'main' : 'side';
+        const key = p.arterial ? 'main' : 'side'; // 짧은 길이 모두 0대가 되지 않게 소수를 넘김
         carry[key] += count * scale;
         count = Math.floor(carry[key]);
         carry[key] -= count;
       }
-      const kmh =
-        p.kind === 'ground'
-          ? rng.range(30, 50)
-          : p.kind === 'flying'
-            ? rng.range(110, 160)
-            : p.kind === 'rail'
-              ? rng.range(55, 75)
-              : rng.range(65, 100);
-      const speed = kmh / 3.6 / p.length;
+      const speed = rng.range(...SPEED_KMH[p.kind]) / 3.6 / p.length;
       const base = rng.next();
       const [amin, amax] = p.altitude ?? [80, 260];
       const lift = p.kind === 'flying' ? rng.range(amin, amax) - (p.points[0]?.y ?? 0) : 0;
@@ -293,7 +275,7 @@ export function vehicleStreams(
           path: pi,
           u0: (base + (k + rng.range(-0.3, 0.3)) / count + 1) % 1,
           speed,
-          dir,
+          dir: slot.dir,
           lane,
           lift: p.kind === 'flying' ? lift + rng.range(-3, 3) : 0,
           seed: rng.int(0, 1e6),

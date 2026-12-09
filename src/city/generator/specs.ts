@@ -1,0 +1,183 @@
+import {
+  FLOOR_H,
+  aptComplexName,
+  computeTiers,
+  fictionalName,
+  floorsFor,
+  type Massing,
+} from '../archetypes';
+import { TEHERAN, ZONES } from '../districts';
+import { closestSegmentT, obbCorners, toLocal } from '../math';
+import { riverFrame, terrainHeight } from '../river';
+import { GridHash } from '../spatial';
+import type { Block, BuildingSpec, DistrictZone, Road, Side, Vec2 } from '../types';
+import { zoneRng } from './ground';
+import type { Lot } from './lotBook';
+import { type Draft, draftsFor } from './drafts';
+import { draftObb, applyBlockHeightRules } from './heightRules';
+import { landmarkName, TOWER_LANDMARKS } from './landmarks';
+
+function sideToward(dx: number, dz: number, rotY: number): Side {
+  const l = toLocal(dx, dz, rotY);
+  if (Math.abs(l.x) > Math.abs(l.z)) return l.x > 0 ? 'px' : 'nx';
+  return l.z > 0 ? 'pz' : 'nz';
+}
+
+function nearestRoadSide(
+  roads: readonly Road[],
+  roadHash: GridHash,
+  x: number,
+  z: number,
+  rotY: number,
+  radius: number,
+): Side | null {
+  let best = Infinity;
+  let dir: Vec2 | null = null;
+  const p = { x, z };
+  const q = { minX: x - radius, minZ: z - radius, maxX: x + radius, maxZ: z + radius };
+  for (const id of roadHash.query(q)) {
+    const r = roads[id] as Road;
+    const t = closestSegmentT(p, r.a, r.b);
+    const cx = r.a.x + (r.b.x - r.a.x) * t;
+    const cz = r.a.z + (r.b.z - r.a.z) * t;
+    const dist = Math.hypot(x - cx, z - cz);
+    if (dist < best) {
+      best = dist;
+      dir = { x: cx - x, z: cz - z };
+    }
+  }
+  return dir ? sideToward(dir.x, dir.z, rotY) : null;
+}
+
+function frontSide(
+  d: Draft,
+  roads: readonly Road[],
+  roadHash: GridHash,
+  x: number,
+  z: number,
+  rotY: number,
+): Side {
+  if (d.archetype === 'pavilion') {
+    const c = riverFrame(x).p;
+    return sideToward(c.x - x, c.z - z, rotY);
+  }
+  return (
+    nearestRoadSide(roads, roadHash, x, z, rotY, 80) ??
+    nearestRoadSide(roads, roadHash, x, z, rotY, 600) ??
+    'pz'
+  );
+}
+
+const STOREFRONT_KINDS = new Set<DistrictZone['kind']>(['core', 'megacore', 'midtown', 'corridor']);
+
+const COMPLEX_SIZE = 4;
+
+export function buildSpecs(
+  seed: number,
+  lots: Lot[],
+  blocks: Block[],
+  roads: readonly Road[],
+  roadHash: GridHash,
+): BuildingSpec[] {
+  const drafts: Draft[] = [];
+  for (const zone of ZONES) {
+    const zl = lots.filter((l) => l.zone === zone);
+    drafts.push(...draftsFor(zone, zl, zoneRng(seed, `drafts:${zone.id}`)));
+  }
+  const rng = zoneRng(seed, 'specs');
+  applyBlockHeightRules(drafts, rng);
+
+  const aptState = new Map<string, { run: number; seq: number; n: number; dongs: number }>();
+  const campusNo = new Map<string, number>();
+  return drafts.map((d, id): BuildingSpec => {
+    const { lot } = d;
+    const obb = draftObb(d);
+    const { x, z, rotY } = obb;
+    const baseY = Math.min(
+      terrainHeight(x, z),
+      ...obbCorners(obb).map((p) => terrainHeight(p.x, p.z)),
+    );
+    const [floorH, groundFloorH0] = FLOOR_H[d.archetype];
+    const piloti = d.archetype === 'apartmentSlab' && rng.chance(0.3);
+    const groundFloorH = piloti ? 5 : groundFloorH0;
+    if (piloti) d.h = 5 + (Math.round(d.h / floorH) - 1) * floorH;
+    const m: Massing = { x, z, w: d.w, d: d.d, h: d.h, rotY, baseY, archetype: d.archetype };
+    const tr = computeTiers(m, rng, lot.zone.kind);
+    const block = blocks[lot.blockId] as Block;
+    block.buildingIds.push(id);
+
+    const tags: BuildingSpec['tags'] = {
+      storefront:
+        d.archetype === 'sangga' ||
+        d.archetype === 'pavilion' ||
+        d.archetype === 'hanokRow' ||
+        d.archetype === 'showroomBox' ||
+        (STOREFRONT_KINDS.has(lot.zone.kind) && rng.chance(0.4)) ||
+        (d.archetype === 'hillHouse' && rng.chance(0.1)),
+      // 궁궐 외 모든 필지가 이름을 뽑는다: 랜드마크도 난수 흐름을 똑같이 소비해야 시드 결과가 유지된다
+      name: lot.palace?.name ?? landmarkName(lot, fictionalName(rng, d.archetype, lot.zone)),
+      ...(lot.palace ? { palacePart: lot.palace.part, palaceId: lot.palace.id } : {}),
+    };
+    if (lot.zone.kind === 'campus' && !lot.landmark) {
+      const n = (campusNo.get(lot.zone.id) ?? 0) + 1;
+      campusNo.set(lot.zone.id, n);
+      tags.name = `${lot.zone.name} ${n}동`;
+    }
+    if (d.archetype === 'hillHouse' || d.archetype === 'sangga') {
+      if (rng.chance(0.07)) tags.cross = true;
+    }
+    if (d.corp) {
+      tags.corp = d.corp;
+      tags.name = (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
+    }
+    if (d.archetype === 'apartmentSlab') {
+      // 같은 묶음의 이웃 슬래브를 COMPLEX_SIZE개씩 단지로: 반포래미안 1단지 101~104동, 반포자이 2단지 …
+      const prev = aptState.get(lot.zone.id);
+      const run = lot.aptRun ?? -lot.blockId - 1;
+      const seq = lot.aptSeq ?? 0;
+      const fresh = !prev || prev.run !== run || prev.seq !== seq - 1 || prev.dongs >= COMPLEX_SIZE;
+      const cur = fresh
+        ? { run, seq, n: (prev?.n ?? 0) + 1, dongs: 1 }
+        : { run, seq, n: prev.n, dongs: prev.dongs + 1 };
+      aptState.set(lot.zone.id, cur);
+      const dong = 100 + cur.dongs;
+      tags.complex = aptComplexName(lot.zone.id, lot.zone.name, cur.n);
+      tags.dong = dong;
+      tags.name = `${tags.complex} ${dong}동`;
+    }
+
+    const spec: BuildingSpec = {
+      id,
+      x,
+      z,
+      w: d.w,
+      d: d.d,
+      h: d.h,
+      rotY,
+      baseY,
+      district: lot.zone.kind,
+      zoneId: lot.zone.id,
+      blockId: lot.blockId,
+      archetype: d.archetype,
+      floorH,
+      groundFloorH,
+      floors: floorsFor(d.h, floorH, groundFloorH),
+      tiers: tr.tiers,
+      spireH: tr.spireH,
+      front: frontSide(d, roads, roadHash, x, z, rotY),
+      seed: Math.floor(rng.next() * 1e9),
+      tags,
+    };
+    if (d.archetype === 'mediaSlab') {
+      const t = closestSegmentT({ x, z }, TEHERAN[0], TEHERAN[1]);
+      const qx = TEHERAN[0].x + (TEHERAN[1].x - TEHERAN[0].x) * t;
+      const qz = TEHERAN[0].z + (TEHERAN[1].z - TEHERAN[0].z) * t;
+      spec.tags.mediaFace = sideToward(qx - x, qz - z, rotY);
+    }
+    if (d.landmark) spec.tags.landmark = d.landmark;
+    if (tr.twin) spec.twin = tr.twin;
+    if (tr.skybridge) spec.skybridge = tr.skybridge;
+    if (tr.cantilever) spec.cantilever = tr.cantilever;
+    return spec;
+  });
+}

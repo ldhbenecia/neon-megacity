@@ -1,0 +1,142 @@
+// 실제 상대 위치를 지도 특징에 맞춰 옮겨 놓는다(평면이 1:6으로 압축됨). buildings가 kind로 그리고, 모르는 kind는 fallback 원형으로 그린다
+import type { Archetype, LandmarkId, LandmarkKind, Vec2 } from './types';
+
+export interface LandmarkDef {
+  id: LandmarkId;
+  name: string;
+  kind: LandmarkKind;
+  at: Vec2;
+  w: number;
+  d: number;
+  h: number;
+  rotY: number;
+  fallback: Archetype | null; // null: 건물이 아님(수상 시설 등)
+  zone?: string;
+}
+
+export const LANDMARK_DEFS: readonly LandmarkDef[] = [
+  {
+    id: 'yeouido-assembly',
+    name: '국회의사당',
+    kind: 'domeHall',
+    at: { x: -1150, z: 300 },
+    w: 70,
+    d: 46,
+    h: 40,
+    rotY: 0,
+    fallback: 'officeSlab',
+    zone: 'yeouido',
+  },
+  {
+    id: 'dongdaemun-plaza',
+    name: 'DDP',
+    kind: 'curvedHall',
+    at: { x: 255, z: -712 },
+    w: 120,
+    d: 70,
+    h: 28,
+    rotY: 0,
+    fallback: 'lowOffice',
+  },
+  {
+    id: 'heunginjimun',
+    name: '흥인지문',
+    kind: 'cityGate',
+    at: { x: 325, z: -665 },
+    w: 26,
+    d: 12,
+    h: 14,
+    rotY: 0,
+    fallback: 'palaceHall',
+  },
+  {
+    id: 'sungnyemun',
+    name: '숭례문',
+    kind: 'cityGate',
+    at: { x: -395, z: -575 },
+    w: 26,
+    d: 12,
+    h: 14,
+    rotY: 0.6,
+    fallback: 'palaceHall',
+  },
+  {
+    id: 'seoul-station',
+    name: '서울역',
+    kind: 'stationHall',
+    at: { x: -445, z: -525 },
+    w: 50,
+    d: 24,
+    h: 22,
+    rotY: 0,
+    fallback: 'lowOffice',
+  },
+  {
+    id: 'jongno-tower',
+    name: '종로타워',
+    kind: 'ringTower',
+    at: { x: -100, z: -650 },
+    w: 34,
+    d: 34,
+    h: 133,
+    rotY: 0,
+    fallback: 'cylinderTower',
+  },
+  {
+    id: 'yeongdong-hall',
+    name: '코엑스',
+    kind: 'convention',
+    at: { x: 990, z: 545 },
+    w: 140,
+    d: 70,
+    h: 30,
+    rotY: 0,
+    fallback: 'officeSlab',
+  },
+  {
+    id: 'sangam-stadium',
+    name: '서울월드컵경기장',
+    kind: 'stadium',
+    at: { x: -1350, z: -900 },
+    w: 110,
+    d: 90,
+    h: 40,
+    rotY: 0,
+    fallback: 'lowOffice',
+  },
+  {
+    id: 'jamsil-stadium',
+    name: '잠실종합운동장',
+    kind: 'stadium',
+    at: { x: 1180, z: 430 },
+    w: 110,
+    d: 90,
+    h: 40,
+    rotY: 0,
+    fallback: 'lowOffice',
+  },
+  {
+    id: 'banpo-floating',
+    name: '세빛섬',
+    kind: 'floatingIslands',
+    at: { x: 25, z: 440 },
+    w: 80,
+    d: 30,
+    h: 14,
+    rotY: 0,
+    fallback: null,
+  },
+  {
+    id: 'seokchon-lake',
+    name: '석촌호수',
+    kind: 'lake',
+    at: { x: 1700, z: 545 },
+    w: 170,
+    d: 60,
+    h: 0,
+    rotY: 0,
+    fallback: null,
+  },
+];
+
+export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter((d) => d.kind !== 'floatingIslands');

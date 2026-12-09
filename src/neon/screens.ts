@@ -4,7 +4,7 @@ import type { Catalog } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, PANEL_ALBEDO, neonMaterial, type NeonUniforms } from './glsl';
 import { setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
-import type { Holo, Ring, Screen } from './placement';
+import type { Holo, Ring, Screen } from './signBase';
 
 const lin = (hex: number): THREE.Color => new THREE.Color(hex);
 
@@ -122,23 +122,29 @@ export function buildScreens(
         return col;
       }
 
-      vec3 sceneType(vec2 uv, vec3 hue, float t) {
+      vec3 sceneType(vec2 uv, vec2 size, vec3 hue, float seed, float t) {
         vec3 col = hue * 0.04;
         if (uv.y > 0.8) {
           vec2 l = vec2(uv.x, (uv.y - 0.8) / 0.2);
-          vec2 q = (l - 0.5) * vec2(1.0, 0.2 * vSize.y / vSize.x) + 0.5;
+          vec2 q = (l - 0.5) * vec2(1.0, 0.2 * size.y / size.x) + 0.5;
           if (q.y > 0.0 && q.y < 1.0) col += texture2D(uAtlas, vLogo.xy + clamp(q, 0.01, 0.99) * vLogo.zw).rgb;
           return col;
         }
         float cellAspect = vParam.w;
-        float rows = floor(0.8 * vSize.y / (vSize.x / 4.5));
-        float shift = floor(t * 0.7 * uScroll);
+        float rows = max(1.0, floor(0.8 * size.y / (size.x / 4.5)));
+        float shift = floor(t * 0.7 * uScroll + seed * 7.0);
         float yy = uv.y / 0.8 * rows - shift;
         float row = floor(yy);
         float local = fract(yy);
-        float rowAspect = (vSize.x / (0.8 * vSize.y / rows));
-        vec2 q = vec2((uv.x - 0.5) * rowAspect / cellAspect + 0.5, local);
-        vec3 g = texture2D(uAtlas, vRect.xy + clamp(q, 0.01, 0.99) * vRect.zw).rgb;
+        float rowAspect = (size.x / (0.8 * size.y / rows));
+        float span = rowAspect / cellAspect;
+        vec2 q = vec2((uv.x - 0.5) * span + 0.5, local);
+        float on = 1.0;
+        if (span < 1.0) { // 줄이 문구보다 짧으면 잘라 보이지 말고 옆으로 흘린다
+          q.x = mod(uv.x * span + nHash(row + 3.0) * 1.3 + t * 0.05 * uScroll, 1.3);
+          on = step(q.x, 1.0);
+        }
+        vec3 g = texture2D(uAtlas, vRect.xy + clamp(q, 0.01, 0.99) * vRect.zw).rgb * on;
         col += g * mix(0.35, 1.0, step(0.4, nHash(row))) * mix(hue, vec3(1.0), 0.3) * 1.4;
         return col;
       }
@@ -159,20 +165,27 @@ export function buildScreens(
           uv.x = fract(uv.x + (nHash(band + floor(t * 30.0)) - 0.5) * 0.25);
         }
         vec2 cuv = (floor(uv * cells) + 0.5) / cells;
-        float scene = mod(idx + floor(seed * 3.0), 3.0);
-        vec2 p = vec2(cuv.x - 0.5, (cuv.y - 0.62) * vSize.y / vSize.x) * 1.1;
+        // 세로로 긴 화면은 거의 정사각인 칸으로 쌓는다. 거리에서는 아래 칸만 보이므로 맨 아래 칸은 늘 글자다.
+        float tiles = max(1.0, floor(vSize.y / vSize.x / 1.1 + 0.5));
+        float tileF = cuv.y * tiles;
+        float tile = min(floor(tileF), tiles - 1.0);
+        vec2 tuv = vec2(cuv.x, tileF - tile);
+        vec2 tSize = vec2(vSize.x, vSize.y / tiles);
+        float tseed = fract(seed + tile * 0.618);
+        float tidx = floor((t + tseed * 50.0) / period);
+        float scene = (tiles > 1.5 && tile < 0.5) ? 2.0 : mod(tidx + floor(tseed * 3.0) + tile, 3.0);
+        vec2 p = vec2(tuv.x - 0.5, (tuv.y - 0.62) * tSize.y / tSize.x) * 1.1;
         vec3 col;
-        if (scene < 0.5) col = sceneFace(p, hue, seed, t);
-        else if (scene < 1.5) col = sceneWalk(p * 0.8, hue, seed, t);
-        else col = sceneType(cuv, hue, t);
+        if (scene < 0.5) col = sceneFace(p, hue, tseed, t);
+        else if (scene < 1.5) col = sceneWalk(p * 0.8, hue, tseed, t);
+        else col = sceneType(tuv, tSize, hue, tseed, t);
+        col *= smoothstep(0.3, 0.8, min(tuv.y, 1.0 - tuv.y) * tSize.y) * step(1.5, tiles) + step(tiles, 1.5);
         if (glitch > 0.5) col = vec3(col.r * 1.4, col.g * 0.7, col.b * 1.3) + hue * 0.2 * nHash(floor(cuv.y * 40.0) + t);
         vec2 ledUv = uv * cells;
         vec2 led = fract(ledUv);
         const float ramp = 0.18;
         float mask = smoothstep(0.0, ramp, led.x) * smoothstep(1.0, 1.0 - ramp, led.x) * smoothstep(0.0, ramp, led.y) * smoothstep(1.0, 1.0 - ramp, led.y);
-        // Once an LED cell shrinks toward a pixel, fade the dot grid and scanlines to their mean
-        // so distant walls do not shimmer with moire. Measured on the unglitched uv: the glitch
-        // shifts bands, and fwidth would spike along their seams.
+        // LED 셀이 픽셀만큼 작아지면 격자를 평균으로 흐려 모아레 방지(글리치 전 uv 기준)
         vec2 fw = fwidth(vUv * cells);
         float aa = smoothstep(0.25, 0.7, max(fw.x, fw.y));
         mask = mix(mask, (1.0 - ramp) * (1.0 - ramp), aa);
@@ -180,8 +193,6 @@ export function buildScreens(
         float scan = 0.85 + 0.15 * sin(uv.y * vSize.y * 1.3 - t * 2.0) * (1.0 - smoothstep(0.8, 2.5, scanW));
         float bright = mix(1.5, 2.2, fract(seed * 13.0));
         col *= mix(0.45, 1.0, mask) * scan * bright * uScreenGain * vPower;
-        // By day the dark panel takes the sky fill like the walls around it, so a dark frame reads as
-        // an unlit LED panel with its cell grid instead of a black slab.
         col += uSkyFill * PANEL_ALBEDO * mix(0.55, 1.0, mask);
         float edge = min(min(vUv.x, 1.0 - vUv.x) * vSize.x, min(vUv.y, 1.0 - vUv.y) * vSize.y);
         col *= smoothstep(0.2, 0.5, edge);

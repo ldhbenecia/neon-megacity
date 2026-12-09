@@ -5,12 +5,11 @@ import { setInstanceAttributes, toInstanced } from './geom';
 import type { NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 
-/** Jets per deck side; the one knob a lower quality tier turns down. */
 export const FOUNTAIN_JETS_PER_SIDE = 48;
 const END_INSET = 8;
 const ARC_SEGMENTS = 20;
 
-// Neighbouring jets share a colour; groups of 8 step a little along the bridge, so colours drift as waves.
+// 8개씩 묶어 색이 물결처럼 흐름
 function jetPhase(i: number, side: 1 | -1): number {
   return (Math.floor(i / 8) * 0.07 + (i % 8) * 0.004 + (side > 0 ? 0 : 0.5)) % 1;
 }
@@ -19,20 +18,16 @@ export interface Jet {
   x: number;
   y: number;
   z: number;
-  /** Length along the deck edge (m). */
   len: number;
   alongX: number;
   alongZ: number;
-  /** +1 / -1: which deck edge, also the outward direction. */
-  side: 1 | -1;
+  side: 1 | -1; // 상판 가장자리이자 바깥 방향
   phase: number;
-  /** Horizontal reach and fall to the water (m). */
   reach: number;
   drop: number;
 }
 
-// Water curtains along both edges of the upper deck of every 'fountain' bridge (SEOUL.md 3.3,
-// Banpo). Geometry comes only from the layout: abutments, width, deck height and water level.
+// 반포: fountain 다리 상판 양쪽 물줄기(SEOUL.md 3.3)
 export function fountainJets(
   bridges: readonly Bridge[],
   waterY: number,
@@ -71,7 +66,6 @@ export function fountainJets(
   return out;
 }
 
-/** Same jets from infra's nozzle lines (deck edge, y = nozzle height, outward = spray side). */
 export function fountainJetsFromNozzles(
   nozzles: ReadonlyMap<string, readonly { a: Vec3; b: Vec3; outward: Vec2 }[]>,
   waterY: number,
@@ -86,8 +80,7 @@ export function fountainJetsFromNozzles(
       if (perSide <= 0 || span <= 2 * END_INSET) continue;
       const ax = dx / span;
       const az = dz / span;
-      // The shader sprays toward (-along.z, along.x) * side.
-      const side: 1 | -1 = -az * line.outward.x + ax * line.outward.z >= 0 ? 1 : -1;
+      const side: 1 | -1 = -az * line.outward.x + ax * line.outward.z >= 0 ? 1 : -1; // 셰이더는 (-along.z, along.x) * side로 뿜음
       const len = (span - 2 * END_INSET) / perSide;
       for (let i = 0; i < perSide; i++) {
         const t = END_INSET + i * len;
@@ -131,7 +124,6 @@ export function buildFountains(shared: NeonUniforms, jets: readonly Jet[]): THRE
       uGlowA: { value: c(NEON.neonCyan.hex, 1.4) },
       uHead: { value: c(NEON.neonWhite.hex, 1.2) },
       uGlowB: { value: c(NEON.neonMagenta.hex, 1.4) },
-      // Daylight: plain white water.
       uTail: { value: c(NEON.neonWhite.hex, 0.9) },
     },
   });

@@ -1,22 +1,19 @@
 import * as THREE from 'three';
+import { reducedMotion } from '../core/reducedMotion';
 import {
-  buildingContaining,
   buildingFaces,
   deckHeightAt,
   highwayCurve,
   roadSurfaceY,
-  surfaceHeight,
   type BuildingFace,
-  type BuildingSpec,
-  type Layout,
   type Vec3,
 } from '../city/layout';
-import { MATERIAL, NEON, SCREEN_MIN_GAIN, type NeonName } from '../core/palette';
+import { MATERIAL, NEON, SCREEN_MIN_GAIN } from '../core/palette';
 import type { CityModuleInstance, Ctx, Quality } from '../core/types';
 import { buildAtlas } from './atlas';
 import { buildCatalog } from './catalog';
 import { createNeonUniforms } from './glsl';
-import { hdrColor } from './geom';
+import { linearRgb } from '../core/color';
 import {
   bridgePaths,
   groundPaths,
@@ -26,8 +23,9 @@ import {
   railPaths,
   skyPaths,
 } from './lanes';
-import { LIGHT_BUDGETS, createLightPool, type LightCandidate } from './lights';
-import { nearestRoadIndex, placeSigns, type FlatSign, type Placement } from './placement';
+import { LIGHT_BUDGETS, createLightPool } from './lights';
+import { placeSigns } from './placement';
+import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
 import { buildPaint } from './paint';
@@ -43,221 +41,25 @@ import {
   neonHdr,
   signColor,
   tubeGeometry,
-  type DecalInstance,
-  type HaloInstance,
   type SolidInstance,
 } from './signs';
-import { buildStreet, poolColor } from './street';
-import { planStreet, type StreetPlan } from './streetPlan';
-import {
-  bulbPositions,
-  bulbStrings,
-  stringPoint,
-  stringObstacles,
-  type BulbString,
-} from './strings';
+import { buildStreet } from './street';
+import { planStreet } from './streetPlan';
+import { bulbPositions, bulbStrings, stringObstacles } from './strings';
 import { buildTraffic } from './traffic';
+import {
+  DECAL_ROAD_GAP,
+  bannerWires,
+  decalList,
+  haloList,
+  lightCandidates,
+  stringWires,
+} from './instances';
 
 export const SIDEWALK_FALLBACK = 0.2;
 const CURVE_SAMPLES = 400;
-const MAX_DECALS = 1500;
-/** Decals on the carriageway (up to this far past its edge, m) sit on that road's surface. */
-const DECAL_ROAD_GAP = 0.5;
 const BULB_R = 0.07;
 const BULB_HDR = 3;
-const SHOP_POOL_MAX = 400;
-const SHOP_POOL_R = 3.5;
-const shopPool = hdrColor(NEON.windowWarm.hex, 0.8);
-
-const SCREEN_HUES: readonly NeonName[] = ['neonCyan', 'neonOrange', 'neonMagenta'];
-
-function haloList(P: Placement): HaloInstance[] {
-  const out: HaloInstance[] = [];
-  for (const s of P.screens) {
-    out.push({
-      x: s.x,
-      y: s.y,
-      z: s.z,
-      size: Math.sqrt(s.w * s.h) * 0.3,
-      color: signColor(SCREEN_HUES[s.hue] ?? 'neonCyan', 0.9),
-      zone: s.zone,
-    });
-  }
-  for (const r of P.rings) {
-    out.push({
-      x: r.x,
-      y: r.y,
-      z: r.z,
-      size: r.radius * 0.9,
-      color: signColor(r.color, 0.8),
-      zone: r.zone,
-    });
-  }
-  for (const f of P.flats) {
-    if (f.wash) continue;
-    if (f.kind !== 'vtext') continue;
-    out.push({
-      x: f.x,
-      y: f.y,
-      z: f.z,
-      size: Math.sqrt(f.w * f.h) * 0.45,
-      color: signColor(f.color, 0.7),
-      zone: f.zone,
-    });
-  }
-  for (const c of P.crosses) {
-    out.push({
-      x: c.x,
-      y: c.roofY + c.poleH + c.h * 0.6,
-      z: c.z,
-      size: c.h * 0.35,
-      color: signColor('neonRed', 0.7),
-      zone: c.zone,
-    });
-  }
-  for (const t of P.tubes) {
-    out.push({
-      x: t.x,
-      y: (t.y0 + t.y1) / 2,
-      z: t.z,
-      size: Math.sqrt(t.y1 - t.y0) * 0.9,
-      color: signColor(t.color, 0.6),
-      zone: t.zone,
-    });
-  }
-  return out;
-}
-
-function decalList(
-  P: Placement,
-  street: StreetPlan,
-  faces: readonly (readonly BuildingFace[])[],
-  roadY: number,
-  nearestRoad: ReturnType<typeof nearestRoadIndex>,
-  buildings: readonly BuildingSpec[],
-): DecalInstance[] {
-  const out: (DecalInstance & { h: number })[] = [];
-  const pools: DecalInstance[] = [];
-  const roadGap = (x: number, z: number): number => nearestRoad(x, z).gap;
-  // On the carriageway the road surface (hillside roads sit higher); off it the bare ground. The
-  // switch is at the road edge, where the curb changes the height anyway: roads near the river
-  // channel have ground (surfaceHeight) a few meters off that differs from the terrain under the road.
-  const ground = (x: number, z: number): number => {
-    const { road, gap } = nearestRoad(x, z);
-    return (
-      (road && gap < DECAL_ROAD_GAP ? roadSurfaceY(x, z, road) : surfaceHeight(x, z) + roadY) + 0.04
-    );
-  };
-  // Start wall-sign reflections at the carriageway edge: on the sidewalk slab they are hidden.
-  const outFromWall = (x: number, z: number): number => {
-    const gap = roadGap(x, z);
-    return Number.isFinite(gap) ? Math.min(8, Math.max(3, gap + 0.3)) : 3;
-  };
-  for (const s of [...P.flats, ...street.flats]) {
-    // Painted walls are lit by their lamps, not glowing: no reflection on the road.
-    if (s.kind === 'crown' || s.wash || s.y0 > 30) continue;
-    const f = s.face >= 0 ? faces[s.building]?.[s.face] : undefined;
-    const nx = f ? f.normal.x : s.nx;
-    const nz = f ? f.normal.z : s.nz;
-    const out3 = f ? outFromWall(s.x, s.z) : 0.5;
-    const x = s.x + nx * out3;
-    const z = s.z + nz * out3;
-    const hAbove = Math.max(0, s.y - ground(x, z));
-    out.push({
-      x,
-      y: ground(x, z),
-      z,
-      width: Math.max(0.5, Math.min(s.kind === 'blade' ? s.h * 0.15 : s.w, 14) * 0.6),
-      length: Math.min(25, 6 + hAbove * 0.9),
-      color: signColor(s.color, s.kind === 'panel' ? 0.6 : 1.1),
-      h: s.y0,
-    });
-  }
-  for (const s of P.screens) {
-    const x = s.x + s.nx * 6;
-    const z = s.z + s.nz * 6;
-    out.push({
-      x,
-      y: ground(x, z),
-      z,
-      width: s.w * 0.6,
-      length: 25,
-      color: signColor(SCREEN_HUES[s.hue] ?? 'neonCyan', 0.8),
-      h: 0,
-    });
-  }
-  // Warm shopfront spill on the ground in front of every lit ground-floor band in nightlife.
-  for (const s of P.flats) {
-    if (s.kind !== 'band' || s.building < 0) continue;
-    const b = buildings[s.building];
-    if (!b || b.district !== 'nightlife' || s.y0 > b.baseY + b.groundFloorH + 1) continue;
-    const f = faces[s.building]?.[s.face];
-    if (!f) continue;
-    // Past the sidewalk edge like the sign reflections: on the sidewalk slab the pool is hidden.
-    const off = outFromWall(s.x, s.z) + SHOP_POOL_R * 0.5;
-    const x = s.x + f.normal.x * off;
-    const z = s.z + f.normal.z * off;
-    if (pools.length < SHOP_POOL_MAX) {
-      pools.push({ x, y: ground(x, z), z, width: SHOP_POOL_R, length: -1, color: shopPool });
-    }
-  }
-  for (const p of street.pools) {
-    out.push({ x: p.x, y: p.y, z: p.z, width: p.radius, length: -1, color: poolColor(p), h: 0 });
-  }
-  for (const st of street.stalls) {
-    out.push({
-      x: st.x,
-      y: st.y + 0.04,
-      z: st.z,
-      width: 2.4,
-      length: 10,
-      color: signColor('neonOrange', 1),
-      h: 0,
-    });
-  }
-  out.sort((a, b) => a.h - b.h);
-  // Shopfront pools have their own cap, so they never push sign reflections out of the list.
-  return [...out.slice(0, MAX_DECALS), ...pools];
-}
-
-function lightCandidates(P: Placement, street: StreetPlan): LightCandidate[] {
-  const out: LightCandidate[] = [];
-  for (const l of street.lamps) {
-    if (l.scale < 1) continue;
-    out.push({
-      group: 'street',
-      x: l.hx,
-      y: l.hy - 0.5,
-      z: l.hz,
-      color: hdrColor(l.kind === 'core' ? MATERIAL.streetLightCore : MATERIAL.streetLightSodium, 1),
-      intensity: 120,
-      distance: 38,
-    });
-  }
-  for (const s of P.screens) {
-    out.push({
-      group: 'screen',
-      x: s.x + s.nx * 18,
-      y: s.y - s.h * 0.25,
-      z: s.z + s.nz * 18,
-      color: screenLightColor(NEON[SCREEN_HUES[s.hue] ?? 'neonCyan'].hex),
-      intensity: SCREEN_LIGHT_INTENSITY,
-      distance: 140,
-    });
-  }
-  for (const st of street.stalls) {
-    out.push({
-      group: st.river ? 'river' : 'stall',
-      x: st.x,
-      y: st.y + 1.6,
-      z: st.z,
-      color: hdrColor(NEON.neonOrange.hex, 1),
-      intensity: 70,
-      distance: 18,
-    });
-  }
-  return out;
-}
 
 export function init(ctx: Ctx): CityModuleInstance {
   const { LAYOUT: L, env, scene } = ctx;
@@ -265,7 +67,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.name = 'neon';
   const disposables: { dispose(): void }[] = [];
 
-  // Real BuildingsApi / InfraApi when published, layout pure functions while they are stubs.
+  // API가 없으면(테스트) layout 순수 함수를 쓴다
   const api = ctx.buildings;
   const specs = api?.specs ?? L.buildings;
   const faces: readonly (readonly BuildingFace[])[] =
@@ -275,8 +77,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const infra = ctx.infra;
   const deckY = (x: number, z: number): number =>
     (infra ? infra.deckHeightAt(x, z) : deckHeightAt(L, x, z)) ?? 0;
-  // infra's curve wins: it is trimmed to the visible deck, so its `closed` (not the layout's)
-  // says whether traffic loops or fades out at the ends.
+  // infra 곡선은 보이는 상판까지 잘려 있어 closed가 정확함
   const curveFor = (id: string): THREE.CatmullRomCurve3 | undefined => {
     const hw = L.highways.find((h) => h.id === id);
     return infra?.curves.get(id) ?? (hw ? highwayCurve(hw) : undefined);
@@ -288,8 +89,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
 
   const shared = createNeonUniforms();
-  const reduce =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = reducedMotion();
   shared.uMotion.value = reduce ? 0 : 1;
   shared.uScroll.value = reduce ? 0.3 : 1;
 
@@ -297,7 +97,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const atlas = buildAtlas(catalog, ctx.renderer);
   disposables.push(atlas.texture);
   const street = planStreet(L, catalog, sidewalkH);
-  const P = placeSigns(L, faces, catalog, { reserved: street.flats.length });
+  const P = placeSigns(L, faces, catalog, { reserved: street.flats.length, sidewalkH });
 
   const flats = buildFlatSigns(shared, atlas.texture, catalog, [
     ...P.flats.filter((f) => !f.wash),
@@ -309,6 +109,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     catalog,
     P.flats.filter((f) => f.wash),
   );
+  const viewSize = new THREE.Vector2();
   const solidMat = emissiveSolidMaterial(shared);
   const tubes: SolidInstance[] = P.tubes.map((t) => ({
     x: t.x,
@@ -358,7 +159,6 @@ export function init(ctx: Ctx): CityModuleInstance {
     P.flats.filter((f) => f.building < 0),
     stringObstacles(P.flats, street),
   );
-  // Banners hang from cables tied to the facades a little higher on each side (a slight sag).
   const bannerWireList = bannerWires(P.flats, L);
   const wires = [...bannerWireList, ...stringWires(strings)];
   const wireGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 4).translate(0, 0.5, 0);
@@ -376,7 +176,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   bannerCables.count = wires.length;
   bannerCables.computeBoundingSphere();
   bannerCables.name = 'neon-banner-cables';
-  const warmBulb = hdrColor(NEON.windowWarm.hex, BULB_HDR);
+  const warmBulb = linearRgb(NEON.windowWarm.hex, BULB_HDR);
   const bulbs: SolidInstance[] = strings.flatMap((st, si) =>
     bulbPositions(st).map((p, i) => ({
       x: p.x,
@@ -481,7 +281,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const publish = (): void => {
     if (typeof window === 'undefined') return;
     const drawn = traffic.drawn();
-    (window as unknown as { __neon?: unknown }).__neon = {
+    window.__neon = {
       quality: tier,
       signs: P.flats.length + street.flats.length,
       tubes: P.tubes.length,
@@ -500,39 +300,30 @@ export function init(ctx: Ctx): CityModuleInstance {
       drawCalls: countDrawables(group),
     };
   };
+  const signMeshes = [flats, tubeMesh, crossMesh, crossPoles, bannerCables, paint, screens, rings];
+  const applyVisibility = (): void => {
+    for (const m of signMeshes) m.visible = view.signs;
+    bulbMesh.visible = view.signs && !lowFx;
+    traffic.group.visible = view.traffic;
+    halos.visible = view.halos && !lowFx;
+    decals.visible = view.reflections && !lowFx;
+    holos.visible = view.holograms;
+    fountains.visible = view.fountains && !lowFx;
+  };
   const applyQuality = (q: Quality): void => {
     tier = userTier(q);
     lowFx = tier === 'low';
     lights.setBudget(LIGHT_BUDGETS[tier]);
-    halos.visible = view.halos && !lowFx;
-    decals.visible = view.reflections && !lowFx;
-    fountains.visible = view.fountains && !lowFx;
-    bulbMesh.visible = !lowFx;
+    applyVisibility();
     bannerCables.count = lowFx ? bannerWireList.length : wires.length;
     traffic.setShare(TRAFFIC_SHARE[tier]);
     publish();
   };
   applyQuality(env.quality);
   const offQuality = ctx.onQuality(applyQuality);
-  folder.add(view, 'signs').onChange((v: boolean) => {
-    for (const m of [
-      flats,
-      tubeMesh,
-      crossMesh,
-      crossPoles,
-      bannerCables,
-      bulbMesh,
-      paint,
-      screens,
-      rings,
-    ])
-      m.visible = v;
-  });
-  folder.add(view, 'traffic').onChange((v: boolean) => (traffic.group.visible = v));
-  folder.add(view, 'halos').onChange((v: boolean) => (halos.visible = v && !lowFx));
-  folder.add(view, 'reflections').onChange((v: boolean) => (decals.visible = v && !lowFx));
-  folder.add(view, 'holograms').onChange((v: boolean) => (holos.visible = v));
-  folder.add(view, 'fountains').onChange((v: boolean) => (fountains.visible = v && !lowFx));
+  for (const key of Object.keys(view) as (keyof typeof view)[]) {
+    folder.add(view, key).onChange(applyVisibility);
+  }
   folder.close();
 
   return {
@@ -544,6 +335,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
+      shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);
@@ -559,56 +351,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
 }
 
-const CABLE_MAX_REACH = 8;
-const CABLE_STEP = 0.25;
-const CABLE_RISE = 1;
-
-/** Each string as short straight pieces along its sag, for the shared cable mesh. */
-function stringWires(strings: readonly BulbString[]): { a: Vec3; b: Vec3 }[] {
-  const out: { a: Vec3; b: Vec3 }[] = [];
-  for (const st of strings) {
-    for (let i = 0; i < STRING_PIECES; i++) {
-      out.push({
-        a: stringPoint(st, i / STRING_PIECES),
-        b: stringPoint(st, (i + 1) / STRING_PIECES),
-      });
-    }
-  }
-  return out;
-}
-
-const STRING_PIECES = 4;
-
-// A banner cable runs from the banner end across the road until it meets a facade; without a
-// wall within reach there is no cable (nothing to tie it to).
-function bannerWires(flats: readonly FlatSign[], L: Layout): { a: Vec3; b: Vec3 }[] {
-  const out: { a: Vec3; b: Vec3 }[] = [];
-  for (const s of flats) {
-    if (s.building >= 0) continue;
-    const tx = -s.nz;
-    const tz = s.nx;
-    const y = s.y1 + CABLE_RISE;
-    for (const side of [-1, 1]) {
-      const ex = s.x + (tx * side * s.w) / 2;
-      const ez = s.z + (tz * side * s.w) / 2;
-      let anchor: Vec3 | null = null;
-      for (let d = CABLE_STEP; d <= CABLE_MAX_REACH; d += CABLE_STEP) {
-        const x = ex + tx * side * d;
-        const z = ez + tz * side * d;
-        if (buildingContaining(L, x, y, z) !== null) {
-          anchor = { x: x - tx * side * CABLE_STEP, y, z: z - tz * side * CABLE_STEP };
-          break;
-        }
-      }
-      if (anchor) out.push({ a: { x: ex, y: s.y1, z: ez }, b: anchor });
-    }
-  }
-  return out;
-}
-
 type UserTier = keyof typeof LIGHT_BUDGETS;
 
-/** 'ci' and anything unknown draw the full high set. */
+// 'ci'와 모르는 값은 high
 function userTier(q: Quality): UserTier {
   return q === 'medium' || q === 'low' ? q : 'high';
 }
@@ -619,23 +364,10 @@ function instances(m: THREE.Mesh): number {
   return m.geometry instanceof THREE.InstancedBufferGeometry ? m.geometry.instanceCount : 0;
 }
 
-/**
- * Media-screen spill on the street: half white, so white and yellow road markings keep their own
- * color under a weak tint instead of turning the screen's hue.
- */
-const SCREEN_LIGHT_INTENSITY = 3500;
-const SCREEN_LIGHT_WHITE = 0.5;
-
-function screenLightColor(hex: number): [number, number, number] {
-  const [r, g, b] = hdrColor(hex, 1);
-  const w = SCREEN_LIGHT_WHITE;
-  return [r + (1 - r) * w, g + (1 - g) * w, b + (1 - b) * w];
-}
-
 function countDrawables(root: THREE.Object3D): number {
   let n = 0;
-  root.traverse((o) => {
-    if ((o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) && o.visible) n++;
+  root.traverseVisible((o) => {
+    if (o instanceof THREE.InstancedMesh ? o.count > 0 : o instanceof THREE.Mesh) n++;
   });
   return n;
 }

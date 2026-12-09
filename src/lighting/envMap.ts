@@ -1,17 +1,10 @@
-// Bakes happen at init only (4 keys), never per frame; lighting owns scene.environment.
+// init 때만 굽는다(4키). scene.environment는 lighting 소유.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DAWN, DAY, NEON, NIGHT, SUNSET, type NeonName, type PaletteKey } from '../core/palette';
+import { NEON, type NeonName, type PaletteKey } from '../core/palette';
 import { weighted } from '../city/archetypes';
 import { createRng } from '../core/random';
-import type { EnvKey } from './sun';
-
-const KEY_PALETTE: Record<EnvKey, PaletteKey> = {
-  night: NIGHT,
-  dawn: DAWN,
-  day: DAY,
-  sunset: SUNSET,
-};
+import { ENV_KEY_PALETTE, type EnvKey } from './sun';
 
 const PANEL_MIX: readonly (readonly [NeonName, number])[] = [
   ['neonRed', 0.2],
@@ -24,8 +17,7 @@ const PANEL_MIX: readonly (readonly [NeonName, number])[] = [
 ];
 
 const TOWER_PANELS = 26;
-/** Tall panels at any bearing, so east- and west-facing glass and wet roads still catch neon. */
-const SCATTER_PANELS = 10;
+const SCATTER_PANELS = 10; // 아무 방위의 키 큰 패널: 동·서향 유리와 젖은 도로도 네온을 비춘다
 const BRIDGE_PANELS = 10;
 
 const BRIDGE_MIX: readonly (readonly [NeonName, number])[] = [
@@ -33,7 +25,7 @@ const BRIDGE_MIX: readonly (readonly [NeonName, number])[] = [
   ['windowWarm', 0.35],
   ['neonAmber', 0.25],
 ];
-const ENV_KEY_LIST: readonly EnvKey[] = ['night', 'dawn', 'day', 'sunset'];
+const ENV_KEY_LIST = Object.keys(ENV_KEY_PALETTE) as EnvKey[];
 const DOME_RADIUS = 100;
 const PANEL_RADIUS = 60;
 
@@ -67,15 +59,12 @@ function srgb(hex: number, scale = 1): THREE.Color {
 interface PanelSpec {
   az: number;
   el: number;
-  /** Distance from the center; bridges sit nearer so they never cut through a tower panel. */
-  r: number;
+  r: number; // 다리는 탑 패널을 가르지 않게 더 가깝게
   w: number;
   h: number;
   name: NeonName;
 }
 
-// Towers stand on both banks (north -Z, south +Z) and rise high enough to show in the steep
-// reflections seen from the overview cameras; bridges cross low on the river axis (east, west).
 function panelSpecs(): PanelSpec[] {
   const rng = createRng(6061);
   const specs: PanelSpec[] = [];
@@ -90,7 +79,6 @@ function panelSpecs(): PanelSpec[] {
       name: weighted(rng, PANEL_MIX),
     });
   }
-  // About 2 texels tall in the 256 px bake, so the PMREM blur keeps them.
   for (let i = 0; i < BRIDGE_PANELS; i++) {
     const axis = rng.chance(0.5) ? 0 : Math.PI;
     specs.push({
@@ -98,7 +86,7 @@ function panelSpecs(): PanelSpec[] {
       el: rng.range(0.015, 0.06),
       r: PANEL_RADIUS * 0.85,
       w: rng.range(10, 22),
-      h: rng.range(1.2, 2.0),
+      h: rng.range(1.2, 2.0), // 256px 굽기에서 약 2텍셀: PMREM 블러에 남는 높이
       name: weighted(rng, BRIDGE_MIX),
     });
   }
@@ -135,19 +123,17 @@ function buildPanels(key: PaletteKey): THREE.BufferGeometry {
 
 export interface EnvMaps {
   get(key: EnvKey): THREE.Texture;
-  // Must run in lighting init, before the boot compile stage.
-  bakeAll(): void;
+  bakeAll(): void; // lighting init에서, 부팅 컴파일 단계 전에 호출
   dispose(): void;
 }
 
 export function createEnvMaps(renderer: THREE.WebGLRenderer, size = 256): EnvMaps {
-  // Created on demand and dropped once every key is baked (boot in full quality; the low tier bakes
-  // lazily and usually keeps it): its blur/convolution programs would otherwise stay compiled.
+  // 모두 구우면 버린다: 블러/컨볼루션 프로그램이 컴파일된 채 남지 않게
   let pmrem: THREE.PMREMGenerator | null = null;
   const cache = new Map<EnvKey, THREE.WebGLRenderTarget>();
 
   function bake(keyName: EnvKey): THREE.WebGLRenderTarget {
-    const key = KEY_PALETTE[keyName];
+    const key = ENV_KEY_PALETTE[keyName];
     const scene = new THREE.Scene();
     const domeGeo = new THREE.SphereGeometry(DOME_RADIUS, 32, 16);
     const domeMat = new THREE.ShaderMaterial({

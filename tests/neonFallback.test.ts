@@ -51,8 +51,10 @@ describe('neon district fallback', () => {
       expect(P.crosses).toHaveLength(0);
       expect(P.screens).toHaveLength(0);
       expect(P.rings).toHaveLength(0);
-      // Only the river koi remain; they float over water, not over a building.
-      for (const h of P.holos) expect(cat.cells[h.cell]?.kind).toBe('koi');
+      // Only the river koi remain over buildings' share; street holograms (< 5 m) hang over sidewalks.
+      for (const h of P.holos.filter((h) => h.size >= 5)) {
+        expect(cat.cells[h.cell]?.kind).toBe('koi');
+      }
     }
   });
 

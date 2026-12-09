@@ -11,28 +11,24 @@ import {
   targetFloor,
 } from './collision';
 import type { Hud, RigMode } from './hud';
-import { reducedMotion } from './loader';
+import { reducedMotion } from '../core/reducedMotion';
+import { clamp } from '../city/math';
 import {
-  clamp,
   dampFactor,
-  easeInOutCubic,
   fitPolar,
   flightPose,
-  moveSpeed,
   panSpeedFor,
   planFlight,
   type Flight,
   type Pose,
 } from './motion';
-import {
-  CINEMATIC_ORDER,
-  DEFAULT_PRESET,
-  cinematicKeys,
-  districtViewById,
-  rigPreset,
-  rigPresets,
-} from './presets';
+import { DEFAULT_PRESET, districtViewById, rigPreset, rigPresets } from './presets';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraRing } from '../core/query';
+import { createRigCinematic } from './rigCinematic';
+import { MOVE_KEYS, isHudButton, isTyping, keyboardStep } from './rigKeys';
+import { createRigPicker, toV3 } from './rigPicker';
+import { createRigZoom } from './rigZoom';
+import { attachWheelZoom } from './rigWheel';
 
 export interface RigDebug {
   mode: RigMode;
@@ -46,7 +42,6 @@ export interface CameraRig {
   update(dt: number, elapsed: number): void;
   readonly mode: RigMode;
   goPreset(key: number): void;
-  /** Flies to a zone's view (`districtViews`); false for an unknown id. */
   goDistrict(id: string): boolean;
   readonly preset: number | null;
   setCinematic(on: boolean): void;
@@ -66,63 +61,20 @@ export interface RigOptions {
 
 const BASE_FOV = CAMERA_FOV;
 const IDLE_CINEMATIC_S = 90;
-const CINEMATIC_LOOP_S = 180;
-const LOOK_SENSITIVITY = 0.0022;
+const LOOK_SENSITIVITY = 0.0022; // 마우스 1 px당 rad
 const CLICK_PX = 4;
 const TAP_PX = 6;
 const TAP_MS = 250;
 const DOUBLE_TAP_MS = 320;
-const ZOOM_TAU = 0.12;
-/** Safari's non-standard GestureEvent (not in lib.dom). */
-interface GestureLike {
-  scale?: number;
-  clientX?: number;
-  clientY?: number;
-}
-/** log-zoom per wheel pixel: a mouse notch (100 px) is ~1.27x. */
-const WHEEL_GAIN = 0.0022;
-const PINCH_GAIN = 0.012;
-const MOVE_TAU = 0.25;
 const MIN_DISTANCE = CAMERA_LIMITS.minDistance;
-/** Keys that move the camera, by KeyboardEvent.code (layout independent: works with 한글 IME). */
-const MOVE_KEYS = new Set([
-  'KeyW',
-  'KeyA',
-  'KeyS',
-  'KeyD',
-  'KeyQ',
-  'KeyE',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-]);
-
 const _v = new THREE.Vector3();
-const _w = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
-const _move = new THREE.Vector3();
-const _ndc = new THREE.Vector2();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const UP = new THREE.Vector3(0, 1, 0);
 
-const toV3 = (v: THREE.Vector3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
-
-function isHudButton(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && target.closest('#hud button') !== null;
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    target.closest('input, textarea, select, [contenteditable="true"], .lil-gui') !== null
-  );
-}
-
 export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
-  // Above this height no building volume (spires included) can be within the wall margin. Read
-  // here, with the rig, not at module evaluation: the rig is created once the layout exists.
+  // 모듈 평가 시점엔 레이아웃이 없을 수 있어 리그 생성 때 읽는다.
   const ring = cameraRing();
   const skyClear = LAYOUT.buildings.reduce((m, b) => Math.max(m, buildingTop(b)), 0) + WALL_MARGIN;
   const { camera, controls, gui, renderer, env } = ctx;
@@ -131,7 +83,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   const app = canvas.parentElement;
   const reduceMotion = reducedMotion();
 
-  // Wheel zoom is handled by the rig (onWheel); pinch zoom stays with OrbitControls.
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.rotateSpeed = 0.6;
@@ -150,27 +101,19 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   let idleFor = 0;
   const pressed = new Set<string>();
   const vel = new THREE.Vector3();
-  let zoomPending = 0;
-  const zoomAnchor = new THREE.Vector3();
-  let lastAnchorAt = -1;
-  const lastAnchorPx = { x: -1e9, y: -1e9 };
   let fovTarget = BASE_FOV;
+  const picker = createRigPicker(canvas, camera);
+  const zoom = createRigZoom(camera, controls, picker, ring);
+  const cinematic = createRigCinematic(camera);
 
   let flight: Flight | null = null;
   let flightTime = 0;
   let onLanded: (() => void) | null = null;
-  /** The running flight is the boot dolly-in, not something the user asked for. */
-  let dolly = false;
+  let dolly = false; // 지금 비행이 부팅 돌리인인지
   const flightOut: Pose = { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
 
   let yaw = 0;
   let pitch = 0;
-
-  let cine: { pos: THREE.CatmullRomCurve3; tgt: THREE.CatmullRomCurve3 } | null = null;
-  let cineU = 0;
-  let cineBlend = 0;
-  const cineFrom: Pose = { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
-  const cineTarget = new THREE.Vector3();
 
   const setPose = (p: Pose): void => {
     camera.position.set(p.position.x, p.position.y, p.position.z);
@@ -218,7 +161,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     dolly = false;
     onLanded = landed;
     vel.set(0, 0, 0);
-    zoomPending = 0;
+    zoom.reset();
     setMode('flight');
   };
   const cancelFlight = (): void => {
@@ -281,10 +224,9 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     hud.toast('비행 모드 · 마우스로 시선, W 전진, Esc 해제');
     try {
       const req = canvas.requestPointerLock() as Promise<void> | undefined;
-      // Pointer lock can be refused (no user gesture, iframes, headless): drag-look still works.
-      req?.catch(() => undefined);
+      req?.catch(() => undefined); // 잠금 거부(제스처 없음, iframe, headless)여도 드래그 시선은 동작
     } catch {
-      // Same: older browsers throw instead of rejecting.
+      // 구형 브라우저는 reject 대신 throw
     }
   };
   function exitFly(): void {
@@ -306,39 +248,17 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     controls.update();
   }
 
-  const buildCinematic = (): NonNullable<typeof cine> => {
-    const presets = rigPresets();
-    const pts = CINEMATIC_ORDER.map((k) => presets[k - 1]).filter((p) => p !== undefined);
-    const { positions, targets } = cinematicKeys(pts);
-    const curve = (v: Vec3[]): THREE.CatmullRomCurve3 =>
-      new THREE.CatmullRomCurve3(
-        v.map((p) => new THREE.Vector3(p.x, p.y, p.z)),
-        true,
-        'centripetal',
-      );
-    return { pos: curve(positions), tgt: curve(targets) };
-  };
   const enterCinematic = (): void => {
     if (mode === 'cinematic') return;
     if (mode === 'fly') exitFly();
     cancelFlight();
-    cine ??= buildCinematic();
-    let best = Infinity;
-    for (let i = 0; i < 200; i++) {
-      const d = cine.pos.getPointAt(i / 200, _v).distanceToSquared(camera.position);
-      if (d < best) {
-        best = d;
-        cineU = i / 200;
-      }
-    }
-    Object.assign(cineFrom, currentPose());
-    cineBlend = 0;
+    cinematic.start(currentPose());
     setMode('cinematic');
     hud.toast('시네마틱 카메라 · 아무 입력으로 중단');
   };
   function exitCinematic(): void {
     if (mode !== 'cinematic') return;
-    const raw: Pose = { position: toV3(camera.position), target: toV3(cineTarget) };
+    const raw: Pose = { position: toV3(camera.position), target: toV3(cinematic.target) };
     orbitAround(raw);
     fovTarget = BASE_FOV;
     setMode('orbit');
@@ -356,19 +276,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     presetKey = null;
   };
 
-  const raycaster = new THREE.Raycaster();
-  const setRayFromPointer = (clientX: number, clientY: number): void => {
-    const r = canvas.getBoundingClientRect();
-    _ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-    raycaster.setFromCamera(_ndc, camera);
-  };
-  const pickRay = (): ReturnType<typeof pick> =>
-    pick(LAYOUT, toV3(raycaster.ray.origin), toV3(raycaster.ray.direction));
-  const pickAt = (clientX: number, clientY: number): ReturnType<typeof pick> => {
-    setRayFromPointer(clientX, clientY);
-    return pickRay();
-  };
-
   interface Down {
     id: number;
     x: number;
@@ -376,9 +283,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     at: number;
     button: number;
     type: string;
-    /** Rig mode when the press started: a press that stops a cinematic or the boot dolly-in
-     * must not also pick (and fly to) whatever is under the cursor. */
-    mode: RigMode;
+    mode: RigMode; // 시네마틱/돌리인을 멈춘 누름은 피킹까지 하지 않도록 누른 시점 모드를 기억
     dolly: boolean;
     flyingTo: number | null;
     resume: { flight: Flight; time: number; landed: (() => void) | null } | null;
@@ -392,8 +297,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     const flyingTo = mode === 'flight' ? env.selectedBuilding : null;
     const resume =
       mode === 'flight' && flight ? { flight, time: flightTime, landed: onLanded } : null;
-    // Capture phase: this runs before OrbitControls' own pointerdown, so leaving the cinematic
-    // re-enables the controls in time for this very drag.
+    // capture 단계라 OrbitControls보다 먼저 돈다: 시네마틱을 끄고 컨트롤을 켜야 이번 드래그가 먹힌다.
     markInput();
     cancelFlight();
     steered();
@@ -429,13 +333,13 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
         now - lastTap.at < DOUBLE_TAP_MS &&
         Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
       lastTap = isDouble ? { at: -1e9, x: 0, y: 0 } : { at: now, x: e.clientX, y: e.clientY };
-      const hit = pickAt(e.clientX, e.clientY);
+      const hit = picker.pickAt(e.clientX, e.clientY);
       if (hit?.kind === 'building') select(hit.id, isDouble);
       else select(null);
       return;
     }
     if (moved >= CLICK_PX) return;
-    const hit = pickAt(e.clientX, e.clientY);
+    const hit = picker.pickAt(e.clientX, e.clientY);
     if (hit?.kind === 'building') {
       if (d.flyingTo === hit.id && d.resume) {
         flight = d.resume.flight;
@@ -451,7 +355,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   };
   const onDblClick = (e: MouseEvent): void => {
     if (mode === 'fly') return;
-    const hit = pickAt(e.clientX, e.clientY);
+    const hit = picker.pickAt(e.clientX, e.clientY);
     if (hit?.kind !== 'ground') return;
     const off = _v.copy(camera.position).sub(controls.target);
     const target = {
@@ -467,86 +371,14 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (flight) flight.duration = 0.8;
   };
 
-  const onWheel = (e: WheelEvent): void => {
-    if (e.target !== canvas) return;
-    // Capture phase on window: OrbitControls' own (undamped) wheel zoom never sees it.
-    e.preventDefault();
-    e.stopPropagation();
-    markInput();
-    cancelFlight();
-    steered();
-    const px = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
-    // Trackpad pinch arrives as ctrlKey wheel with deltaY of 1-5 per event, so it needs a far
-    // higher gain than a mouse notch (deltaY ~100) or two-finger scroll to feel like a pinch.
-    // Ctrl + a real mouse wheel (line mode or a ~100 px notch) keeps the wheel gain.
-    const pinch = e.ctrlKey && e.deltaMode === 0 && Math.abs(e.deltaY) < 50;
-    // Some Safari versions send ctrl+wheel alongside gesture* for one pinch: count it once.
-    if (pinch && gestureActive) return;
-    const gain = pinch ? PINCH_GAIN : WHEEL_GAIN;
-    const amount = clamp(-e.deltaY * px * gain * controls.zoomSpeed, -0.6, 0.6);
-    zoomBy(amount, e.clientX, e.clientY);
-  };
-
-  /** `amount` > 0 zooms in (log scale), toward the scene point under (clientX, clientY). */
   const zoomBy = (amount: number, clientX: number, clientY: number): void => {
     if (mode === 'fly') {
       camera.getWorldDirection(_v);
       vel.addScaledVector(_v, amount * 60);
       return;
     }
-    // Keep one anchor through a continuous scroll (re-picking every event would jitter), but
-    // re-pick when the cursor moved, the gesture paused, the camera has nearly reached the
-    // anchor, or the anchor drifted off the cursor ray (pan / rotate between wheel events).
-    setRayFromPointer(clientX, clientY);
-    const moved = Math.hypot(clientX - lastAnchorPx.x, clientY - lastAnchorPx.y);
-    const toAnchor = _w.copy(zoomAnchor).sub(raycaster.ray.origin);
-    const near = toAnchor.length() < MIN_DISTANCE;
-    const offRay = toAnchor.normalize().dot(raycaster.ray.direction) < Math.cos(0.04);
-    if (moved > 8 || elapsed - lastAnchorAt > 0.25 || near || offRay) {
-      const hit = pickRay();
-      if (hit) zoomAnchor.set(hit.point.x, hit.point.y, hit.point.z);
-      else
-        zoomAnchor
-          .copy(raycaster.ray.direction)
-          .multiplyScalar(camera.position.distanceTo(controls.target))
-          .add(camera.position);
-      lastAnchorPx.x = clientX;
-      lastAnchorPx.y = clientY;
-    }
-    lastAnchorAt = elapsed;
-    zoomPending += amount;
+    zoom.request(amount, clientX, clientY, elapsed);
   };
-  // Safari reports trackpad pinch as gesture* events (scale since gesturestart). Page zoom is
-  // blocked everywhere in the app; only a pinch that starts on the canvas zooms the camera.
-  let gestureScale = 1;
-  let gestureActive = false;
-  let gestureOnCanvas = false;
-  let gestureAt = { x: 0, y: 0 };
-  const onGestureStart = (e: Event): void => {
-    e.preventDefault();
-    gestureActive = true;
-    gestureOnCanvas = e.target === canvas;
-    gestureScale = 1;
-    if (!gestureOnCanvas) return;
-    const g = e as GestureLike;
-    gestureAt = { x: g.clientX ?? canvas.clientWidth / 2, y: g.clientY ?? canvas.clientHeight / 2 };
-    markInput();
-    cancelFlight();
-    steered();
-  };
-  const onGestureChange = (e: Event): void => {
-    e.preventDefault();
-    const scale = (e as GestureLike).scale ?? 1;
-    if (!gestureOnCanvas || !(scale > 0)) return;
-    zoomBy(clamp(Math.log(scale / gestureScale), -0.6, 0.6), gestureAt.x, gestureAt.y);
-    gestureScale = scale;
-  };
-  const onGestureEnd = (e: Event): void => {
-    e.preventDefault();
-    gestureActive = false;
-    gestureOnCanvas = false;
-  };
-
   const look = (dx: number, dy: number): void => {
     yaw -= dx * LOOK_SENSITIVITY;
     pitch = clamp(pitch - dy * LOOK_SENSITIVITY, -1.45, 1.45);
@@ -555,7 +387,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (mode === 'fly' && document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   };
   const onPointerLockChange = (): void => {
-    // Esc while locked is eaten by the browser: leaving the lock leaves fly mode.
+    // 잠금 중 Esc는 브라우저가 가로채므로 잠금 해제를 비행 모드 종료로 본다.
     if (mode === 'fly' && document.pointerLockElement !== canvas && lockedOnce) exitFly();
     lockedOnce = document.pointerLockElement === canvas;
   };
@@ -566,7 +398,6 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       touchIdle();
       return;
     }
-    // Space / Enter belong to the focused HUD button, not the camera.
     if (isHudButton(e.target) && (e.code === 'Space' || e.code === 'Enter')) {
       touchIdle();
       return;
@@ -613,8 +444,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
         break;
     }
   };
-  // markInput() runs before the C handler; remember whether C should toggle off.
-  let wasCinematic = false;
+  let wasCinematic = false; // markInput()이 C 처리 전에 시네마틱을 끄므로 미리 기억
   const onKeyDownCapture = (): void => {
     wasCinematic = mode === 'cinematic';
   };
@@ -643,10 +473,16 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     }
   };
 
-  window.addEventListener('wheel', onWheel, { capture: true, passive: false });
-  document.addEventListener('gesturestart', onGestureStart, { passive: false });
-  document.addEventListener('gesturechange', onGestureChange, { passive: false });
-  document.addEventListener('gestureend', onGestureEnd, { passive: false });
+  const detachWheel = attachWheelZoom(
+    canvas,
+    () => controls.zoomSpeed,
+    () => {
+      markInput();
+      cancelFlight();
+      steered();
+    },
+    zoomBy,
+  );
   window.addEventListener('keydown', onKeyDownCapture, { capture: true });
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -683,81 +519,13 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     .onChange((k: number) => goPreset(k));
   folder.close();
 
-  const keyAxis = (pos: string, alt: string, neg: string, alt2: string): number =>
-    (pressed.has(pos) || pressed.has(alt) ? 1 : 0) -
-    (pressed.has(neg) || pressed.has(alt2) ? 1 : 0);
-
-  const keyboardStep = (
-    dt: number,
-    forward: THREE.Vector3,
-    right: THREE.Vector3,
-  ): THREE.Vector3 => {
-    const f = keyAxis('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown');
-    const s = keyAxis('KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft');
-    const u = keyAxis('KeyE', 'KeyE', 'KeyQ', 'KeyQ');
-    const height = camera.position.y - surfaceHeight(camera.position.x, camera.position.z);
-    const speed = moveSpeed(height, pressed.has('ShiftLeft') || pressed.has('ShiftRight'));
-    _move.set(0, 0, 0).addScaledVector(forward, f).addScaledVector(right, s);
-    if (_move.lengthSq() > 1) _move.normalize();
-    _move.multiplyScalar(speed);
-    _move.y += u * speed * 0.6;
-    vel.lerp(_move, dampFactor(dt, MOVE_TAU));
-    if (vel.lengthSq() < 1e-4) vel.set(0, 0, 0);
-    return _w.copy(vel).multiplyScalar(dt);
-  };
-
-  const zoomStep = (dt: number): void => {
-    if (zoomPending === 0) return;
-    const step = zoomPending * dampFactor(dt, ZOOM_TAU);
-    zoomPending -= step;
-    if (Math.abs(zoomPending) < 1e-4) zoomPending = 0;
-    let s = Math.exp(-step);
-    const orbit = camera.position.distanceTo(controls.target);
-    const toAnchor = camera.position.distanceTo(zoomAnchor);
-    if (s > 1 && orbit * s > CAMERA_LIMITS.maxDistance) {
-      s = Math.max(1, CAMERA_LIMITS.maxDistance / orbit);
-      // At the limit: drop the pending zoom-out so a later zoom-in reacts at once.
-      zoomPending = Math.max(zoomPending, 0);
-    }
-    if (s < 1 && toAnchor * s < 6) s = Math.min(1, 6 / Math.max(toAnchor, 1e-6));
-    if (s > 1) {
-      // Out: around the orbit target, not the cursor, so the city stays in frame; and only as far
-      // as the ridge ring (a low view stops at the ring, a high one reaches maxDistance).
-      const out = (k: number): THREE.Vector3 =>
-        _w.copy(camera.position).sub(controls.target).multiplyScalar(k).add(controls.target);
-      if (Math.hypot(out(s).x, _w.z) > ring) {
-        // Go as far as the ring this frame (bisection on the scale), then stop the gesture.
-        let lo = 1;
-        let hi = s;
-        for (let i = 0; i < 16; i++) {
-          const mid = (lo + hi) / 2;
-          if (Math.hypot(out(mid).x, _w.z) > ring) hi = mid;
-          else lo = mid;
-        }
-        out(lo);
-        zoomPending = Math.max(zoomPending, 0);
-      }
-      camera.position.copy(_w);
-      return;
-    }
-    camera.position.sub(zoomAnchor).multiplyScalar(s).add(zoomAnchor);
-    controls.target.sub(zoomAnchor).multiplyScalar(s).add(zoomAnchor);
-    const d = camera.position.distanceTo(controls.target);
-    if (d < MIN_DISTANCE) {
-      _v.copy(controls.target).sub(camera.position).normalize();
-      controls.target.copy(camera.position).addScaledVector(_v, MIN_DISTANCE);
-    }
-  };
-
-  // Collision is skipped when the camera has not moved since the last resolved frame (the
-  // result is idempotent, see tests) or flies above the tallest building plus the wall margin.
+  // 충돌 해석은 멱등이라 카메라가 그대로면 건너뛴다.
   const resolvedAt = new THREE.Vector3(Infinity, Infinity, Infinity);
   const clampCamera = (): void => {
     const p = camera.position;
     if (p.equals(resolvedAt)) return;
     const r = Math.hypot(p.x, p.z);
     if (r > ring) {
-      // Moving past the ring (keys, pan): slide camera and target back together, view unchanged.
       const k = (r - ring) / r;
       const dx = p.x * k;
       const dz = p.z * k;
@@ -783,10 +551,10 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
     _fwd.normalize();
     _right.crossVectors(_fwd, UP).normalize();
-    const delta = keyboardStep(dt, _fwd, _right);
+    const delta = keyboardStep(pressed, vel, dt, camera.position, _fwd, _right);
     camera.position.add(delta);
     controls.target.add(delta);
-    zoomStep(dt);
+    zoom.step(dt);
     const height = camera.position.y - surfaceHeight(camera.position.x, camera.position.z);
     controls.panSpeed = panSpeedFor(height);
     const tf = targetFloor(controls.target.x, controls.target.z);
@@ -799,7 +567,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     camera.quaternion.setFromEuler(_euler);
     camera.getWorldDirection(_fwd);
     _right.crossVectors(_fwd, UP).normalize();
-    camera.position.add(keyboardStep(dt, _fwd, _right));
+    camera.position.add(keyboardStep(pressed, vel, dt, camera.position, _fwd, _right));
   };
 
   const updateFlight = (dt: number): void => {
@@ -821,32 +589,13 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     }
   };
 
-  const updateCinematic = (dt: number): void => {
-    if (!cine) return;
-    cineU = (cineU + dt / CINEMATIC_LOOP_S) % 1;
-    const t = cine.pos.getUtoTmapping(cineU, 0);
-    cine.pos.getPoint(t, _v);
-    cine.tgt.getPoint(t, cineTarget);
-    if (cineBlend < 1) {
-      cineBlend = Math.min(1, cineBlend + dt / 2.5);
-      const e = easeInOutCubic(cineBlend);
-      _w.set(cineFrom.position.x, cineFrom.position.y, cineFrom.position.z);
-      _v.lerpVectors(_w, _v, e);
-      _w.set(cineFrom.target.x, cineFrom.target.y, cineFrom.target.z);
-      cineTarget.lerpVectors(_w, cineTarget, e);
-    }
-    camera.position.copy(_v);
-    fovTarget = 54 + 4 * Math.sin((elapsed * Math.PI * 2) / 23);
-  };
-
   const rig: CameraRig = {
     get mode() {
       return mode;
     },
     update(dt, t) {
       elapsed = t;
-      // Clamped frame time, not wall time: a slow first load must not count as idling.
-      idleFor += dt;
+      idleFor += dt; // 벽시계가 아닌 클램프된 dt: 느린 첫 로딩을 대기로 세지 않는다
       if (
         opts.idleCinematic &&
         mode === 'orbit' &&
@@ -867,11 +616,11 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
           updateFlight(dt);
           break;
         case 'cinematic':
-          updateCinematic(dt);
+          fovTarget = cinematic.step(dt, elapsed);
           break;
       }
       clampCamera();
-      if (mode === 'cinematic') camera.lookAt(cineTarget);
+      if (mode === 'cinematic') camera.lookAt(cinematic.target);
       else if (mode === 'flight') camera.lookAt(controls.target);
       const df = fovTarget - camera.fov;
       if (Math.abs(df) > 1e-3) {
@@ -901,38 +650,14 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       return {
         mode,
         position: toV3(camera.position),
-        target: toV3(mode === 'cinematic' ? cineTarget : controls.target),
+        target: toV3(mode === 'cinematic' ? cinematic.target : controls.target),
         fov: camera.fov,
         selected: env.selectedBuilding,
       };
     },
-    buildingPoint() {
-      // Central area only, clear of the HUD card (right) and the time bar (bottom).
-      const r = canvas.getBoundingClientRect();
-      const pts: { x: number; y: number }[] = [];
-      for (let i = 0; i <= 12; i++) {
-        for (let j = 0; j <= 8; j++) {
-          pts.push({
-            x: r.left + r.width * (0.25 + 0.04 * i),
-            y: r.top + r.height * (0.2 + 0.06 * j),
-          });
-        }
-      }
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      pts.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
-      for (const p of pts) {
-        if (document.elementFromPoint(p.x, p.y) !== canvas) continue;
-        const hit = pickAt(p.x, p.y);
-        if (hit?.kind === 'building') return { ...p, id: hit.id };
-      }
-      return null;
-    },
+    buildingPoint: () => picker.buildingPoint(),
     dispose() {
-      window.removeEventListener('wheel', onWheel, { capture: true });
-      document.removeEventListener('gesturestart', onGestureStart);
-      document.removeEventListener('gesturechange', onGestureChange);
-      document.removeEventListener('gestureend', onGestureEnd);
+      detachWheel();
       window.removeEventListener('keydown', onKeyDownCapture, { capture: true });
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

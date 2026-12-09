@@ -14,4 +14,8 @@ describe('clock', () => {
     expect(formatClock(clockMinutes(1.5))).toBe('12:00');
     expect(formatClock(clockMinutes(-0.25))).toBe('18:00');
   });
+
+  it('maps every slider minute m / 1440 back to m', () => {
+    for (let m = 0; m < 1440; m++) expect(clockMinutes(m / 1440)).toBe(m);
+  });
 });

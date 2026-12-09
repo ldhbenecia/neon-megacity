@@ -1,8 +1,7 @@
-// Must run before any material compiles: three resolves #include chunks at compile time.
+// 머티리얼 컴파일 전에 설치해야 한다: three는 #include를 컴파일 시점에 푼다
+import { glslFloat } from '../core/shaders/glsl';
 import { ShaderChunk, ShaderLib, type IUniform } from 'three';
-import { FOG_UNIFORMS, HEIGHT_FOG, SUN_SCATTER_POWER } from '../core/shaders/emissiveFog';
-
-const f = (n: number): string => n.toFixed(4);
+import { FAR_HAZE, FOG_UNIFORMS, HEIGHT_FOG, SUN_SCATTER_POWER } from '../core/shaders/emissiveFog';
 
 const FOG_PARS_VERTEX = /* glsl */ `
 #ifdef USE_FOG
@@ -14,8 +13,7 @@ const FOG_PARS_VERTEX = /* glsl */ `
 const FOG_VERTEX = /* glsl */ `
 #ifdef USE_FOG
   vFogDepth = - mvPosition.z;
-  // v * M multiplies by the transpose: view-space offset back to world space.
-  vFogWorld = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;
+  vFogWorld = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz; // v * M은 전치 곱: 뷰 오프셋을 월드로
 #endif
 `;
 
@@ -34,15 +32,18 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
   uniform vec4 cityFogHeight;
   uniform vec4 cityFogSun;
   uniform vec3 cityFogSunColor;
+  uniform vec4 cityFogFar;
+  uniform vec3 cityFogFarSun;
+  uniform vec3 cityFogFarAnti;
 
-  // heightFogFloorIntegral / heightFogThinIntegral (emissiveFog.ts), h = heightTop.
+  // emissiveFog.ts의 heightFogFloorIntegral / heightFogThinIntegral과 같은 식, h = heightTop
   float cityFogFloor( float y, float h ) {
     float top = cityFogHeight.y;
     return ( 1.0 - top ) * ( y < h ? y * y / ( 2.0 * h ) : y - 0.5 * h );
   }
   float cityFogThin( float y, float h ) {
     float top = cityFogHeight.y;
-    float c = max( ${f(HEIGHT_FOG.clearTop)}, h + 1.0 );
+    float c = max( ${glslFloat(HEIGHT_FOG.clearTop)}, h + 1.0 );
     if ( y < h ) return cityFogFloor( y, h );
     float atH = ( 1.0 - top ) * h * 0.5;
     if ( y < c ) {
@@ -62,7 +63,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
     if ( cityFogHeight.w > 0.5 ) {
       float fy = cameraPosition.y + vFogWorld.y;
       float fh = mix( 1.0, cityFogHeight.y, smoothstep( 0.0, cityFogHeight.x, fy ) );
-      // Seen from above, the lower mean density along the ray keeps topdown readable.
+      // 위에서 볼 때는 광선 평균 밀도를 써서 topdown이 보이게 한다
       float fH = cityFogHeight.x;
       float fLo = max( min( fy, cameraPosition.y ), 0.0 );
       float fHi = max( max( fy, cameraPosition.y ), 0.0 );
@@ -70,14 +71,13 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
         float fD = fHi - fLo;
         float fFloor = 1.0 - ( cityFogFloor( fHi, fH ) - cityFogFloor( fLo, fH ) ) / fD;
         float fClear = 1.0 - ( cityFogThin( fHi, fH ) - cityFogThin( fLo, fH ) ) / fD;
-        // Only steep rays get the clear upper air; near-horizontal ones keep the top floor.
+        // 가파른 광선만 맑은 상층을 쓴다
         float fSteep = abs( vFogWorld.y ) / max( length( vFogWorld ), 1e-3 );
-        float fW = smoothstep( ${f(HEIGHT_FOG.clearSteep[0])}, ${f(HEIGHT_FOG.clearSteep[1])}, fSteep );
+        float fW = smoothstep( ${glslFloat(HEIGHT_FOG.clearSteep[0])}, ${glslFloat(HEIGHT_FOG.clearSteep[1])}, fSteep );
         fh = min( fh, mix( fFloor, fClear, fW ) );
       }
-      // fy is rebuilt from the camera height and rounds around 0 on y = 0 ground seen from far
-      // above, so the water boost ramps in below it (the park sits at y -2, the water at -4).
-      fh *= mix( 1.0, cityFogHeight.z, 1.0 - smoothstep( ${f(HEIGHT_FOG.waterRamp[1])}, ${f(HEIGHT_FOG.waterRamp[0])}, fy ) );
+      // 멀리 위에서 보면 fy가 y = 0 근처에서 반올림 오차가 나서 그 아래에서 물 보정을 램프한다(공원 y -2, 물 -4)
+      fh *= mix( 1.0, cityFogHeight.z, 1.0 - smoothstep( ${glslFloat(HEIGHT_FOG.waterRamp[1])}, ${glslFloat(HEIGHT_FOG.waterRamp[0])}, fy ) );
       fogF = min( fogF * fh, 1.0 );
     }
     return fogF;
@@ -88,12 +88,33 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
     float fs = pow( max( dot( fv, cityFogSun.xyz ), 0.0 ), ${SUN_SCATTER_POWER.toFixed(1)} ) * cityFogSun.w;
     return mix( fogColor, cityFogSunColor, fs );
   }
+
+  // fog_fragment는 톤맵과 인코딩 뒤에 돌아서 능선 발치 색도 캔버스 출력처럼 톤맵·인코딩한다
+  vec3 cityFogFarColor() {
+    float dl = length( vFogWorld.xz );
+    float sl = length( cityFogSun.xz );
+    float side = sl < 1e-4 || dl < 1e-4 ? 0.5
+      : clamp( dot( vFogWorld.xz / dl, cityFogSun.xz / sl ) * 0.5 + 0.5, 0.0, 1.0 );
+    vec3 haze = mix( cityFogFarAnti, cityFogFarSun, pow( max( side, 0.0 ), 2.2 ) );
+    #ifdef TONE_MAPPING
+      haze = toneMapping( haze );
+    #endif
+    return linearToOutputTexel( vec4( haze, 1.0 ) ).rgb;
+  }
+
+  vec3 cityFogFarHaze( vec3 color ) {
+    float dl = length( vFogWorld.xz );
+    float steep = abs( vFogWorld.y ) / max( length( vFogWorld ), 1e-3 );
+    float t = smoothstep( cityFogFar.x, cityFogFar.y, dl ) * cityFogFar.z
+      * ( 1.0 - smoothstep( ${glslFloat(FAR_HAZE.steep[0])}, ${glslFloat(FAR_HAZE.steep[1])}, steep ) );
+    return t > 0.0 ? mix( color, cityFogFarColor(), t ) : color;
+  }
 #endif
 `;
 
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, cityFogTint(), cityFogAmount( 1.0 ) );
+  gl_FragColor.rgb = cityFogFarHaze( mix( gl_FragColor.rgb, cityFogTint(), cityFogAmount( 1.0 ) ) );
 #endif
 `;
 

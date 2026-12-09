@@ -1,11 +1,5 @@
-// v3 district kinds mapped onto the v2 kinds whose rendering rules (window light, signs, rooftop
-// props) already exist, so buildings and neon can fall back on one shared table. v2 kinds map
-// to themselves, which keeps the v2 city unchanged.
-// Callers check isUnbuilt(kind) first, then branch on baseKind(kind): palace and park have no
-// v2 rules to fall back on.
 import type { DistrictKind } from './types';
 
-/** v2 kinds plus the two v3 kinds that have no v2 equivalent. */
 export type BaseKind =
   | 'core'
   | 'midtown'
@@ -17,8 +11,7 @@ export type BaseKind =
   | 'palace'
   | 'park';
 
-// The Record keeps tsc checking that every DistrictKind is listed; lookups go through the Map so
-// keys like '__proto__' or 'constructor' never reach Object.prototype.
+// Record는 tsc가 빠진 종류를 잡게 하고, 조회는 Map으로 해 __proto__ 같은 키가 프로토타입에 닿지 않게 한다
 const TABLE: Record<DistrictKind, BaseKind> = {
   core: 'core',
   midtown: 'midtown',
@@ -33,29 +26,22 @@ const TABLE: Record<DistrictKind, BaseKind> = {
   brick: 'sangga',
   nightlife: 'sangga',
   showroom: 'sangga',
+  campus: 'midtown',
   palace: 'palace',
   park: 'park',
 };
 
 const BASE = new Map<string, BaseKind>(Object.entries(TABLE));
 
-/**
- * Closest v2 kind for a district kind (manager decision, SEOUL.md 7.2). A kind the table does not
- * know falls back to 'midtown' (plain lit office blocks) so renderers never fail on new data.
- */
+// 표에 없는 종류는 midtown으로 떨어져 렌더러가 새 데이터에서 깨지지 않는다
 export function baseKind(kind: DistrictKind): BaseKind {
   return BASE.get(kind) ?? 'midtown';
 }
 
-/** Like baseKind for untyped input (e.g. strings from data): undefined when the kind is unknown. */
 export function baseKindOf(kind: string): BaseKind | undefined {
   return BASE.get(kind);
 }
 
-/**
- * True for kinds without lit buildings or street signs: parks have no buildings and the palace
- * grounds keep their halls dark (only low uplights). Renderers skip window light and signs there.
- */
 export function isUnbuilt(kind: DistrictKind): boolean {
   return kind === 'park' || kind === 'palace';
 }

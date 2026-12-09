@@ -56,6 +56,10 @@ it('keeps the layout generator out of the first-load import graph', () => {
     chain.unshift(relative(ROOT, f));
   }
   expect(chain, chain.join(' → ')).toEqual([]);
+  const generatorDir = join(ROOT, 'src/city/generator');
+  expect([...seen].filter((f) => f.startsWith(generatorDir)).map((f) => relative(ROOT, f))).toEqual(
+    [],
+  );
   // Sanity: the walk does reach the app and the layout queries.
   expect(seen.has(join(ROOT, 'src/city/queries.ts'))).toBe(true);
   expect(seen.has(join(ROOT, 'src/buildings/roads.ts'))).toBe(true);

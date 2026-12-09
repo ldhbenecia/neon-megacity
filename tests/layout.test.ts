@@ -77,6 +77,8 @@ import {
   toLocal,
 } from '../src/city/math';
 import { fbm1 } from '../src/city/noise';
+import { LANDMARK_DEFS } from '../src/city/landmarks';
+import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
 
 const EPS = 1e-6;
 const B = LAYOUT.buildings;
@@ -107,11 +109,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1413,
-        "buildings": 5585,
-        "digest": "43dcc67c",
-        "roads": 1158,
-        "slots": 3244,
+        "blocks": 1387,
+        "buildings": 5380,
+        "digest": "79f8534c",
+        "roads": 1120,
+        "slots": 3314,
       }
     `);
   });
@@ -130,6 +132,45 @@ describe('layout v3: determinism', () => {
   });
 });
 
+describe('layout v3: real names', () => {
+  it('gives every mega tower a real corp from its zone list, landmark towers included', () => {
+    const corp = (id: string) => B.find((b) => b.tags.landmark === id)?.tags.corp;
+    expect(corp('jamsil-blade')).toBe('롯데');
+    expect(corp('yeouido-gold')).toBe('한화');
+    for (const b of B.filter((x) => x.tags.corp)) {
+      expect(CORPS).toContain(b.tags.corp);
+      expect(ZONE_CORPS[b.zoneId]).toContain(b.tags.corp);
+    }
+    const zonesOf = new Map<string, Set<string>>();
+    for (const b of B.filter((x) => x.tags.corp)) {
+      const c = b.tags.corp as string;
+      zonesOf.set(c, (zonesOf.get(c) ?? new Set()).add(b.zoneId));
+    }
+    for (const [c, zones] of zonesOf) expect(zones.size, c).toBeLessThan(3);
+  });
+
+  it('names landmarks after the real buildings', () => {
+    const name = (id: string) => LAYOUT.landmarks.find((l) => l.id === id)?.name;
+    expect(name('jamsil-blade')).toBe('롯데월드타워');
+    expect(name('yeouido-gold')).toBe('63빌딩');
+    expect(name('dongdaemun-plaza')).toBe('DDP');
+    expect(name('yeongdong-hall')).toBe('코엑스');
+    expect(name('namsan-mast')).toBe('N서울타워');
+  });
+
+  it('names apartment complexes with a Seoul apartment brand', () => {
+    const complexes = new Set(B.map((b) => b.tags.complex).filter((c): c is string => !!c));
+    expect(complexes.size).toBeGreaterThan(0);
+    for (const c of complexes) {
+      expect(
+        APT_BRANDS.some((brand) => c.includes(brand)),
+        c,
+      ).toBe(true);
+      expect(c).toMatch(/\d+단지$/u);
+    }
+  });
+});
+
 describe('layout v3: counts (SEOUL.md 7.4)', () => {
   const count = (pred: (b: BuildingSpec) => boolean) => B.filter(pred).length;
 
@@ -144,7 +185,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(mega).toBeLessThanOrEqual(28);
   });
 
-  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 500 m and 여의도 430 m', () => {
+  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 555 m and 여의도 430 m', () => {
     const sorted = [...B].sort((a, b) => b.h - a.h);
     const top = sorted[0]!;
     expect(top.h).toBe(600);
@@ -152,14 +193,18 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(top.tags.landmark).toBe('yongsan-apex');
     expect(Math.hypot(top.x - SKYLINE_PEAK.x, top.z - SKYLINE_PEAK.z)).toBeLessThan(260);
     const mark = (id: string) => B.find((b) => b.tags.landmark === id)!;
-    expect(mark('jamsil-blade').h).toBe(500);
+    expect(mark('jamsil-blade').h).toBe(555);
     expect(mark('jamsil-blade').archetype).toBe('taperTower');
     expect(sorted[1]!.tags.landmark).toBe('jamsil-blade');
     expect(mark('yeouido-gold').h).toBe(430);
     expect(mark('yeouido-gold').zoneId).toBe('yeouido');
     for (const b of B.filter((x) => x.h >= MEGA_MIN_H)) expect(b.district).toBe('megacore');
     const ids = LAYOUT.landmarks.map((l) => l.id).sort();
-    expect(ids).toEqual(['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-gold', 'yongsan-apex']);
+    expect(ids).toEqual(
+      ['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-gold', 'yongsan-apex']
+        .concat(LANDMARK_DEFS.map((d) => d.id))
+        .sort(),
+    );
   });
 
   it('grows each megacore into a stepped tower cluster (manager review)', () => {
@@ -225,7 +270,8 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     };
     within('streetLight', 1300, 2000);
     within('tree', 650, 1600);
-    within('signPole', 750, 1200);
+    // 구로 and 관악 replaced part of 영등포's 상가 grid (SEOUL.md 4.1), so fewer sign poles.
+    within('signPole', 650, 1200);
     within('pojangmacha', 60, 130);
     within('busStop', 70, 120);
     within('stairLamp', 1, 60);
@@ -446,11 +492,35 @@ describe('layout v3: districts', () => {
     expect(at(816, 490)).toBe('gangnam');
     expect(at(1650, 330)).toBe('jamsil');
     expect(at(-1100, 700)).toBe('yeongdeungpo');
+    // Districts beyond the river quarters (SEOUL.md 4.1), at their real relative places.
+    expect(at(-560, 700)).toBe('dongjak');
+    expect(at(-540, 975)).toBe('gwanak-campus');
+    expect(at(-850, 1000)).toBe('gwanak');
+    expect(at(-1500, 1000)).toBe('guro');
+    expect(at(-1900, 400)).toBe('yangcheon');
+    expect(at(1950, 1000)).toBe('gangdong');
+    expect(at(-970, -1000)).toBe('seodaemun');
+    expect(at(350, -1100)).toBe('seongbuk');
+    expect(at(950, -1100)).toBe('dongdaemun-gu');
     const yeouido = ISLANDS.find((i) => i.id === 'yeouido')!;
     const c = yeouido.polygon.reduce((a, p) => ({ x: a.x + p.x, z: a.z + p.z }), { x: 0, z: 0 });
     expect(at(c.x / yeouido.polygon.length, c.z / yeouido.polygon.length)).toBe('yeouido');
     expect(districtAt(0, riverZ(0))).toBe('riverside');
     for (const z of ZONES) expect(z.nameEn).toMatch(/^[A-Z][A-Z -]*$/);
+  });
+
+  it('reads 관악 as a mountain, a campus at its foot and dense 신림 houses', () => {
+    const gwanak = MOUNTAINS.find((m) => m.id === 'gwanak')!;
+    expect(terrainHeight(gwanak.peak.x, CITY.halfZ)).toBeGreaterThan(100);
+    const campus = B.filter((b) => b.zoneId === 'gwanak-campus');
+    expect(campus.length).toBeGreaterThanOrEqual(10);
+    for (const b of campus) {
+      expect(b.archetype).toBe('lowOffice');
+      expect(b.tags.name).toMatch(/^관악 캠퍼스 \d+동$/u);
+    }
+    expect(new Set(campus.map((b) => b.tags.name)).size).toBe(campus.length);
+    const sillim = B.filter((b) => b.zoneId === 'gwanak');
+    expect(sillim.filter((b) => b.archetype === 'hillHouse').length).toBeGreaterThan(250);
   });
 
   it('makes the riverside band exactly the channel plus 60 m', () => {
@@ -835,7 +905,7 @@ describe('layout v3: building names', () => {
     expect(named('jongno').some((n) => n.includes('트레이드센터'))).toBe(false);
     // Complexes group up to 4 neighbouring slabs of one row, numbered per strip.
     const banpo = B.filter((b) => b.zoneId === 'apt-banpo' && b.archetype === 'apartmentSlab');
-    expect(banpo[0]?.tags.name).toBe('반포 1단지 101동');
+    expect(banpo[0]?.tags.name).toMatch(/^반포\S+ 1단지 101동$/u);
     const byComplex = new Map<string, typeof B>();
     for (const b of B.filter((x) => x.archetype === 'apartmentSlab')) {
       const k = b.tags.complex as string;
@@ -854,7 +924,7 @@ describe('layout v3: building names', () => {
 });
 
 describe('layout v3: palace grounds', () => {
-  const palace = B.filter((b) => b.archetype === 'palaceHall');
+  const palace = B.filter((b) => b.archetype === 'palaceHall' && !b.tags.landmark);
   const walls = LAYOUT.palaceWalls;
 
   it('places every 경복궁 building by name, with its role, inside the walls', () => {

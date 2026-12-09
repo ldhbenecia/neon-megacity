@@ -1,13 +1,8 @@
-// Plain-array mesh builder for merged infra geometry. Pure (no GPU objects), so sweeps,
-// boxes and caps can be unit tested; index.ts turns a MeshData into one BufferGeometry.
-//
-// Conventions: world Y up. A sweep frame has a horizontal-ish `lat` (right-hand side when
-// facing along the path) and `up` = lat × tangent, so profile points (l, y) map to
-// p + lat * l + up * y. Triangles are counter-clockwise seen from the outward normal.
+// lat은 진행 방향의 오른쪽, up = lat × tangent. 프로필 점 (l, y)는 p + lat * l + up * y에 놓인다.
+// 삼각형은 바깥 법선 쪽에서 볼 때 반시계 방향.
 
 export type V3 = readonly [number, number, number];
-/** Linear RGB (may exceed 1 for HDR emissive colors). */
-export type RGB = readonly [number, number, number];
+export type RGB = readonly [number, number, number]; // linear, HDR 발광은 1을 넘는다
 
 export interface Frame {
   p: V3;
@@ -15,7 +10,6 @@ export interface Frame {
   up: V3;
 }
 
-/** One straight edge of a cross-section (a closed loop is a list of consecutive edges). */
 export interface ProfileEdge {
   a: readonly [number, number];
   b: readonly [number, number];
@@ -37,7 +31,6 @@ export const norm = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-/** Frame for a path point with tangent `t`: lat is horizontal, up ⟂ both. */
 export function frameAt(p: V3, t: V3): Frame {
   let lat: V3 = [-t[2], 0, t[0]];
   if (Math.hypot(lat[0], lat[2]) < 1e-6) lat = [1, 0, 0];
@@ -46,7 +39,6 @@ export function frameAt(p: V3, t: V3): Frame {
   return { p, lat, up: up[1] < 0 ? scale(up, -1) : up };
 }
 
-/** Frames along a polyline (tangent from neighbours). */
 export function framesAlong(points: readonly V3[]): Frame[] {
   return points.map((p, i) => {
     const prev = points[Math.max(0, i - 1)] as V3;
@@ -95,7 +87,6 @@ export class MeshData {
     this.indices.push(a, b, c);
   }
 
-  /** Quad a-b-c-d (counter-clockwise from the front) with a flat normal. */
   quad(a: V3, b: V3, c: V3, d: V3, color: RGB): void {
     const n = norm(cross(sub(b, a), sub(d, a)));
     const i = this.vertex(a, n, color);
@@ -106,17 +97,13 @@ export class MeshData {
     this.tri(i, i + 2, i + 3);
   }
 
-  /**
-   * Sweeps profile edges along frames. Each edge becomes a flat-shaded strip whose normal is
-   * the outward perpendicular of the edge (edges listed clockwise in the (l, y) plane).
-   */
+  // 변은 (l, y) 평면에서 시계 방향으로 나열해야 법선 (-dy, dl)이 바깥을 향한다.
   sweep(frames: readonly Frame[], edges: readonly ProfileEdge[]): void {
     if (frames.length < 2) return;
     for (const e of edges) {
       const dl = e.b[0] - e.a[0];
       const dy = e.b[1] - e.a[1];
       const el = Math.hypot(dl, dy) || 1;
-      // Clockwise loop → outward normal is (-dy, dl).
       const nl = -dy / el;
       const ny = dl / el;
       const base = this.vertexCount;
@@ -136,10 +123,7 @@ export class MeshData {
     }
   }
 
-  /**
-   * Flat cap of a convex profile loop at a frame. `facing` = +1 caps the end (normal along
-   * the path), -1 caps the start.
-   */
+  // 볼록 루프만. facing +1은 끝 면, -1은 시작 면.
   cap(f: Frame, loop: readonly (readonly [number, number])[], color: RGB, facing: 1 | -1): void {
     if (loop.length < 3) return;
     const fwd = norm(cross(f.up, f.lat));
@@ -147,21 +131,16 @@ export class MeshData {
     const base = this.vertexCount;
     for (const [l, y] of loop) this.vertex(at(f, l, y), n, color);
     for (let i = 1; i < loop.length - 1; i++) {
-      // Profile loops are clockwise in (l, y); seen from +fwd that is counter-clockwise.
       if (facing === 1) this.tri(base, base + i, base + i + 1);
       else this.tri(base, base + i + 1, base + i);
     }
   }
 
-  /**
-   * Box beam from `a` to `b` (centers of the end faces), `w` wide along `side` and `h` tall
-   * along the third axis. `side` defaults to a horizontal perpendicular.
-   */
+  // a, b는 양 끝 면의 중심. w는 side 방향 폭, h는 나머지 축 방향 높이.
   beam(a: V3, b: V3, w: number, h: number, color: RGB, side?: V3): void {
     const t = norm(sub(b, a));
     let s = side ? norm(side) : norm([-t[2], 0, t[0]]);
     if (len(s) < 1e-6 || Math.abs(dot(s, t)) > 0.999) s = [1, 0, 0];
-    // Make s exactly perpendicular to t.
     s = norm(sub(s, scale(t, dot(s, t))));
     const u = norm(cross(s, t));
     const hw = w / 2;
@@ -178,7 +157,6 @@ export class MeshData {
     const B = ring(b);
     for (let k = 0; k < 4; k++) {
       const k1 = (k + 1) % 4;
-      // Side faces, outward.
       this.quad(A[k] as V3, B[k] as V3, B[k1] as V3, A[k1] as V3, color);
     }
     this.quad(A[0] as V3, A[1] as V3, A[2] as V3, A[3] as V3, color);
@@ -194,7 +172,7 @@ function at(f: Frame, l: number, y: number): V3 {
   ];
 }
 
-/** Accepts geometry and keeps none: lets builders skip parts that will not be drawn. */
+// 그리지 않을 부품의 기하를 받아서 버린다.
 export class DiscardMeshData extends MeshData {
   override vertex(): number {
     return 0;

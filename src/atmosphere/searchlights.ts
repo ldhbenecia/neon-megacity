@@ -14,9 +14,15 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MATERIAL } from '../core/palette';
 import type { Ctx } from '../core/types';
-import { type BeamParams, beamLength, searchlightDirection, searchlightMounts } from './logic';
+import {
+  type BeamParams,
+  beamLength,
+  searchlightDirection,
+  searchlightMounts,
+} from './searchlightPath';
+import { CLOUD_LAYERS } from './time';
 
-export const BEAMS = {
+const BEAMS = {
   length: 1300,
   halfAngle: 0.04,
   alpha: 0.06,
@@ -28,8 +34,7 @@ interface BeamDef extends BeamParams {
   color: number;
 }
 
-/** The skyline peaks the beams stand on (SEOUL.md 7.3); layouts without them use the tallest. */
-export const SEARCHLIGHT_ZONES = ['yongsan', 'yeouido', 'jamsil'] as const;
+const SEARCHLIGHT_ZONES = ['yongsan', 'yeouido', 'jamsil'] as const; // SEOUL.md 7.3
 
 const DEFS: readonly BeamDef[] = [
   {
@@ -108,7 +113,7 @@ void main() {
 export interface Searchlights {
   readonly spots: readonly Vector4[];
   readonly colors: readonly Color[];
-  update(elapsed: number, level: number, fogK: number, cloudY: number): void;
+  update(elapsed: number, level: number, fogK: number): void;
   dispose(): void;
 }
 
@@ -150,8 +155,7 @@ export function createSearchlights(ctx: Ctx): Searchlights {
   const mesh = new Mesh(geometry, material);
   mesh.name = 'atmosphere.searchlights';
   mesh.frustumCulled = false;
-  // Before the clouds, so dense cloud hides the beam above the deck.
-  mesh.renderOrder = 15;
+  mesh.renderOrder = 15; // 구름보다 먼저: 짙은 구름이 구름층 위 빔을 가린다
   scene.add(mesh);
 
   const origin = DEFS.map((d) => {
@@ -163,7 +167,7 @@ export function createSearchlights(ctx: Ctx): Searchlights {
   return {
     spots,
     colors,
-    update(elapsed, level, fogK, cloudY) {
+    update(elapsed, level, fogK) {
       mesh.visible = level > 0.002 && mounts.length > 0;
       for (let i = 0; i < DEFS.length; i++) {
         const def = DEFS[i] as BeamDef;
@@ -179,11 +183,11 @@ export function createSearchlights(ctx: Ctx): Searchlights {
         searchlightDirection(elapsed, def, dir);
         od.set(o.x, o.y, o.z, BEAMS.alpha * level * fogK);
         dd.set(dir[0], dir[1], dir[2], BEAMS.length);
-        const hit = beamLength(o.y, dir[1], cloudY, BEAMS.length);
+        const hit = beamLength(o.y, dir[1], CLOUD_LAYERS.lowY, BEAMS.length);
         const reaches = hit < BEAMS.length && mesh.visible;
         sp.set(
           o.x + dir[0] * hit,
-          cloudY,
+          CLOUD_LAYERS.lowY,
           o.z + dir[2] * hit,
           reaches ? level * (1 - hit / BEAMS.length) : 0,
         );

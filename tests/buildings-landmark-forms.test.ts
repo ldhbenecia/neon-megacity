@@ -1,0 +1,95 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { LAYOUT, type BuildingSpec } from '../src/city/layout';
+import { toLocal } from '../src/city/math';
+import { apiFaces, emitBuilding } from '../src/buildings/archetypes';
+import { GeoBuilder } from '../src/buildings/builder';
+import { emitPalaceCustom } from '../src/buildings/gyeongbok';
+import { roundedSquare } from '../src/buildings/landmarks';
+import { shoelace } from '../src/buildings/shapes';
+import { targets, windingAgreement } from './buildings-helpers';
+
+const byLandmark = (id: string): BuildingSpec => {
+  const spec = LAYOUT.buildings.find((b) => b.tags.landmark === id);
+  if (!spec) throw new Error(`no landmark ${id}`);
+  return spec;
+};
+
+describe('landmark forms (cityGate, stationHall)', () => {
+  for (const id of ['heunginjimun', 'sungnyemun', 'seoul-station']) {
+    it(`${id} stays inside its footprint and keeps its form at every LOD`, () => {
+      const spec = byLandmark(id);
+      const T = targets();
+      emitBuilding(spec, T, () => true);
+      for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+        expect(g, id).not.toBeNull();
+        expect(windingAgreement(g!), id).toBeGreaterThan(0.97);
+        const p = g!.getAttribute('position');
+        for (let i = 0; i < p.count; i++) {
+          const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+          expect(Math.abs(l.x), id).toBeLessThanOrEqual(spec.w / 2 + 0.3);
+          expect(Math.abs(l.z), id).toBeLessThanOrEqual(spec.d / 2 + 0.3);
+        }
+        g!.computeBoundingBox();
+        expect(g!.boundingBox!.max.y, id).toBeGreaterThanOrEqual(spec.baseY + spec.h - 1);
+        expect(g!.boundingBox!.max.y, id).toBeLessThanOrEqual(spec.baseY + spec.h + 0.5);
+      }
+    });
+  }
+
+  it('jamsil-blade body faces outward and stays inside its footprint at every LOD', () => {
+    const spec = byLandmark('jamsil-blade');
+    const T = targets();
+    emitBuilding(spec, T, () => true);
+    for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+      expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+      const p = g!.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+        expect(Math.max(Math.abs(l.x), Math.abs(l.z))).toBeLessThanOrEqual(
+          Math.max(spec.w, spec.d) / 2 + 0.3,
+        );
+      }
+    }
+  });
+
+  it('roundedSquare winds like rectOutline, with outward normals', () => {
+    for (const arc of [2, 4]) {
+      const q = roundedSquare(10, 2, arc);
+      expect(q).toHaveLength(4 * (arc + 1));
+      expect(shoelace(q)).toBeLessThan(0);
+      for (const v of q) {
+        expect(Math.max(Math.abs(v.x), Math.abs(v.z))).toBeLessThanOrEqual(10 + 1e-9);
+        expect(Math.cos(v.a) * v.x + Math.sin(v.a) * v.z).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('landmark faces are never usable for signs', () => {
+    const landmarks = LAYOUT.buildings.filter((b) => b.tags.landmark);
+    expect(landmarks.length).toBeGreaterThan(5);
+    for (const b of landmarks)
+      for (const f of apiFaces(b)) expect(f.usable, b.tags.landmark).toBe(false);
+    const plain = LAYOUT.buildings.find((b) => !b.tags.landmark)!;
+    expect(apiFaces(plain).every((f) => f.usable)).toBe(true);
+  });
+
+  // Gwanghwamun now goes through gateTower; its geometry must not change (hashes from before).
+  it('Gwanghwamun geometry is unchanged', () => {
+    const spec = LAYOUT.buildings.find((b) => b.tags.palaceId === 'gwanghwamun')!;
+    const want = [
+      [714, '5201a6f1b19c2b57dc5e70d41656fea6cb51b72d'],
+      [694, 'd9bbba559c8b7c0f6b1fbc862d55766d87cb045d'],
+      [332, '3a2f3ea2cc90c188561ecfcc000025df2caa2bad'],
+    ] as const;
+    for (const lv of [0, 1, 2] as const) {
+      const g = new GeoBuilder(0, 0);
+      emitPalaceCustom(g, spec, 'gwanghwamun', lv);
+      const pos = g.build()!.getAttribute('position');
+      const hash = createHash('sha1')
+        .update(Buffer.from((pos.array as Float32Array).buffer))
+        .digest('hex');
+      expect([pos.count, hash]).toEqual(want[lv]);
+    }
+  });
+});

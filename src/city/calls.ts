@@ -1,7 +1,4 @@
-/**
- * Call counters for the expensive layout queries. Tests bound them per generateLayout run so a
- * change that multiplies generation time shows up without timing on a shared machine.
- */
+// 테스트가 generateLayout 한 번의 비싼 쿼리 호출 수에 상한을 둔다(공유 기기에서 시간 대신)
 export const CALLS = { terrainHeight: 0, surfaceHeight: 0, zoneExact: 0 };
 
 export function resetCalls(): void {

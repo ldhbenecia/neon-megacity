@@ -1,5 +1,3 @@
-// Shared types for the module contract. See docs/ARCHITECTURE.md and docs/ART_DIRECTION.md 13.
-// Wave-1 modules code against exactly these types; changing them needs a small `chore(types)` PR.
 import type * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type GUI from 'lil-gui';
@@ -8,146 +6,57 @@ import type { BuildingFace, BuildingSpec, Layout, Vec2, Vec3 } from '../city/typ
 
 export type * from '../city/types';
 
-/**
- * Render quality tier (docs/PERF.md "user quality tiers").
- * - 'high' | 'medium' | 'low': user tiers. Chosen at boot and moved by the frame-time controller;
- *   modules apply their knobs in `ctx.onQuality` without changing any program variant at runtime.
- * - 'ci' (`?quality=ci`): software GL test tier for CI SwiftShader, fixed at boot: DPR 0.5, no
- *   MSAA, no shadows, one lazy 64 px PMREM bake, no post chain, rain, clouds or searchlights, flat
- *   water, no buildings LOD0 and no bridge detail meshes. Never shown to users.
- */
+// high·medium·low: 사용자 단계(onQuality로 반영, 런타임에 프로그램 변형을 바꾸지 않음). ci: CI SwiftShader 전용 고정 단계(docs/PERF.md)
 export type Quality = 'high' | 'medium' | 'low' | 'ci';
 
-/**
- * Environment state shared by all modules. Each field has exactly one owner that writes it;
- * everyone else only reads. Owners write during their own `update`, so in frame order
- * (lighting → terrain → buildings → infra → neon → atmosphere) later modules see this frame's value.
- */
+// 필드마다 쓰는 소유자가 하나다. 소유자는 자기 update에서 쓰므로 뒤 순서 모듈은 같은 프레임 값을 본다
 export interface Env {
-  /**
-   * 0..1, 0 = midnight, 0.5 = noon. Owner: lighting. Initial value comes from `?time`.
-   * Exception: while `timeLocked` is true, ux writes it from the timeline scrubber; lighting
-   * does not advance it while locked, so the two never write in the same frame.
-   */
-  timeOfDay: number;
-  /** When true (e.g. `?time=` was given), lighting must not advance `timeOfDay`. Owner: ux (set at boot). */
-  timeLocked: boolean;
-  /**
-   * Current render tier. Owner: ux (boot choice, the frame-time controller and the control panel;
-   * 'ci' never changes). Modules react in `ctx.onQuality`, not by polling.
-   */
-  quality: Quality;
-  /** Unit vector from the ground toward the sun. Owner: lighting. */
-  sunDirection: THREE.Vector3;
-  /** sin(sun elevation) == sunDirection.y. Owner: lighting. */
-  sunElevation: number;
-  /** 0..1 smooth day blend; dayFactor + nightFactor = 1. Owner: lighting. */
-  dayFactor: number;
-  nightFactor: number;
-  /** Sky horizon / zenith colors (palette 3.1). Owner: lighting. */
-  horizonColor: THREE.Color;
-  skyColor: THREE.Color;
-  /**
-   * Horizon color away from the sun (palette `horizonAntiSun`; teal at sunset, = horizonColor at
-   * night and noon). Created and written by lighting during its init, so it is undefined only
-   * before lighting runs. Owner: lighting.
-   */
-  horizonAntiColor?: THREE.Color;
-  /**
-   * Shadow fill weight 0..1: night, and a low sun at either end of the day (backlit surfaces).
-   * Shadow fills read this (or fillColor) instead of nightFactor. Owner: lighting (set in lighting
-   * init).
-   */
-  fillFactor?: number;
-  /**
-   * Linear HDR shadow fill to add as emission, fillFactor already applied: night teal, dusk sky
-   * tint (NIGHT_FILL_AMBIENT strength). Owner: lighting (set in lighting init).
-   */
-  fillColor?: THREE.Color;
-  /**
-   * Linear day sky fill for shade: consumers multiply it by their albedo and add it. Zenith hue,
-   * brightest channel DAY_SKY_FILL with the sun high, 0 from the sunset views (sun elevation
-   * below 0.4) through the night. Owner: lighting (set in lighting init).
-   */
-  skyFill?: THREE.Color;
-  /** Emissive brightness multiplier for signs: night 1.0, sunset 0.7, day 0.3 (palette). Owner: lighting. */
-  neonGain: number;
-  /** City-wide lit-window ratio 0..1 (night median 0.32); buildings multiplies per district. Owner: lighting. */
-  windowLitRatio: number;
-  /** 0..1 rain intensity. Owner: atmosphere. Initial value comes from `?rain`. */
-  rain: number;
-  /**
-   * 0..1 rain intensity the user asked for (weather buttons; initial value from `?rain`).
-   * Owner: ux. Atmosphere eases `rain` toward it.
-   */
-  rainTarget: number;
-  /** 0..1 surface wetness (rises with rain, decays to 0.55). Owner: atmosphere. */
-  wetness: number;
-  /** Final fog color after rain / scattering adjustments. Owner: atmosphere (base value from palette). */
-  fogColor: THREE.Color;
-  /** FogExp2 density actually used this frame. Owner: atmosphere. */
-  fogDensity: number;
-  /** 0..1 boot "power on" ramp (loader fade-in). 1 once the city is live. Owner: ux. */
-  powerOn: number;
-  /** Building id picked by the user (click / fly-to), or null. Owner: ux; neon draws the highlight. */
-  selectedBuilding: number | null;
+  timeOfDay: number; // 0..1, 0.5 = 정오. lighting. timeLocked 동안만 ux가 쓴다
+  timeLocked: boolean; // ux(부팅). true면 lighting이 timeOfDay를 진행하지 않는다
+  quality: Quality; // ux. 모듈은 폴링하지 말고 ctx.onQuality로 반응한다
+  sunDirection: THREE.Vector3; // lighting, 단위 벡터
+  sunElevation: number; // lighting, sunDirection.y
+  dayFactor: number; // lighting, dayFactor + nightFactor = 1
+  nightFactor: number; // lighting
+  horizonColor: THREE.Color; // lighting
+  skyColor: THREE.Color; // lighting
+  horizonAntiColor?: THREE.Color; // lighting(init), 해 반대쪽 지평선 색
+  fillFactor?: number; // lighting(init), 그림자 채움 가중치. nightFactor 대신 이것을 읽는다
+  fillColor?: THREE.Color; // lighting(init), 발광으로 더할 선형 HDR 채움(fillFactor 적용됨)
+  skyFill?: THREE.Color; // lighting(init), 낮 하늘 채움. 알베도를 곱해 더한다
+  neonGain: number; // lighting, 간판 발광 배율
+  windowLitRatio: number; // lighting, 도시 전체 창 점등 비율. buildings가 구역별로 곱한다
+  rain: number; // atmosphere, 0..1
+  rainTarget: number; // ux, 사용자가 고른 비. atmosphere가 rain을 이쪽으로 옮긴다
+  wetness: number; // atmosphere, 0..1
+  fogColor: THREE.Color; // atmosphere
+  fogDensity: number; // atmosphere, 이번 프레임 FogExp2 밀도
+  powerOn: number; // ux, 부팅 전원 램프 0..1
+  selectedBuilding: number | null; // ux. neon이 강조를 그린다
 }
 
-/** Published by buildings during init, for neon / atmosphere / ux to consume. */
+// buildings가 init에서 내놓는다
 export interface BuildingsApi {
-  /** Root of everything buildings adds to the scene (roads, sidewalks, buildings, props). */
   group: THREE.Group;
-  /** Same objects as `ctx.LAYOUT.buildings`; index = id. Tiers, rotY, front side and tags live here. */
-  specs: readonly BuildingSpec[];
-  /**
-   * Wall faces of every tier, index = building id. Identical to `buildingFaces(spec)` from the
-   * layout, precomputed once. Neon places signs strictly inside one face:
-   * `face.y0 + 2 ≤ y ≤ face.y1 - 2`, 1 m in from the face edges.
-   * `blank`: the wall has no window cells and no shop front, decided by the same rule the facade
-   * renderer uses (painted signs, 단지명 and 동 numbers go there). A media face is not blank.
-   * `usable`: false where the drawn shape is not the tier box the face comes from (landmark
-   * towers); neon places no face-based signs there.
-   */
+  specs: readonly BuildingSpec[]; // ctx.LAYOUT.buildings와 같은 객체, 인덱스 = id
+  // buildingFaces(spec)와 같다. 간판은 면 안쪽 y0 + 2 ≤ y ≤ y1 - 2, 가장자리에서 1 m 안에 둔다.
+  // blank: 창도 상점 앞도 없는 벽(파사드와 같은 규칙). usable: false면 그린 모양이 tier 상자와 달라 면 간판을 두지 않는다
   faces: readonly (readonly (BuildingFace & { blank: boolean; usable: boolean })[])[];
-  /** Highest world y of any building (spires included). */
-  maxHeight: number;
-  /** Road surface y and sidewalk top y (flat districts). */
+  maxHeight: number; // 첨탑 포함
   roadY: number;
   sidewalkHeight: number;
-  /**
-   * Shared materials others may reuse or read uniforms from, by name
-   * (at least 'road' and 'sidewalk'; window materials expose `uLitRatio`).
-   */
-  materials: Readonly<Record<string, THREE.Material>>;
-  /** 1 while a chunk in LOD0 range still shows LOD1 (LOD0 is built over several frames), else 0. */
-  lod0Pending(): number;
+  materials: Readonly<Record<string, THREE.Material>>; // 최소 'road', 'sidewalk'. 창 재질은 uLitRatio를 낸다
+  lod0Pending(): number; // LOD0 범위 청크가 아직 LOD1이면 1
 }
 
-/** Published by infra during init. */
+// infra가 init에서 내놓는다
 export interface InfraApi {
-  /** Root of highways, ramps, pillars, sound walls and bridges. */
   group: THREE.Group;
-  /**
-   * Highway centerline curves by highway id, y = deck surface: the layout's curve (centripetal
-   * Catmull-Rom) through the drawn part only. Decks stop at the map edge, and 내부순환로 ends a few
-   * meters inside its tunnel portal. Neon runs traffic along these with `curve.getPointAt(u)`.
-   */
-  curves: ReadonlyMap<string, THREE.CatmullRomCurve3>;
-  /** Deck slab thickness (m); the underside is at deck y − thickness. */
-  deckThickness: number;
-  /** Highest deck surface at (x, z) or null; same as layout `deckHeightAt(ctx.LAYOUT, x, z)`. */
+  curves: ReadonlyMap<string, THREE.CatmullRomCurve3>; // 고가 id별 중심선, y = 상판 면, 그린 구간만
+  deckThickness: number; // m
   deckHeightAt(x: number, z: number): number | null;
-  /**
-   * Rail tracks by bridge id (rail bridges only), one polyline per track along the rail tops,
-   * approach ramps included where the deck has them (한강철교 four tracks, 동호대교 two in the
-   * middle, 청담대교 two on the lower deck). Neon runs trains along these.
-   */
-  railTracks?: ReadonlyMap<string, readonly { points: readonly Vec3[] }[]>;
-  /**
-   * Fountain nozzle lines by bridge id ('fountain' motif): one per upper deck edge, abutment to
-   * abutment, on the outer fascia just under the deck surface; `outward` points away from the deck.
-   */
-  fountainNozzles?: ReadonlyMap<string, readonly { a: Vec3; b: Vec3; outward: Vec2 }[]>;
+  railTracks?: ReadonlyMap<string, readonly { points: readonly Vec3[] }[]>; // 철교 id별 선로(레일 윗면)
+  fountainNozzles?: ReadonlyMap<string, readonly { a: Vec3; b: Vec3; outward: Vec2 }[]>; // 분수교 상판 바깥 가장자리
 }
 
 export interface Ctx {
@@ -160,28 +69,16 @@ export interface Ctx {
   CITY: typeof CITY;
   LAYOUT: Layout;
   env: Env;
-  /** Set by buildings during its init; undefined before that (and while buildings is a stub). */
-  buildings?: BuildingsApi;
-  /** Set by infra during its init; undefined before that. */
-  infra?: InfraApi;
-  /** Default renderer.render; atmosphere may replace it with a composer render. */
-  render: () => void;
+  buildings?: BuildingsApi; // buildings init 전에는 undefined
+  infra?: InfraApi; // infra init 전에는 undefined
+  render: () => void; // atmosphere가 컴포저 렌더로 바꿀 수 있다
   onResize: (fn: (w: number, h: number) => void) => void;
-  /**
-   * Register `(quality) => {}`; called after ux changes `env.quality` at runtime (not at boot).
-   * Returns the unsubscribe function: call it in the module's `dispose()`.
-   */
-  onQuality: (fn: (q: Quality) => void) => () => void;
-  /** Call instead of setting renderer.shadowMap.needsUpdate; lighting ignores it without sun shadows. */
-  requestShadowUpdate: () => void;
-  /** Developer views from the URL (`src/ux/query.ts`); absent or all false for regular visitors. */
-  debug?: { readonly nan: boolean };
+  onQuality: (fn: (q: Quality) => void) => () => void; // 런타임 변경만 알린다. 반환된 해제 함수를 dispose에서 부른다
+  requestShadowUpdate: () => void; // shadowMap.needsUpdate를 직접 쓰지 않는다
+  debug?: { readonly nan: boolean }; // ?debug 개발자 보기(src/ux/query.ts)
 }
 
-/**
- * `scene.userData.compile`, published by atmosphere when its post chain needs program variants
- * the canvas pass would not compile. main awaits it during boot (the "compile" stage).
- */
+// scene.userData.compile: atmosphere가 후처리 프로그램 변형을 미리 컴파일하게 내놓고 main이 부팅 중 기다린다
 export type CompileHook = () => void | Promise<void>;
 
 export interface CityModuleInstance {

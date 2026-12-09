@@ -1,8 +1,6 @@
 import type { BuildingSpec, Vec3 } from '../city/layout';
 
-import { clamp } from '../city/math';
-
-export { clamp };
+import { DEG, clamp } from '../city/math';
 
 export function easeInOutCubic(t: number): number {
   const x = clamp(t, 0, 1);
@@ -82,8 +80,6 @@ export function flightPose(f: Flight, time: number, out: Pose): Pose {
   return out;
 }
 
-const DEG = Math.PI / 180;
-
 export function frameBuilding(
   b: Pick<BuildingSpec, 'x' | 'z' | 'w' | 'd' | 'h' | 'baseY'>,
   camera: Vec3,
@@ -119,7 +115,7 @@ export function frameBuilding(
   };
 }
 
-// Past maxPolarAngle, OrbitControls.update() silently moves the camera on the first frame.
+// maxPolarAngle을 넘으면 OrbitControls.update()가 첫 프레임에 카메라를 말없이 옮긴다.
 export function fitPolar(pose: Pose, maxPolar: number, margin = 0.01): Pose {
   const { position: p, target: t } = pose;
   const horiz = Math.hypot(p.x - t.x, p.z - t.z);

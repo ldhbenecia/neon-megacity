@@ -27,7 +27,10 @@ function sideWindows(spec: BuildingSpec, side: Side): number[] {
 
 describe('blank faces (BuildingsApi.faces[].blank)', () => {
   const sample = (a: BuildingSpec['archetype'], n: number): BuildingSpec[] =>
-    LAYOUT.buildings.filter((b) => b.archetype === a && b.tiers.length === 1).slice(0, n);
+    LAYOUT.buildings
+      // Landmarks keep their fallback archetype but are drawn by landmarks.ts.
+      .filter((b) => b.archetype === a && b.tiers.length === 1 && !b.tags.landmark)
+      .slice(0, n);
 
   it('every Seongsu warehouse has at least one blind brick wall', () => {
     const ws = sample('brickWarehouse', 30);

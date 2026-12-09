@@ -1,5 +1,3 @@
-// Named arterials (SEOUL.md 5.3). They are laid before the zone grids and become arterial
-// `Road` segments; `NamedRoad` keeps the polyline and the real name for HUD and neon.
 import { TEHERAN } from './districts';
 import type { Bridge, NamedRoad, Vec2 } from './types';
 
@@ -10,10 +8,7 @@ function landing(bridges: readonly Bridge[], id: string, side: 'north' | 'south'
 }
 
 export function makeNamedRoads(bridges: readonly Bridge[]): NamedRoad[] {
-  // 서울역 sits west of 남산 in reality; with the plan compressed 1:6 its projection (-282, -456)
-  // lands on the mountain, so it is moved to the foot of the slope.
-  const seoulStation = { x: -480, z: -520 };
-  // 광화문: the palace's south gate (PALACE_RECT z1 = -720).
+  const seoulStation = { x: -480, z: -520 }; // 실제 투영(-282, -456)은 남산 위라 비탈 아래로 옮겼다
   const gwanghwamun = { x: -190, z: -705 };
   return [
     { id: 'rd-sejong', name: '세종대로', width: 50, points: [gwanghwamun, seoulStation] },
@@ -48,16 +43,14 @@ export function makeNamedRoads(bridges: readonly Bridge[]): NamedRoad[] {
       id: 'rd-gangnam',
       name: '강남대로',
       width: 50,
-      // 한남대교 is not in v3; the avenue starts at the nearest landing (동호대교 south, 압구정).
-      points: [landing(bridges, 'br-dongho', 'south'), TEHERAN[0], { x: 600, z: 1250 }],
+      points: [landing(bridges, 'br-dongho', 'south'), TEHERAN[0], { x: 600, z: 1250 }], // 한남대교가 없어 동호대교 남단에서 시작
     },
     { id: 'rd-teheran', name: '테헤란로', width: 50, points: [TEHERAN[0], TEHERAN[1]] },
     {
       id: 'rd-yeongdong',
       name: '영동대로',
       width: 50,
-      // 영동대교 is not in v3; the avenue starts at 청담대교's south landing next to it.
-      points: [landing(bridges, 'br-cheongdam', 'south'), TEHERAN[1], { x: 1100, z: 800 }],
+      points: [landing(bridges, 'br-cheongdam', 'south'), TEHERAN[1], { x: 1100, z: 800 }], // 영동대교가 없어 청담대교 남단에서 시작
     },
     {
       id: 'rd-banpo',

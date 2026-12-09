@@ -224,6 +224,17 @@ Budget (ceiling 50 stays the CI gate; team total 45 leaves a reserve):
 | reserve               |                          | 2                   |
 | **total**             | **29**                   | **45**              |
 
+**Update (manager, 2088 detail pass): target 42, ceiling 50.** main has 38 programs (every tier
+compiles the same set at boot) and #198 adds the maglev tube for 39. A program costs its compile
+and link at boot, tens of ms or less on the M4, so the target follows the detail pass the way the
+JS target did. For a new look, in this order:
+
+1. reuse an existing material (same shader, same defines, same mesh kind);
+2. add a uniform or a vertex attribute to an existing shader (phase, colour, type id);
+3. only then a new program, and the PR says why 1 and 2 do not work and reports the count.
+
+The rule that a quality tier never changes program variants at runtime stays.
+
 ## Baseline: layout v3 (main 0d4c9de, Seoul map)
 
 Apple M4, full quality, `npm run perf -- v3-base` (15 scenarios; machine under load, so frame times
@@ -511,8 +522,8 @@ inside their modules (neon's 25.7 KB includes its GLSL and catalogue).
 | + buildings, infra lazy too                                     | ~225 KB      | diminishing returns: every stage waits for its own fetch |
 
 **Decision (manager, #88).** The 400 KB ceiling covers _all_ JS (every chunk, worker chunks
-included); the 260 KB target (since replaced by ~330 KB, see the update below) covers the _first_ chunk. three core (173.6 KB) is the floor, so the
-target is met by splitting, not trimming:
+included); the 260 KB target (since replaced by 350 KB, see the updates below) covers the _first_
+chunk. three core (173.6 KB) is the floor, so the target is met by splitting, not trimming:
 
 1. lil-gui only with `?debug` (dynamic import, stub panel otherwise): now, small PR.
 2. neon and atmosphere as lazy chunks, designed together with the boot Worker as one "async boot"
@@ -529,8 +540,42 @@ worker, see "Result: async boot"), so 260 KB would only be reachable by loading 
 `__city.ready`, which contradicts the boot goal. Initial JS is 342.1 KB on main 0d15df1 (app
 chunk 214.5 KB, the shared three + city chunk ~122 KB). Taking the layout generator out of the
 static graph (only the worker and the main-thread fallback import it; the app needs a few
-constants) measured 342.1 → 327.2 KB and is done by hangang-seoul. `npm run size` warns above
-330 KB and fails above 400 KB.
+constants) measured 342.1 → 327.2 KB and is done by hangang-seoul.
+
+**Update (manager, 2088 detail pass): target 350 KB, ceiling 400 KB.** After the generator split
+(334.6 KB in a per-merge rebuild), #163–#186 added 6.5 KB of features, none above 1.5 KB (#166
+banners 1.5, #172 zone labels 1.2, #182 map edge 0.9). Loading the worker fallback's terrain
+builders on demand measured 341.1 → 339.6 KB and was left out: it adds a chunk fetch at the moment
+the worker has already failed, and a failed or stalled fetch would then fail or hang the boot. The
+UI overlays are to load after the first frame (ux). Buildings, neon and infra grow with the 2088 detail pass, so the target moves to 350 KB:
+each such PR reports its initial JS, triangles, draw calls and frame time, and what the first
+frame does not need (holograms, drone shows, far detail) goes into lazy chunks. `npm run size`
+warns above 350 KB and fails above 400 KB.
+
+## Asset budget (external files)
+
+External models, textures and fonts are allowed (CLAUDE.md): files under `public/assets/`, each
+listed in `public/assets/LICENSES.md`, compressed, loaded after the first frame. `npm run size`
+(`scripts/assets.ts`) checks them on every PR:
+
+| rule                                                                   | on breach |
+| ---------------------------------------------------------------------- | --------- |
+| nothing before the first frame: index.html and its CSS name no asset   | fails     |
+| every file is listed in `LICENSES.md`                                  | fails     |
+| total ≤ 3 MB (a phone on a mobile network: ~1 s at 25 Mbit/s)          | warns     |
+| total ≤ 6 MB                                                           | fails     |
+| one file ≤ 1 MB (split by LOD or area so a view loads what it shows)   | warns     |
+| format `.glb` (meshopt or Draco), `.ktx2`, `.webp` / `.avif`, `.woff2` | warns     |
+
+Sizes are raw bytes: these formats are already compressed, so gzip on the wire changes little.
+On the GPU, asset textures stay inside the existing texture budget (≤ 24 / 40 textures, GPU
+memory ≤ 200 / 320 MB, `npm run perf`). KTX2 is preferred over WebP for large textures: it stays
+compressed in GPU memory (about 1 byte per texel instead of 4 with mipmaps × 4/3), and
+`__hangang.memory()` counts compressed textures by their uploaded mip data. Each asset PR reports
+the asset bytes, the texture count and memory, and the frame time with and without the asset
+loaded (perf measures it in review). The city must still boot and look complete without any asset.
+The first-load rule only sees index.html and its CSS: an asset fetched by app JS at module top
+level (before the first frame) is caught in review, not by the script.
 
 ## Findings and candidates
 
@@ -576,4 +621,4 @@ constants) measured 342.1 → 327.2 KB and is done by hangang-seoul. `npm run si
   and neon add programs.
 - **JS bundle.** lil-gui now loads only with `?debug` (#89): first chunk 298.7 → 291.9 KB gzip,
   lil-gui a 7.7 KB lazy chunk; without `?debug` modules get a chainable no-op stand-in. The 260
-  KB target was later replaced by ~330 KB (see "JS bundle", update).
+  KB target was later replaced by 350 KB (see "JS bundle", updates).

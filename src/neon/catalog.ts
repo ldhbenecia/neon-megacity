@@ -9,6 +9,7 @@ import {
   GENERIC_BLADES,
   GENERIC_COLORS,
   GENERIC_VTEXT,
+  HOLO_COPY,
   PANEL_WORDS,
   RING_COPY,
   SHOPS,
@@ -26,8 +27,7 @@ export interface CellSpec {
   ph: number;
   chars: number;
   key: string;
-  /** Band look: 0 neon text, 1 lit lightbox with dark text, 2 neon text in a tube frame. */
-  style?: 0 | 1 | 2;
+  style?: 0 | 1 | 2; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리
 }
 
 export interface Cell extends CellSpec {
@@ -49,8 +49,7 @@ export const ATLAS_WIDTH = 2048;
 export const VCHAR_PX = 96;
 const PAD = 2;
 
-// Glyph 0 is drawn at the cell top; with CanvasTexture flipY its v is the largest, so vertical
-// text reads top to bottom. Atlas drawing and tests must both go through this function.
+// flipY 때문에 글자 0은 셀 위쪽(v 최대). atlas와 테스트가 이 함수를 같이 씀
 export function glyphSlotY(i: number, cellPx: number): number {
   return cellPx * (i + 0.5);
 }
@@ -117,6 +116,7 @@ function specs(complexes: readonly string[]): CellSpec[] {
   CORPS.forEach((c, i) =>
     add('logo', CORP_EN[c].name, CORP_EN[c].tag, i % 2 ? 'neonCyan' : 'neonOrange', 256, 256),
   );
+  HOLO_COPY.forEach((t, i) => add('holo', t, '', color(i + 4), 192, 192));
   add('koi', 'HANGANG KOI', '', 'neonCyan', 256, 256);
   return out;
 }
@@ -159,12 +159,13 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     tent: [],
     logo: [],
     koi: [],
+    holo: [],
     paint: [],
   };
   const cells: Cell[] = list.map((s, index) => {
     const p = pos[index] as { x: number; y: number };
     byKind[s.kind].push(index);
-    // Half-texel inset so bilinear / mip sampling never bleeds into the neighbouring cell.
+    // 반 텍셀 안쪽: 바이리니어 번짐 방지(mip 2 이상은 이웃 셀이 섞일 수 있음)
     const u0 = (p.x + 0.5) / W;
     const u1 = (p.x + s.pw - 0.5) / W;
     const vTop = 1 - (p.y + 0.5) / height;

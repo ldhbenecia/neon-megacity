@@ -1,5 +1,3 @@
-// Gyeongbokgung grounds (SEOUL.md 4.5): paving, the royal walk and garden trees, plus the walls,
-// corridors, terraces, ponds and pond islands from the layout. Hall forms are in gyeongbok.ts.
 import { createRng, type Rng } from '../core/random';
 import { PALACE_AXIS, palaceWallDistance } from '../city/layout';
 import { toLocal } from '../city/math';
@@ -12,13 +10,10 @@ import { glow, plain } from './shapes';
 export interface PalacePlan {
   x0: number;
   x1: number;
-  /** North (-z) and south (+z) edges. */
-  z0: number;
+  z0: number; // 북쪽(-z), z1이 남쪽
   z1: number;
   axisX: number;
-  /** Gate and halls on the axis, south to north. */
-  halls: BuildingSpec[];
-  /** Every palace building (axis, annexes, pavilion). */
+  halls: BuildingSpec[]; // 중심축 위, 남에서 북 순서
   parts: BuildingSpec[];
   walls: readonly PalaceWall[];
   ponds: readonly (readonly Vec2[])[];
@@ -60,7 +55,6 @@ const quad = (x0: number, z0: number, x1: number, z1: number, y: number): V3[] =
   [x0, y, z1],
 ];
 
-/** Paved court: irregular warm-grey slabs, one quad per slab near the camera. */
 function paving(g: GeoBuilder, plan: PalacePlan, rng: Rng, lv: 0 | 1 | 2): void {
   const y = 0.06;
   if (lv === 2) {
@@ -79,7 +73,6 @@ function paving(g: GeoBuilder, plan: PalacePlan, rng: Rng, lv: 0 | 1 | 2): void 
   }
 }
 
-/** One wall, corridor or terrace from layout.palaceWalls. */
 function palaceStructure(g: GeoBuilder, w: PalaceWall, lv: 0 | 1 | 2): void {
   const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z);
   if (len < 0.5) return;
@@ -103,7 +96,6 @@ function palaceStructure(g: GeoBuilder, w: PalaceWall, lv: 0 | 1 | 2): void {
   }
 }
 
-/** Islands and bridges for the pavilions standing in the ponds (Gyeonghoeru, Hyangwonjeong). */
 function islands(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): void {
   const stoneS = plain(0x7a766c, 0.9);
   for (const pond of plan.ponds) {
@@ -119,7 +111,6 @@ function islands(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): void {
     const p = plan.parts.find((b) => b.x > box.x0 && b.x < box.x1 && b.z > box.z0 && b.z < box.z1);
     if (!p) continue;
     if (p.tags.palaceId === 'gyeonghoeru') {
-      // Square stone island; three stone bridges to the east bank.
       g.box(p.x, 0, p.z, p.w + 6, 1, p.d + 6, p.rotY, stoneS);
       const x0 = p.x + (p.w + 6) / 2;
       const len = box.x1 - x0;
@@ -129,7 +120,6 @@ function islands(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): void {
         }
       }
     } else if (p.tags.palaceId === 'hyangwonjeong') {
-      // The island fits inside the pond with 2 m of water around it, leaving room for the bridge.
       const half = Math.min(p.x - box.x0, box.x1 - p.x, p.z - box.z0, box.z1 - p.z);
       const r = Math.max(p.w / 2 + 0.5, Math.min(p.w / 2 + 4, half - 2));
       const ring: V3[] = [];
@@ -143,7 +133,6 @@ function islands(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): void {
         const b = ring[(i + 1) % 12] as V3;
         face(g, [[a[0], 0, a[2]], [b[0], 0, b[2]], b, a], stoneS, [p.x, 0.3, p.z]);
       }
-      // Wooden bridge from the island to the north bank.
       const z0 = box.z0;
       const z1 = p.z - r;
       if (z1 - z0 > 0.5) {
@@ -153,10 +142,8 @@ function islands(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): void {
   }
 }
 
-/** Pond water and tree clumps around it (the pavilion is a layout building). */
 function garden(g: GeoBuilder, plan: PalacePlan, seed: number, lv: 0 | 1 | 2): void {
   const leaf = plain(SEOUL_COLORS.foliage, 0.95);
-  // Trees stay north of the innermost east-west wall, off every wall and every palace building.
   const inner = plan.walls.filter(
     (w) =>
       w.kind === 'wall' &&
@@ -172,8 +159,7 @@ function garden(g: GeoBuilder, plan: PalacePlan, seed: number, lv: 0 | 1 | 2): v
     });
   plan.ponds.forEach((pond, pi) => {
     if (pond.length < 3) return;
-    // One stream per pond, so LOD1's prefix of LOD0's candidates holds for every pond.
-    const rng = createRng(seed + pi * 101);
+    const rng = createRng(seed + pi * 101); // 연못마다 따로여야 LOD1이 LOD0 후보의 앞부분과 같음
     const cx = pond.reduce((s, p) => s + p.x, 0) / pond.length;
     const cz = pond.reduce((s, p) => s + p.z, 0) / pond.length;
     const r = Math.max(...pond.map((p) => Math.hypot(p.x - cx, p.z - cz)));
@@ -184,7 +170,7 @@ function garden(g: GeoBuilder, plan: PalacePlan, seed: number, lv: 0 | 1 | 2): v
       [cx, -1, cz],
     );
     if (lv === 2) return;
-    // LOD1 plants the first candidates of LOD0, so trees never move between levels.
+    // LOD1은 LOD0 후보의 앞부분만 심어 LOD가 바뀌어도 나무가 움직이지 않음
     const n = lv === 0 ? 24 : 10;
     for (let i = 0; i < n; i++) {
       const a = rng.next() * Math.PI * 2;
@@ -201,15 +187,9 @@ function garden(g: GeoBuilder, plan: PalacePlan, seed: number, lv: 0 | 1 | 2): v
   });
 }
 
-/**
- * Ground decoration of the palace (paving, royal walk, garden) plus the walls, corridors and
- * terrace from layout.palaceWalls. Halls, annexes and the pavilion are layout buildings drawn by
- * archetypes.ts. Deterministic: the same plan always emits the same geometry.
- */
 export function palaceGrounds(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): void {
   paving(g, plan, createRng(plan.seed + 1), lv);
   for (const w of plan.walls) palaceStructure(g, w, lv);
-  // Royal walk from the south gate to the terrace, one step above the court.
   const terrace = plan.walls.find((w) => w.kind === 'terrace');
   const end = terrace ? Math.max(terrace.a.z, terrace.b.z) : plan.z1;
   const walkLen = plan.z1 - end;
@@ -218,7 +198,6 @@ export function palaceGrounds(g: GeoBuilder, plan: PalacePlan, lv: 0 | 1 | 2): v
   }
   garden(g, plan, plan.seed + 3, lv);
   islands(g, plan, lv);
-  // Faint warm light along the inside of the outer wall base.
   if (lv === 0) {
     const s = glow(SEOUL_COLORS.uplight, 0.25);
     g.box((plan.x0 + plan.x1) / 2, 0.1, plan.z1 - 1.4, plan.x1 - plan.x0 - 4, 0.15, 0.3, 0, s);

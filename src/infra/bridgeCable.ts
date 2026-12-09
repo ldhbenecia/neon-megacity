@@ -1,19 +1,14 @@
-// Cable-stayed bridge (올림픽대교: only the pylon count, position and height ratio are kept).
-// Every river pier carries a pylon of two legs rising from outside the deck edges and meeting
-// under a short mast, a horizontal cyan ring around the mast top and an orange band up each leg.
-// Cables fan from the mast to both deck edges, white dots on every other cable.
+// 사장교(올림픽대교): 주탑 수, 위치, 높이 비율만 따른다.
 import { bridgePoint, pushPiers, type BridgeBuilder } from './bridgeFrame';
 import { add, len, norm, scale, sub, type V3 } from './mesh';
 import { DECK_THICKNESS } from './profile';
 
-/** Cables per pylon, per side and per direction. */
-const CABLES = 8;
+const CABLES = 8; // 주탑 하나의 한쪽 면, 한 방향
 const RING_SEGMENTS = 16;
-const RING_R = 4;
+const RING_R = 4; // m
+const PYLON_H = 60; // 레이아웃에 높이가 없을 때 데크 위 주탑 높이(m)
 const LEG_STEPS = 6;
 const CABLE_STEPS = 5;
-/** Default pylon height above the deck when the layout gives none (m). */
-const PYLON_H = 60;
 
 export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
   const H = b.structureH > 0 ? b.structureH : PYLON_H;
@@ -29,8 +24,7 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
       const foot = P(sgn * legL, under - 2);
       const head = P(sgn * 1.2, apex - 8);
       parts.concrete.beam(foot, head, 2.4, 3.2, c.concrete, f.u);
-      // Lit outline up both edges of the leg, a wave climbing it.
-      const leg = sub(head, foot);
+      const leg = sub(head, foot); // 다리 양 모서리의 발광 윤곽, 위로 오르는 물결
       for (const e of [-1.25, 1.25]) {
         const edge = scale(f.u, e);
         for (let k = 0; k < LEG_STEPS; k++) {
@@ -46,7 +40,6 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
           });
         }
       }
-      // Orange band on the leg's outer face, from just above the deck to below the head.
       const along = sub(head, foot);
       const out = norm([
         f.v[0] * sgn * along[1],
@@ -79,7 +72,6 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
       const j = i + dir;
       const next = ends[j + 1] as number;
       const gap = Math.abs(next - s0);
-      // Meet the neighbour pylon's fan halfway; reach close to an abutment.
       const neighbourIsPylon = j >= 0 && j < placed.length;
       const reach = neighbourIsPylon ? gap / 2 - 3 : gap - 12;
       if (reach < 12) continue;
@@ -92,7 +84,6 @@ export const buildCableStayed: BridgeBuilder = (b, f, parts, c, obstacles) => {
           parts.steel.beam(top, deck, 0.22, 0.22, c.archSteel);
           const span = sub(deck, top);
           if (k % 2 === 0) {
-            // Light running down the cable from the mast.
             for (let j = 0; j < CABLE_STEPS; j++) {
               parts.glow.withPulse(1 + k * 0.3 + (CABLE_STEPS - j) * 0.6, () => {
                 parts.glow.beam(

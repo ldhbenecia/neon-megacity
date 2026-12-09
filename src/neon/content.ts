@@ -13,6 +13,7 @@ export type CellKind =
   | 'tent'
   | 'logo'
   | 'koi'
+  | 'holo'
   | 'paint';
 
 export interface Shop {
@@ -22,9 +23,7 @@ export interface Shop {
   color: NeonName;
 }
 
-// Copy rule: no hanja; high-rise kinds (crown, ring, line, logo, koi) are English except apartment
-// complex crowns, which keep their Korean name; street-level kinds are at least 85% Korean.
-// Business names are fictional; real Seoul place names are allowed (tests/neonCopy.test.ts).
+// 고층은 영어(아파트 단지명 제외), 저층은 한글 85% 이상, 상호는 가상: tests/neonCopy.test.ts
 export const SHOPS: readonly Shop[] = [
   { name: '노량진 새벽수산', sub: '', kind: 'vtext', color: 'neonCyan' },
   { name: '달무리 코인노래방', sub: '', kind: 'band', color: 'neonMagenta' },
@@ -49,12 +48,22 @@ export const SHOPS: readonly Shop[] = [
 ];
 
 export const CORP_EN: Readonly<Record<(typeof CORPS)[number], { name: string; tag: string }>> = {
-  연무중공업: { name: 'YEONMU HEAVY', tag: 'LIFT TOMORROW' },
-  휘광바이오: { name: 'HWIGWANG BIO', tag: 'CELLS REBORN' },
-  심연통신: { name: 'ABYSSNET', tag: 'CONNECT DEEPER' },
-  하운금융: { name: 'HAWOON FINANCE', tag: 'HANGANG FINANCIAL' },
-  'teraSHIN 반도체': { name: 'TERASHIN', tag: 'ONE ANGSTROM' },
-  청람로보틱스: { name: 'CHEONGRAM ROBOTICS', tag: 'MACHINES BY YOUR SIDE' },
+  삼성: { name: 'SAMSUNG', tag: 'SEOCHO CAMPUS' },
+  현대: { name: 'HYUNDAI', tag: 'SAMSEONG-DONG' },
+  LG: { name: 'LG', tag: 'YEOUIDO TWIN' },
+  SK: { name: 'SK', tag: 'SEORIN HQ' },
+  롯데: { name: 'LOTTE', tag: 'JAMSIL' },
+  한화: { name: 'HANWHA', tag: 'YEOUIDO' },
+  네이버: { name: 'NAVER', tag: 'GREEN FACTORY' },
+  카카오: { name: 'KAKAO', tag: 'PANGYO LINK' },
+  포스코: { name: 'POSCO', tag: 'TEHERAN-RO' },
+  KT: { name: 'KT', tag: 'GWANGHWAMUN' },
+  CJ: { name: 'CJ', tag: 'NAMSAN' },
+  신세계: { name: 'SHINSEGAE', tag: 'MYEONG-DONG' },
+  두산: { name: 'DOOSAN', tag: 'DONGDAEMUN' },
+  GS: { name: 'GS', tag: 'YEOKSAM' },
+  쿠팡: { name: 'COUPANG', tag: 'SONGPA' },
+  대한항공: { name: 'KOREAN AIR', tag: 'GIMPO GATE' },
 };
 
 export const CARGO_CROWN = { name: 'UNHAE CARGO', tag: 'HANGANG PORT' } as const;
@@ -90,7 +99,6 @@ export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
   { name: 'NIGHT OWL', sub: '' },
 ];
 
-/** Painted names on Seongsu warehouse walls: old factory trade names, all fictional. */
 export const PAINT_COPY: readonly string[] = [
   '새벽 제화',
   '한강 인쇄',
@@ -154,6 +162,20 @@ export const PANEL_WORDS: readonly string[] = [
   '포차',
   '여관',
   '꽃집',
+];
+
+export const HOLO_COPY: readonly string[] = [
+  // 거리 눈높이 홀로그램(저층이라 한글)
+  '노래방',
+  '맛집',
+  '카페',
+  '약국',
+  '편의점',
+  '포차',
+  '환전',
+  '안내',
+  '공연',
+  '24시',
 ];
 
 export const RING_COPY: readonly string[] = [

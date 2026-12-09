@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { createRng } from '../core/random';
 import { MOUNTAIN_RANGES, ROAD_Y, roadSurfaceY, terrainHeight } from '../city/layout';
 import { SIDEWALK } from '../city/constants';
 import { toLocal } from '../city/math';
@@ -8,15 +7,11 @@ import type { Block, BuildingSpec, Layout, Road } from '../city/types';
 import { ROAD } from './colors';
 import { mergeIntervals } from './params';
 
+export { PUDDLE_SIZE, puddleData } from './wetSurface';
+
 export { ROAD_Y };
+
 export const SIDEWALK_H = 0.15;
-/** Extra environment reflection in a fully wet puddle at night (1 + this). */
-export const PUDDLE_REFLECTION = 2;
-/**
- * Puddles by day: a dark wet surface with a soft sky sheen, never a white blot. Night keeps the
- * neon mirror (#157). Blended by env.nightFactor.
- */
-export const PUDDLE_DAY = { reflection: 0.6, roughness: 0.15, albedo: 0.25 } as const;
 
 class FlatBuilder {
   pos: number[] = [];
@@ -51,17 +46,12 @@ class FlatBuilder {
 
 const isHill = (r: Road): boolean => r.district === 'hillside';
 
-/** Ground sample spacing for raised roads and slabs (m). */
-export const TERRAIN_STEP = 3;
-/** Sidewalk slab sample spacing: the slab top stands 0.15 m clear, so coarser is fine (m). */
-const SLAB_STEP = 6;
-/** Largest gap between a straight piece and the ground samples it spans (m). */
-const TERRAIN_TOL = 0.015;
+export const TERRAIN_STEP = 3; // m
 
-/**
- * Indices of equally spaced height samples to keep so that straight pieces between kept samples
- * stay within TERRAIN_TOL of every dropped one: flat or evenly sloped runs become one piece.
- */
+const SLAB_STEP = 6; // m, 보도 윗면이 0.15 m 떠 있어 도로보다 성겨도 됨
+
+const TERRAIN_TOL = 0.015; // m
+
 export function terrainBreaks(h: readonly number[]): number[] {
   const out = [0];
   let i = 0;
@@ -87,12 +77,10 @@ export function terrainBreaks(h: readonly number[]): number[] {
   return out;
 }
 
-/** Ground is 0 outside every range box, so most city roads skip sampling entirely. */
 function nearRange(x0: number, z0: number, x1: number, z1: number): boolean {
   return MOUNTAIN_RANGES.some((m) => x1 >= m.x0 && x0 <= m.x1 && z1 >= m.z0 && z0 <= m.z1);
 }
 
-/** Highest ground along a segment, sampled every TERRAIN_STEP. */
 function maxTerrainAlong(ax: number, az: number, bx: number, bz: number): number {
   if (!nearRange(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) return 0;
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / TERRAIN_STEP));
@@ -103,11 +91,11 @@ function maxTerrainAlong(ax: number, az: number, bx: number, bz: number): number
 }
 
 const raisedCache = new WeakMap<Road, boolean>();
-/** Hillside roads and city roads crossing a mountain foot follow the ground. */
+
 function raised(r: Road): boolean {
   let v = raisedCache.get(r);
   if (v === undefined) {
-    // Both edges, not just the centre line: a road can brush a mountain foot with one side.
+    // 중심선만 보면 한쪽 가장자리만 산자락에 걸친 도로를 놓침
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
     const ox = (-(r.b.z - r.a.z) / len) * (r.width / 2);
     const oz = ((r.b.x - r.a.x) / len) * (r.width / 2);
@@ -120,7 +108,6 @@ function raised(r: Road): boolean {
   return v;
 }
 
-// Roads that never leave flat ground skip the terrain lookup: roadSurfaceY is ROAD_Y there.
 function roadHeight(r: Road, x: number, z: number): number {
   return raised(r) ? roadSurfaceY(x, z, r) : ROAD_Y;
 }
@@ -138,11 +125,7 @@ function crossT(a: Road['a'], b: Road['a'], c: Road['a'], d: Road['a']): number 
   return t;
 }
 
-/**
- * Length of road `r` covered by crossing road `o` (each side of the crossing point). At an angle θ
- * the other road's width spans w / sin θ along `r`, and `r`'s own half width adds hw · cot θ.
- * Very shallow crossings clear the whole road rather than leave lane marks on the other one.
- */
+// 각도 θ에서 o의 폭은 r을 따라 w / sin θ, r의 반폭은 hw · cot θ만큼 더 덮음
 export function crossingHalf(r: Road, o: Road): number {
   const rl = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
   const ol = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z) || 1;
@@ -258,7 +241,7 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   for (const block of L.blocks) {
-    // The palace court is paved by palace.ts; block slabs would cover it.
+    // 궁궐 마당은 palace.ts가 포장하므로 보도 슬래브로 덮으면 안 됨
     if (
       block.district === 'hillside' ||
       block.district === 'riverside' ||
@@ -334,8 +317,7 @@ function slab(
     up = Math.max(up, maxTerrainAlong(wx(ax, az), wz(ax, az), wx(bx, bz), wz(bx, bz)));
   }
   up = Math.max(up, terrainHeight(block.x, block.z));
-  // Flat ground keeps one quad. On a mountain foot the slab is a grid whose columns and rows break
-  // only where some row or column of ground samples bends, so it has no T-junction cracks.
+  // 산자락 격자는 모든 행과 열에서 같은 꺾임 위치를 써야 T자 접합 틈이 생기지 않음
   const ground = up > 0 ? (x: number, z: number): number => terrainHeight(x, z) : (): number => 0;
   const nx = up > 0 ? Math.max(1, Math.ceil((r.x1 - r.x0) / SLAB_STEP)) : 1;
   const nz = up > 0 ? Math.max(1, Math.ceil((r.z1 - r.z0) / SLAB_STEP)) : 1;
@@ -373,7 +355,6 @@ function slab(
       B.quad([V(i0, k1, y), V(i1, k1, y), V(i1, k0, y), V(i0, k0, y)], ROAD.pavement);
     }
   }
-  // Curbs along the four edges, broken where the top surface is.
   const edges: { pts: [number, number][]; n: [number, number] }[] = [
     { pts: xi.map((i) => [i, nz]), n: [0, 1] },
     { pts: [...zi].reverse().map((k) => [nx, k]), n: [1, 0] },
@@ -388,146 +369,4 @@ function slab(
       B.quad([V(ia, ka, 0), V(ib, kb, 0), V(ib, kb, y), V(ia, ka, y)], ROAD.curb, n);
     }
   }
-}
-
-// Lattice indices wrap with `period`; each octave must span a whole number of periods per tile
-// or the 32 m / 3 m texture repeat shows seams.
-function periodicNoise(grid: Float32Array, x: number, y: number, period: number): number {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const fx = x - xi;
-  const fy = y - yi;
-  const wrap = (i: number): number => (((i % period) + period) % period) & 255;
-  const x0 = wrap(xi);
-  const x1 = wrap(xi + 1);
-  const r0 = wrap(yi) * 256;
-  const r1 = wrap(yi + 1) * 256;
-  const g00 = grid[r0 + x0] ?? 0;
-  const g10 = grid[r0 + x1] ?? 0;
-  const g01 = grid[r1 + x0] ?? 0;
-  const g11 = grid[r1 + x1] ?? 0;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const a = g00 + (g10 - g00) * sx;
-  const b = g01 + (g11 - g01) * sx;
-  return a + (b - a) * sy;
-}
-
-export function puddleData(seed: number, N: number): Uint8Array {
-  const rng = createRng(seed);
-  const grid = Float32Array.from({ length: 256 * 256 }, () => rng.next());
-  const data = new Uint8Array(N * N * 4);
-  const octaves: [number, number][] = [
-    [12, 0.45],
-    [24, 0.27],
-    [48, 0.17],
-    [96, 0.11],
-  ];
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      let n = 0;
-      for (const [f, w] of octaves) n += periodicNoise(grid, (x / N) * f, (y / N) * f, f) * w;
-      const p = Math.min(1, Math.max(0, (n - 0.6) / 0.05));
-      const grain =
-        periodicNoise(grid, (x / N) * 128, (y / N) * 128, 128) * 0.5 +
-        periodicNoise(grid, (x / N) * 256 + 17, (y / N) * 256 + 31, 256) * 0.5;
-      const k = (y * N + x) * 4;
-      data[k] = Math.round(p * 255);
-      data[k + 1] = Math.round(grain * 255);
-      data[k + 2] = 0;
-      data[k + 3] = 255;
-    }
-  }
-  return data;
-}
-
-/** 512² keeps the build cost down and still gives 16 px/m. */
-export const PUDDLE_SIZE = 512;
-
-/** `data` is puddleData(seed, PUDDLE_SIZE) when the city worker already made it. */
-export function puddleTexture(
-  seed = 2077,
-  data = puddleData(seed, PUDDLE_SIZE),
-): THREE.DataTexture {
-  const N = PUDDLE_SIZE;
-  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-export interface WetUniforms {
-  uWet: { value: number };
-  /** env.nightFactor: the neon-mirror boost is a night look. */
-  uNight: { value: number };
-  uPuddle: { value: THREE.Texture };
-}
-
-export function createWetMaterial(
-  name: string,
-  puddle: THREE.Texture,
-  wet: WetUniforms['uWet'],
-  night: WetUniforms['uNight'],
-  dryRough: number,
-): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: dryRough,
-    metalness: 0,
-  });
-  m.name = name;
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.uWet = wet;
-    shader.uniforms.uNight = night;
-    shader.uniforms.uPuddle = { value: puddle };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec2 vWXZ;\nuniform float uWet;\nuniform float uNight;\nuniform sampler2D uPuddle;\nfloat wPud; float wGrain;',
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        // Puddle mask averaged along the view direction: puddles stretch toward the camera like
-        // real wet-road reflections and their edges soften instead of reading as paint blots.
-        vec2 toCam = cameraPosition.xz - vWXZ;
-        vec2 vdir = toCam / max(length(toCam), 1e-3);
-        float pm = 0.0;
-        for (int k = -2; k <= 2; k++) pm += texture2D(uPuddle, (vWXZ + vdir * float(k) * 0.9) / 32.0).r;
-        wPud = smoothstep(0.2, 0.85, pm / 5.0) * smoothstep(0.15, 0.6, uWet);
-        wGrain = texture2D(uPuddle, vWXZ / 3.0).g;
-        diffuseColor.rgb *= (0.85 + 0.3 * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.45, uNight), wPud);`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float dryR = ${dryRough.toFixed(2)} + 0.15 * (wGrain - 0.5);
-        float wetR = mix(dryR * 0.75, mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
-        roughnessFactor = mix(dryR, wetR, uWet);`,
-      )
-      // Puddles act as dark mirrors (ART_DIRECTION 6.1): lift only the image-based specular there,
-      // half desaturated so the environment's colour panels read as reflections, not paint.
-      .replace(
-        '#include <lights_fragment_maps>',
-        `#include <lights_fragment_maps>
-        float rLum = dot(radiance, vec3(0.299, 0.587, 0.114));
-        radiance = mix(radiance, mix(vec3(rLum), radiance, 0.5), wPud);
-        float pGain = mix(${PUDDLE_DAY.reflection.toFixed(2)}, 1.0 + ${PUDDLE_REFLECTION.toFixed(2)} * uWet, uNight);
-        radiance *= mix(1.0, pGain, wPud);`,
-      );
-  };
-  m.customProgramCacheKey = () => `hangang-wet-v4-${name}`;
-  return m;
 }

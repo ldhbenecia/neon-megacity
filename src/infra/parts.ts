@@ -1,23 +1,18 @@
-// Output containers shared by the highway and bridge builders (pure data, no GPU objects).
 import { MeshData, type RGB, type V3 } from './mesh';
 
-/** Vertical prism (pillar column / bridge pier). Local X = lateral, local Z = along the road. */
+// 로컬 X는 도로 가로 방향, 로컬 Z는 진행 방향.
 export interface ColumnInstance {
   x: number;
   z: number;
-  /** Foot and top world y. */
-  y0: number;
-  y1: number;
-  /** Size along local X (lateral) and local Z (along the road). */
+  y0: number; // 바닥 월드 y
+  y1: number; // 꼭대기 월드 y
   w: number;
   d: number;
-  /** three.js rotation.y that maps local X onto the lateral direction. */
   rotY: number;
-  /** Owner id (highway or bridge id), for tests and debugging. */
-  owner: string;
+  owner: string; // 고속도로 또는 다리 id(테스트·디버그용)
 }
 
-/** Unit box scaled to `size`, rotated by rotY then rolled about its local Z. */
+// 단위 상자를 size로 늘리고 rotY로 돌린 뒤 로컬 Z축으로 roll.
 export interface BeamInstance {
   center: V3;
   size: V3;
@@ -25,7 +20,6 @@ export interface BeamInstance {
   roll: number;
 }
 
-/** Small emissive marker (octahedron scaled to `size`). */
 export interface PointInstance {
   p: V3;
   size: V3;
@@ -33,34 +27,25 @@ export interface PointInstance {
   color: RGB;
 }
 
-/** Fine bridge parts drawn only near the camera (rails, posts, lane paint, hangers, web members). */
 export interface DetailParts {
   steel: MeshData;
   glow: MeshData;
   markings: MeshData;
 }
 
-/** One bridge's detail, toggled as a unit by distance LOD. */
 export interface BridgeDetail extends DetailParts {
   id: string;
-  /** Span center on the deck (world). */
-  center: V3;
+  deck: readonly [V3, V3]; // deckY 높이의 landA–landB 중심선(월드), LOD 거리 기준
 }
 
-/** Everything infra draws, grouped by material (one draw call each). */
+// 재질마다 draw call 하나.
 export interface InfraParts {
-  /** Asphalt / concrete / dark underside (vertex colors). */
   concrete: MeshData;
-  /** Painted steel: arch ribs, trusses, rails, lamp poles (vertex colors). */
   steel: MeshData;
-  /** Lane paint, drawn with polygon offset above the deck. */
-  markings: MeshData;
-  /** Static emissive lines (HDR vertex colors). */
-  glow: MeshData;
-  /** Maglev glass tube shells (transparent, fresnel-lit). */
+  markings: MeshData; // 데크 위에 polygon offset으로 그린다
+  glow: MeshData; // HDR 정점 색
   tube: MeshData;
-  /** Additive uplight washes (HDR vertex colors fading to black). */
-  wash: MeshData;
+  wash: MeshData; // 가산 혼합, HDR 정점 색이 검정으로 페이드
   points: PointInstance[];
   columns: ColumnInstance[];
   beams: BeamInstance[];
@@ -82,7 +67,6 @@ export function createParts(): InfraParts {
   };
 }
 
-/** rotation.y such that local +X maps onto the horizontal direction `lat`. */
 export function rotYForLateral(lat: V3): number {
   return Math.atan2(-lat[2], lat[0]);
 }

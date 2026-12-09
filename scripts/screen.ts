@@ -1,21 +1,14 @@
-// Screen sanity for `npm run perf`: black-pixel share and mean brightness of the WebGL canvas on
-// every frame, at rest and while the camera moves. A NaN in the HDR target spreads through the
-// bloom mips into large black rectangles or whole black frames that counts, fps and SwiftShader
-// e2e all miss; on Metal the moving case can last only 1–3 frames, so screenshots (hundreds of ms
-// apart) are not enough.
+// npm run perf의 화면 검사: HDR 타깃의 NaN이 블룸으로 번져 생기는 검은 사각형을 매 프레임 잡는다.
+// Metal에서는 움직일 때 1–3프레임만 나타나 스크린샷 간격으로는 놓친다.
 import type { Page } from '@playwright/test';
 
 export type Phase = 'rest' | 'move';
 
-/** Worst values of one phase over all its frames. */
 export interface PhaseStats {
   frames: number;
-  /** Highest share of black pixels (R + G + B < 6 on a 64×36 downsample) in any frame, 0..100. */
-  maxBlack: number;
-  /** Lowest mean of R, G, B in any frame, 0..255. */
-  minLum: number;
-  /** Highest mean brightness in any frame: 0 means every read came back empty (see START). */
-  maxLum: number;
+  maxBlack: number; // 64×36 축소에서 R+G+B < 6인 픽셀 비율 최댓값, 0..100
+  minLum: number; // 0..255
+  maxLum: number; // 0이면 모든 읽기가 비었다(START 참고)
 }
 
 export interface ScreenCheck {
@@ -24,24 +17,16 @@ export interface ScreenCheck {
   failures: string[];
 }
 
-/**
- * Black-pixel limits (% of a frame) by time of day, from Metal runs of the fixed build (#63, #64).
- * Day views are bright when healthy (≤ 13 % black), so a black rectangle stands out. Dusk street
- * views reach 27 % at rest and 48 % moving; night street and hillside views up to 76 %. At night
- * only an almost entirely black frame fails (the reported night symptom); the bug itself gave
- * 94–100 % by day and at sunset.
- */
+// 시간대별 검은 픽셀 상한(%), 고친 빌드의 Metal 측정(#63, #64) 기준. 버그는 낮과 해 질 녘에 94–100 %였다.
 export const BLACK_MAX = {
   day: { rest: 30, move: 50 },
   dusk: { rest: 50, move: 70 },
-  night: { rest: 90, move: 90 },
+  night: { rest: 90, move: 90 }, // 밤 거리와 산자락은 76 %까지 정상
 } as const;
-/** Any frame darker than this on average fails. */
-export const LUM_MIN = 2;
+export const LUM_MIN = 2; // 프레임 평균 밝기 하한, 0..255
 
 export type Light = keyof typeof BLACK_MAX;
 
-/** Night before 05:00 and after 20:00, dusk 05:00–07:00 and 17:00–20:00, day otherwise. */
 export function lightAt(time: number): Light {
   const h = time * 24;
   if (h < 5 || h > 20) return 'night';
@@ -49,7 +34,6 @@ export function lightAt(time: number): Light {
   return 'day';
 }
 
-/** Pure verdict, shared by the perf table and its unit test. */
 export function judgeScreen(rest: PhaseStats, move: PhaseStats, light: Light): string[] {
   const out: string[] = [];
   const limits = BLACK_MAX[light];
@@ -68,11 +52,8 @@ export function judgeScreen(rest: PhaseStats, move: PhaseStats, light: Light): s
   return out;
 }
 
-// Strings, not functions: tsx (esbuild keepNames) would inject an undefined __name helper.
-// The sampler is a rAF callback queued after the app's own loop, so it reads the drawing buffer
-// of the frame just rendered. Precondition: with preserveDrawingBuffer false that buffer is only
-// valid in the same task as the render; read after compositing it is empty and every frame
-// reads as 0, which judgeScreen reports as a read failure rather than a black screen.
+// 함수가 아닌 문자열: tsx(esbuild keepNames)가 정의되지 않은 __name 헬퍼를 넣는다.
+// 앱 루프 뒤 rAF에서 읽어야 한다: preserveDrawingBuffer가 false라 합성 뒤에는 버퍼가 비어 모두 0이 된다.
 const START = `(() => {
   const gl = document.querySelector('#city-canvas');
   const c = document.createElement('canvas');
@@ -106,11 +87,7 @@ const START = `(() => {
 const phase = (page: Page, p: Phase): Promise<unknown> =>
   page.evaluate(`window.__screen.phase = '${p}'`);
 
-/**
- * Rest 1 s; zoom out and back in; fly forward and back; a small orbit drag; rest 1 s. The path
- * stays near the preset pose: wide orbits at street level swing the camera against unlit walls,
- * which are legitimately black at night.
- */
+// 경로는 프리셋 자세 근처에 머문다: 거리에서 크게 돌면 밤에 정상적으로 검은 벽을 마주한다.
 export async function checkScreen(page: Page, light: Light): Promise<ScreenCheck> {
   await page.evaluate(START);
   const vp = page.viewportSize() ?? { width: 1600, height: 900 };

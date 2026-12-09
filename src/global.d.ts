@@ -43,6 +43,8 @@ declare global {
       ready: boolean;
       frames: number;
       powered: boolean;
+      /** The lazily loaded control panel, mini-map and zone labels (see src/ux/ui.ts). */
+      ui: 'loading' | 'ready' | 'failed';
       /** Moving average of each module's update() CPU time (ms), keyed by module name. */
       cpu: Record<string, number>;
       /** Buildings LOD0 still being built near the camera (screenshots wait for 0). */
@@ -60,6 +62,25 @@ declare global {
       /** Frames whose camera was inside a building volume since load or `resetInside()`. */
       inside(): { frames: number; last: number | null; at: number[] | null; mode: string | null };
       resetInside(): void;
+    };
+    // neon 개수와 그리기 호출(콘솔 확인용). neon이 품질 단계가 바뀔 때마다 갱신한다.
+    __neon?: {
+      quality: 'high' | 'medium' | 'low';
+      signs: number;
+      tubes: number;
+      crosses: number;
+      screens: number;
+      rings: number;
+      holograms: number;
+      halos: number;
+      decals: number;
+      lamps: number;
+      vehicles: number;
+      flying: number;
+      trains: number;
+      fountainJets: number;
+      pointLights: number;
+      drawCalls: number;
     };
   }
 }
