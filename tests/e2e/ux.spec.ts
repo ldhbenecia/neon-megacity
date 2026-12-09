@@ -3,7 +3,7 @@ import { cameraFloor, targetFloor } from '../../src/ux/collision';
 import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
 import { districtViews, landmarkViews } from '../../src/ux/presets';
-import { app, collectErrors, waitForCity, waitFrames } from './helpers';
+import { app, collectErrors, scrubTo, waitForCity, waitFrames, waitText } from './helpers';
 
 type Cam = NonNullable<Window['__hangang']>;
 
@@ -110,19 +110,31 @@ test.describe('full motion', () => {
     }
 
     const errors = collectErrors(page);
-    const seen: number[] = [];
-    await page.exposeFunction('__bootProgress', (p: number) => seen.push(p));
+    // 콜백 하나에 여러 변경이 묶여도 값을 잃지 않게: 변경마다 이전 값을, 마지막 값은 따로 페이지 안에 기록한다
     await page.addInitScript(() => {
-      new MutationObserver(() => {
-        const p = document.getElementById('boot')?.dataset.progress;
-        const report = (window as unknown as { __bootProgress?: (n: number) => void })
-          .__bootProgress;
-        if (p !== undefined && report) report(Number(p));
-      }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-progress'] });
+      const w = window as unknown as { __bootOld: number[]; __bootLast: number | null };
+      w.__bootOld = [];
+      w.__bootLast = null;
+      new MutationObserver((records) => {
+        for (const r of records) if (r.oldValue !== null) w.__bootOld.push(Number(r.oldValue));
+        const p = (records.at(-1)?.target as Element | undefined)?.getAttribute('data-progress'); // 떼어진 뒤에도 읽힌다
+        if (p != null) w.__bootLast = Number(p);
+      }).observe(document, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['data-progress'],
+        attributeOldValue: true,
+      });
     });
     await page.goto(app('nogui'));
     await waitForCity(page);
-    await expect(page.locator('#boot')).toHaveCount(0);
+    await page.waitForFunction(() => !document.getElementById('boot'), undefined, {
+      timeout: 60_000,
+    });
+    const seen = await page.evaluate(() => {
+      const w = window as unknown as { __bootOld: number[]; __bootLast: number | null };
+      return w.__bootLast === null ? w.__bootOld : [...w.__bootOld, w.__bootLast];
+    });
     expect(seen.length).toBeGreaterThan(3);
     expect(seen.at(-1)).toBe(100);
     expect(seen).toEqual([...seen].sort((a, b) => a - b));
@@ -220,9 +232,9 @@ test.describe('city controls', () => {
     // ?time locks the cycle: the button offers "play".
     await expect(play).toHaveAttribute('aria-pressed', 'false');
     await page.locator('.tl-ticks [data-time="0.5"]').click();
-    await expect(page.locator('#clock')).toHaveText('12:00');
-    await page.locator('#tl-range').fill('1110');
-    await expect(page.locator('#clock')).toHaveText('18:30');
+    await waitText(page, '#clock', '12:00');
+    await scrubTo(page, 1110);
+    await waitText(page, '#clock', '18:30');
     await play.click();
     await expect(play).toHaveAttribute('aria-pressed', 'true');
   });
