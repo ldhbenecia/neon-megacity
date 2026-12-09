@@ -1,8 +1,9 @@
 // 세빛섬: 강 위 부유 섬 셋(가빛·채빛·솔빛)과 꽃봉오리 같은 유리 외피, 섬마다 다른 색 LED 이음매
 import { RIVER } from '../../city/river';
 import type { Landmark } from '../../city/types';
-import { UNIT_CYL12, UNIT_CYL8, type GeoBuilder, type V3 } from '../builder';
-import { glow, plain } from '../shapes';
+import { UNIT_CYL12, UNIT_CYL8, type GeoBuilder, type Style, type V3 } from '../builder';
+import { FACADE } from '../params';
+import { glow, plain, style } from '../shapes';
 import { frame } from '../seoul';
 import { cross, dot, strip, sub, unit } from './surface';
 
@@ -40,13 +41,14 @@ export function banpoIslands(g: GeoBuilder, l: Landmark, lv: 0 | 1 | 2): void {
   const n = lv === 0 ? 40 : lv === 1 ? 24 : 12;
   const prof = lv === 2 ? FAR.map((i) => PROFILE[i] as [number, number]) : PROFILE;
   const deck = plain(0x1c2024, 0.6);
-  const glass = plain(0x23303a, 0.18);
   const centers: V3[] = [];
   ISLES.forEach((s, k) => {
     const cx = s.x * l.w;
     const cz = s.z * l.d;
     const R = s.r * l.d;
     const H = s.h * l.h;
+    const phase = k / ISLES.length; // 섬마다 색상환의 다른 자리에서 출발
+    const shell = cycle(0xffffff, 0.3, phase); // 밤에 외피 전체가 은은하게 빛나고 띠와 갈빗대가 그 위를 강조
     const y0 = wy + 1.2;
     centers.push(P(cx, y0, cz));
     const ell = (t: number, rr: number): [number, number] => [
@@ -86,9 +88,9 @@ export function banpoIslands(g: GeoBuilder, l: Landmark, lv: 0 | 1 | 2): void {
       }),
     );
     for (let r = 0; r < grid.length - 1; r++) {
-      strip(g, grid[r] as V3[], grid[r + 1] as V3[], N[r] as V3[], N[r + 1] as V3[], glass);
+      strip(g, grid[r] as V3[], grid[r + 1] as V3[], N[r] as V3[], N[r + 1] as V3[], shell);
     }
-    const led = glow(s.hex, lv === 2 ? 0.9 : 1.3);
+    const led = cycle(s.hex, lv === 2 ? 0.9 : 1.3, phase + 0.06);
     const rows = lv === 2 ? [1, 3] : [1, 3, 5];
     for (const r of rows) {
       const row = grid[r] as V3[];
@@ -101,7 +103,7 @@ export function banpoIslands(g: GeoBuilder, l: Landmark, lv: 0 | 1 | 2): void {
       strip(g, lift(-0.12), lift(0.12), nr, nr, led);
     }
     if (lv !== 2) {
-      const rib = glow(s.hex, 1.0);
+      const rib = cycle(s.hex, 1.0, phase + 0.06);
       for (let q = 0; q < s.lobes; q++) {
         let prev: V3 | null = null;
         for (let r = 1; r < grid.length - 1; r++) {
@@ -116,7 +118,7 @@ export function banpoIslands(g: GeoBuilder, l: Landmark, lv: 0 | 1 | 2): void {
         }
       }
       const top = (grid[grid.length - 1] as V3[])[0] as V3;
-      g.place(UNIT_CYL8, top[0], top[1] - 0.2, top[2], 0.5, 0.6, 0.5, 0, glow(s.hex, 1.6));
+      g.place(UNIT_CYL8, top[0], top[1] - 0.2, top[2], 0.5, 0.6, 0.5, 0, cycle(s.hex, 1.6, phase));
     }
     if (k === 0 && lv !== 2) {
       const [mx, , mz] = P(cx - R * 1.1, 0, cz);
@@ -132,4 +134,9 @@ export function banpoIslands(g: GeoBuilder, l: Landmark, lv: 0 | 1 | 2): void {
     g.beam([a[0], a[1] + 0.2, a[2]], [b[0], b[1] + 0.2, b[2]], 2.2, 0.4, [0, 1, 0], walk);
     g.beam([a[0], a[1] + 0.75, a[2]], [b[0], b[1] + 0.75, b[2]], 0.12, 0.12, [0, 1, 0], rail);
   }
+}
+
+// 발광 면 중 cellW < 0은 facade 셰이더에서 시간에 따라 색이 도는 면. 밝기는 hex의 최댓값
+function cycle(hex: number, hdr: number, phase: number): Style {
+  return style(FACADE.emissive, hex, { param: hdr, cellW: -1, cellH: phase % 1 });
 }
