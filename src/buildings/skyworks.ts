@@ -4,6 +4,7 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
+import { emitKit, planKits } from './facadeKit';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -239,6 +240,7 @@ export function createSkyworks(
   const spans = planSkyworks(L);
   const podiums = planPodiums(L);
   const roofs = planRoofs(L, new Set(spans.flatMap((s) => (s.kind === 'gate' ? [s.a, s.b] : []))));
+  const kits = planKits(L, new Set(podiums.flatMap((p) => p.members)));
   const byZone = new Map<string, { x: number; z: number; draw: ((g: GeoBuilder) => void)[] }>();
   const put = (zone: string, x: number, z: number, draw: (g: GeoBuilder) => void): void => {
     const e = byZone.get(zone) ?? { x, z, draw: [] };
@@ -253,6 +255,10 @@ export function createSkyworks(
   for (const r of roofs) {
     const b = L.buildings[r.id];
     if (b) put(b.zoneId, b.x, b.z, (g) => emitRoof(g, b, r));
+  }
+  for (const k of kits) {
+    const b = L.buildings[k.id];
+    if (b) put(b.zoneId, b.x, b.z, (g) => emitKit(g, b, k));
   }
   const meshes: THREE.Mesh[] = [];
   for (const [zone, o] of byZone) {
@@ -271,7 +277,7 @@ export function createSkyworks(
     meshes.push(mesh);
   }
   return {
-    spans: spans.length + podiums.length + roofs.length,
+    spans: spans.length + podiums.length + roofs.length + kits.length,
     dispose(): void {
       for (const m of meshes) {
         m.removeFromParent();
