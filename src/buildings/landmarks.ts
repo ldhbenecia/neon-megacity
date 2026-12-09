@@ -27,6 +27,7 @@ import { jongnoTower } from './landmarkForms/jongno-tower';
 import { jamsilStadium } from './landmarkForms/jamsil-stadium';
 import { sangamStadium } from './landmarkForms/sangam-stadium';
 import { dongdaemunPlaza } from './landmarkForms/dongdaemun-plaza';
+import { yeongdongHall } from './landmarkForms/yeongdong-hall';
 import { yeouidoGold } from './landmarkForms/yeouido-gold';
 import { band, glow, plain, rectOutline, type P2 } from './shapes';
 import { SEOUL_COLORS, frame } from './seoul';
@@ -61,6 +62,9 @@ export function emitLandmark(
       return true;
     case 'yeouido-gold':
       yeouidoGold(c);
+      return true;
+    case 'yeongdong-hall':
+      yeongdongHall(c);
       return true;
     case 'dongdaemun-plaza':
       dongdaemunPlaza(g, spec, lv);

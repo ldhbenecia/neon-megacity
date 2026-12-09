@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { zoneAt } from '../src/city/districts';
 import { LAYOUT } from '../src/city/layout';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { toLocal, toWorld } from '../src/city/math';
@@ -116,6 +117,22 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     }
     for (const id of ['yeouido-assembly', 'sangam-stadium', 'jamsil-stadium']) {
       expect(around(id, 100), id).toEqual([]);
+    }
+  });
+
+  it('shows the real neighbourhood in the HUD for each landmark', () => {
+    const want: Record<string, string> = {
+      'dongdaemun-plaza': '동대문',
+      heunginjimun: '동대문',
+      'jongno-tower': '종로·광화문',
+      'sangam-stadium': '상암',
+      'yeouido-gold': '여의도',
+      'jamsil-blade': '잠실',
+      'namsan-mast': '남산',
+    };
+    for (const [id, name] of Object.entries(want)) {
+      const l = mark(id);
+      expect(zoneAt(l.x, l.z).name, id).toBe(name);
     }
   });
 

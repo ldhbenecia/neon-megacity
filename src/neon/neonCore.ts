@@ -286,7 +286,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
   const vehicles = vehicleStreams(paths, L.highways);
-  const traffic = buildTraffic(shared, paths, vehicles);
+  const traffic = buildTraffic(shared, paths, vehicles, ctx.camera);
   group.add(traffic.group);
   disposables.push(traffic);
   let ribbons: THREE.Mesh | null = null;
