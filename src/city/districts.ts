@@ -150,6 +150,14 @@ const H = (min: number, max: number, tallShare = 0, tallMax = max): ZoneHeights 
 const yeouido = ISLANDS.find((i) => i.id === 'yeouido');
 if (!yeouido) throw new Error('yeouido island missing');
 
+// 채움 구역은 분류에서 남는 자리를 받는 마지막 구역이라 다각형은 윤곽일 뿐이다: 강 중심선에서 잘라 제 쪽만 덮는다
+function fillHalf(side: Side): Vec2[] {
+  const edge = side === 'north' ? -HALF_Z : HALF_Z;
+  const river: Vec2[] = [];
+  for (let x = -CORE_HALF_X; x <= CORE_HALF_X + 1e-6; x += 50) river.push({ x, z: riverZ(x) });
+  return [{ x: -CORE_HALF_X, z: edge }, { x: CORE_HALF_X, z: edge }, ...river.reverse()];
+}
+
 const DEFS: ZoneDef[] = [
   {
     id: 'namsan',
@@ -408,7 +416,8 @@ const DEFS: ZoneDef[] = [
     name: '강북권',
     nameEn: 'GANGBUK',
     side: 'north',
-    polygon: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
+    polygon: fillHalf('north'),
+    gridBounds: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
     gridAngle: -6 * DEG,
     origin: { x: 0, z: -900 },
     pitch: [72, 72],
@@ -686,7 +695,8 @@ const DEFS: ZoneDef[] = [
     name: '강남권',
     nameEn: 'GANGNAM',
     side: 'south',
-    polygon: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
+    polygon: fillHalf('south'),
+    gridBounds: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
     gridAngle: 6 * DEG,
     origin: { x: 0, z: 900 },
     pitch: [110, 110],

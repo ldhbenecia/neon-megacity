@@ -115,7 +115,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1405,
         "buildings": 5397,
-        "digest": "9a76a4bc",
+        "digest": "4de7b37e",
         "roads": 1137,
         "slots": 3821,
       }
@@ -153,6 +153,22 @@ describe('zoneAt cache', () => {
       }
     }
     expect(bad).toBe(0);
+  });
+});
+
+describe('fill zones', () => {
+  it('outline only their own side of the river, but sweep the old full grid', () => {
+    for (const [id, north] of [
+      ['fill-north', true],
+      ['fill-south', false],
+    ] as const) {
+      const z = LAYOUT.districts.find((d) => d.id === id)!;
+      for (const q of z.polygon) {
+        const dz = q.z - riverZ(q.x);
+        if (Math.abs(dz) > 1e-6) expect(dz < 0, `${id} ${q.x},${q.z}`).toBe(north);
+      }
+      expect(z.gridBounds?.length).toBe(4);
+    }
   });
 });
 
