@@ -6,6 +6,7 @@ import { apiFaces, emitBuilding } from '../src/buildings/archetypes';
 import { GeoBuilder } from '../src/buildings/builder';
 import { emitPalaceCustom } from '../src/buildings/gyeongbok';
 import { roundedSquare } from '../src/buildings/landmarks';
+import { coexMediaWrap } from '../src/buildings/landmarkForms/yeongdong-hall';
 import { shoelace } from '../src/buildings/shapes';
 import { targets, windingAgreement } from './buildings-helpers';
 
@@ -86,6 +87,32 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
       expect(g!.boundingBox!.max.y).toBeGreaterThanOrEqual(spec.baseY + spec.h - 1);
       expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 1.5); // 꼭대기 표시등 1.2 m
     }
+  });
+
+  it('yeongdong-hall (코엑스) stays low and inside its site, with a media wrap on the front corner', () => {
+    const spec = byLandmark('yeongdong-hall');
+    const T = targets();
+    emitBuilding(spec, T, () => true);
+    for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+      expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+      const p = g!.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+        expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 1); // 미디어 파사드가 벽에서 1 m 안쪽으로 뜬다
+        expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 1);
+      }
+      g!.computeBoundingBox();
+      expect(g!.boundingBox!.max.y).toBeLessThanOrEqual(spec.baseY + spec.h + 1);
+    }
+    const m = coexMediaWrap(spec);
+    let len = 0;
+    for (let i = 1; i < m.path.length; i++)
+      len += Math.hypot(m.path[i]!.x - m.path[i - 1]!.x, m.path[i]!.z - m.path[i - 1]!.z);
+    expect(len).toBeGreaterThan(Math.min(spec.w, spec.d) * 0.6);
+    expect(m.y1 - m.y0).toBeGreaterThan(spec.h * 0.5);
+    const front = toLocal(m.path[0]!.x - spec.x, m.path[0]!.z - spec.z, spec.rotY);
+    const side = { px: front.x, nx: -front.x, pz: front.z, nz: -front.z }[spec.front];
+    expect(side).toBeGreaterThan(0); // 경로가 정면 쪽에서 시작
   });
 
   it('roundedSquare winds like rectOutline, with outward normals', () => {
