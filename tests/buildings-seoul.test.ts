@@ -98,7 +98,8 @@ describe('landmarks (SEOUL.md 4.5)', () => {
     const h = Object.fromEntries(towers.map((l) => [l.id, l.h]));
     expect(h['yongsan-apex']).toBe(600);
     expect(h['jamsil-blade']).toBe(555);
-    expect(h['yeouido-gold']).toBeGreaterThan(250);
+    expect(h['yeouido-parc1']).toBe(380);
+    expect(h['yeouido-gold']).toBe(250);
   });
 
   it('emit closed, outward geometry inside the footprint and reach their height', () => {

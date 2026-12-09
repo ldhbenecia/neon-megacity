@@ -239,6 +239,15 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(drones);
     disposables.push(drones.geometry, drones.material as THREE.Material);
   });
+  let peds: import('./pedestrians').Pedestrians | null = null;
+  if (env.quality !== 'ci') {
+    void import('./pedestrians').then(({ buildPedestrians }) => {
+      if (disposed) return;
+      peds = buildPedestrians(shared, L);
+      group.add(peds.mesh);
+      disposables.push(peds);
+    });
+  }
   let skyHolos: THREE.Mesh | null = null;
   void import('./skyHolos').then(({ buildSkyHolos }) => {
     if (disposed) return;
@@ -372,6 +381,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
+      peds?.update(ctx.camera.position, env);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);
     },

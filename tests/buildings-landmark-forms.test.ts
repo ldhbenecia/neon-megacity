@@ -90,6 +90,28 @@ describe('landmark forms (cityGate, stationHall, curvedHall, ringTower)', () => 
     }
   });
 
+  it('jamsil-stadium (잠실종합운동장) roof rim rises along the long sides and dips at the ends', () => {
+    const spec = byLandmark('jamsil-stadium');
+    const T = targets();
+    emitBuilding(spec, T, () => true);
+    for (const g of [T.l0.build(), T.l1.build(), T.l2.build()]) {
+      expect(windingAgreement(g!)).toBeGreaterThan(0.97);
+      const p = g!.getAttribute('position');
+      let side = 0;
+      let end = 0;
+      for (let i = 0; i < p.count; i++) {
+        const l = toLocal(p.getX(i) - spec.x, p.getZ(i) - spec.z, spec.rotY);
+        expect(Math.abs(l.x)).toBeLessThanOrEqual(spec.w / 2 + 0.6);
+        expect(Math.abs(l.z)).toBeLessThanOrEqual(spec.d / 2 + 0.6);
+        const y = p.getY(i) - spec.baseY;
+        if (Math.abs(l.x) < spec.w * 0.08) side = Math.max(side, y);
+        if (Math.abs(l.z) < spec.d * 0.08) end = Math.max(end, y);
+      }
+      expect(side).toBeGreaterThan(spec.h * 0.9);
+      expect(end).toBeLessThan(side - spec.h * 0.25);
+    }
+  });
+
   it('roundedSquare winds like rectOutline, with outward normals', () => {
     for (const arc of [2, 4]) {
       const q = roundedSquare(10, 2, arc);
