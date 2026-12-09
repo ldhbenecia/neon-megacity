@@ -196,6 +196,7 @@ export interface Ctx {
   occupied: Map<string, Rect[]>;
   roadGap: (x: number, z: number) => number;
   bladeCursor: number; // 블레이드 셀을 차례로 돌려 이웃 이름 중복을 피함
+  decks: ReadonlyMap<number, readonly (readonly [number, number])[]>;
 }
 
 export function reserve(c: Ctx, b: number, fi: number, r: Rect): boolean {

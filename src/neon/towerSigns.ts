@@ -210,6 +210,7 @@ export function placeRings(
     const y = rng.range(lo + h / 2, hi - h / 2);
     if (y - h / 2 < t.y0 + TIER_MARGIN || y + h / 2 > t.y1 - TIER_MARGIN) continue;
     if (ys.some((o) => Math.abs(o - y) < 25)) continue;
+    if (c.decks.get(b.id)?.some(([y0, y1]) => y + h / 2 > y0 - 2 && y - h / 2 < y1 + 2)) continue;
     const radius = t.w / 2 + 3;
     const r = radius + 0.3;
     const vol = signSolid('cyl', t.x, t.z, r, r, 0, y - h / 2, y + h / 2, b.id);
