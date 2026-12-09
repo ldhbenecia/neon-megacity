@@ -366,9 +366,9 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uPower.value = env.powerOn;
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
-      if (ribbons) ribbons.visible = view.traffic && !lowFx && env.nightFactor > 0.45;
-      if (skyHolos) skyHolos.visible = view.holograms && !lowFx;
-      if (drones) drones.visible = view.holograms && !lowFx && env.nightFactor > 0.45; // 낮에는 그리지 않음
+      if (ribbons) ribbons.visible = view.traffic && env.nightFactor > 0.45;
+      if (skyHolos) skyHolos.visible = view.holograms; // 드로콜 하나라 low(폰 기본)에서도 둔다
+      if (drones) drones.visible = view.holograms && env.nightFactor > 0.45; // 낮에는 그리지 않음
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
