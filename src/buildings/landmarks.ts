@@ -3,7 +3,6 @@ import { NEON } from '../core/palette';
 import { LANDMARK_DEFS } from '../city/landmarks';
 import type { BuildingSpec, LandmarkId, LandmarkKind } from '../city/types';
 import {
-  UNIT_CONE8,
   UNIT_CYL12,
   UNIT_CYL8,
   UNIT_DOME,
@@ -23,6 +22,7 @@ import {
   type WallStyle,
 } from './landmarkForms/kit';
 import { ongseong as ongseongWall } from './landmarkForms/heunginjimun';
+import { stationFront } from './landmarkForms/seoul-station';
 import { jongnoTower } from './landmarkForms/jongno-tower';
 import { sangamStadium } from './landmarkForms/sangam-stadium';
 import { dongdaemunPlaza } from './landmarkForms/dongdaemun-plaza';
@@ -385,16 +385,16 @@ function stationHall(c: Ctx): void {
   const D = spec.d;
   const brick = wash(SEOUL_COLORS.brick[0], spec.baseY, 3.2, spec.h * 0.16);
   const trim = plain(0xb8b0a0, 0.8);
-  const slate = plain(0x3a3f44, 0.7);
   const bodyH = H * 0.5;
-  g.box(spec.x, y0, spec.z, W, bodyH, D, spec.rotY, brick, true);
+  const bd = D * 0.9; // 모서리 탑과 정면 현관이 앞으로 나와 보이게 본체를 얕게
+  g.box(spec.x, y0, spec.z, W, bodyH, bd, spec.rotY, brick, true);
   const P = frame(spec.x, spec.z, spec.rotY);
   for (const sgn of [-1, 1]) {
     const [x, , z] = P(sgn * W * 0.41, 0, 0);
     g.box(x, y0, z, W * 0.16, H * 0.6, D, spec.rotY, brick);
-    g.place(UNIT_CONE8, x, y0 + H * 0.6, z, W * 0.08, H * 0.08, D * 0.45, spec.rotY, slate);
   }
-  const body = rectOutline(spec.x, spec.z, W, D, spec.rotY);
+  stationFront(g, spec, brick, trim, c.lv);
+  const body = rectOutline(spec.x, spec.z, W * 0.66, bd, spec.rotY);
   band(g, body, y0 + bodyH - 0.8, 0.8, 0.25, trim);
   if (c.lv < 2) band(g, body, y0 + bodyH * 0.45, 0.5, 0.15, trim);
   const r = D * 0.3;
@@ -412,7 +412,7 @@ function stationHall(c: Ctx): void {
   for (let i = 0; i < n; i++) {
     const lx = -W * 0.32 + (W * 0.64 * i) / (n - 1);
     for (const sgn of [-1, 1]) {
-      const [x, , z] = P(lx, 0, sgn * (D / 2 + 0.05));
+      const [x, , z] = P(lx, 0, sgn * (bd / 2 + 0.05));
       g.box(x, y0 + H * 0.08, z, 1.6, H * 0.26, 0.2, spec.rotY, dark);
     }
   }

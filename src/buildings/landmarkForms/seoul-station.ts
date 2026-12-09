@@ -1,6 +1,6 @@
 // 옛 서울역사: 가운데 높은 정면 현관(큰 아치 창과 시계), 돔 아래 작은 창, 모서리 탑의 작은 돔. 워시는 landmarks.ts의 stationHall이 맡음
 import type { BuildingSpec } from '../../city/types';
-import { UNIT_CYL12, UNIT_DOME, type GeoBuilder, type Style, type V3 } from '../builder';
+import { UNIT_DOME, type GeoBuilder, type Style, type V3 } from '../builder';
 import { glow, plain } from '../shapes';
 import { face, frame } from '../seoul';
 
@@ -11,7 +11,7 @@ export function stationFront(
   trim: Style,
   lv: 0 | 1 | 2,
 ): void {
-  const P = frame(spec.x, spec.z, spec.rotY);
+  const P = frame(spec.x, spec.z, spec.rotY + Math.PI); // 정면을 남쪽(명소 칩 카메라 쪽)으로
   const W = spec.w;
   const D = spec.d;
   const H = spec.h;
@@ -20,7 +20,7 @@ export function stationFront(
   const pw = W * 0.3;
   const pd = 3.2;
   const ph = bodyH * 1.28;
-  const fz = -D / 2; // 정면은 로컬 -z
+  const fz = -D / 2 + 0.35; // 처마가 발자국 안에 들게 살짝 들임
   const [cx, , cz] = P(0, 0, fz + pd / 2);
   g.box(cx, y0, cz, pw, ph, pd, spec.rotY, brick);
   g.box(cx, y0 + ph, cz, pw + 0.6, 0.7, pd + 0.6, spec.rotY, trim);
@@ -63,8 +63,6 @@ export function stationFront(
     arch.push(P(Math.cos(a) * aw, spring + Math.sin(a) * aw, z));
   }
   face(g, arch, lv === 0 ? glow(0xffd9a0, 0.45) : plain(0x0e0d0c, 0.6), P(0, spring, fz + 1)); // 대합실 불빛이 아치 창으로 비침
-  const [kx, , kz] = P(0, 0, fz - 0.1);
-  g.place(UNIT_CYL12, kx, top + 0.6, kz, 1.1, 0.15, 1.1, 0, trim);
   const clock: V3[] = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
