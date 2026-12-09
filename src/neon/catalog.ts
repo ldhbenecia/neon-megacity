@@ -9,6 +9,7 @@ import {
   GENERIC_BLADES,
   GENERIC_COLORS,
   GENERIC_VTEXT,
+  HOLO_COPY,
   PANEL_WORDS,
   RING_COPY,
   SHOPS,
@@ -115,6 +116,7 @@ function specs(complexes: readonly string[]): CellSpec[] {
   CORPS.forEach((c, i) =>
     add('logo', CORP_EN[c].name, CORP_EN[c].tag, i % 2 ? 'neonCyan' : 'neonOrange', 256, 256),
   );
+  HOLO_COPY.forEach((t, i) => add('holo', t, '', color(i + 4), 192, 192));
   add('koi', 'HANGANG KOI', '', 'neonCyan', 256, 256);
   return out;
 }
@@ -157,6 +159,7 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     tent: [],
     logo: [],
     koi: [],
+    holo: [],
     paint: [],
   };
   const cells: Cell[] = list.map((s, index) => {

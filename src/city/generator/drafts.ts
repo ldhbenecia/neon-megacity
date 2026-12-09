@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/random';
-import { CORPS, weighted } from '../archetypes';
+import { corpFor, weighted } from '../archetypes';
 import { TEHERAN } from '../districts';
 import { MEGA_MIN_H } from '../constants';
 import { clamp, pointSegmentDistance } from '../math';
@@ -218,7 +218,7 @@ function megacoreDrafts({ zone, lots, rng, drafts, make }: DraftCtx): void {
             ? weighted<Archetype>(rng, PODIUM_MIX)
             : weighted<Archetype>(rng, HIGHRISE_MIX);
     const extra: Partial<Draft> = {};
-    if (mega) extra.corp = CORPS[corp++ % CORPS.length];
+    if (mega) extra.corp = corpFor(zone.id, corp++);
     if (tw.tier === 0 && plan) extra.landmark = plan.landmark;
     const w = lot.obb.hw * 2 * 0.96;
     const d = lot.obb.hd * 2 * 0.96;

@@ -7,6 +7,7 @@ import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
 import { LOD0_BUDGET_MS } from './lod';
 import { apiFaces } from './archetypes';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
+import { createFacadeDetail } from './facadeDetail';
 import { chunkGrid } from './params';
 import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
 import { createWetMaterial, puddleTexture } from './wetSurface';
@@ -58,6 +59,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const facade = createFacadeMaterial(uniforms, false);
   const facadeNear = ci ? facade : createFacadeMaterial(uniforms, true);
   const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
+  const detail = ci ? null : createFacadeDetail(ctx, uniforms);
   const info = {
     chunks: chunks.length,
     'tris LOD1': lods.triangles.l1,
@@ -89,7 +91,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.close();
 
   return {
-    update(_dt, elapsed) {
+    update(dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio * params.litScale;
       uniforms.uNight.value = env.nightFactor;
       fillColorOrNight(env, uniforms.uFillColor.value);
@@ -97,6 +99,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       else uniforms.uSkyFill.value.setRGB(0, 0, 0);
       uniforms.uPower.value = env.powerOn;
       uniforms.uTime.value = elapsed;
+      detail?.update(dt);
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
@@ -109,6 +112,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       facade.dispose();
       if (facadeNear !== facade) facadeNear.dispose();
       uniforms.uDigits.value.dispose();
+      if (detail) detail.dispose();
+      else uniforms.uDetail.value.dispose();
       folder.destroy();
       if (ctx.buildings === api) delete ctx.buildings;
     },

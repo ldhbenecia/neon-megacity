@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MATERIAL, NEON, NIGHT_FILL_AMBIENT } from '../core/palette';
 import { VERT_PARS, FRAG_PARS, FRAG_MAIN } from './facadeGlsl';
+import { neutralDetail } from './facadeDetail';
 
 export interface FacadeUniforms {
   uLitRatio: { value: number };
@@ -14,6 +15,8 @@ export interface FacadeUniforms {
   uWhite: { value: THREE.Color };
   uDong: { value: THREE.Color };
   uShop: { value: THREE.Color };
+  uDetail: { value: THREE.DataArrayTexture }; // 가까운 LOD(INTERIOR)만 읽음
+  uDetailMix: { value: number };
 }
 
 const lin = (hex: number): THREE.Color => new THREE.Color().setHex(hex);
@@ -61,6 +64,8 @@ export function createFacadeUniforms(): FacadeUniforms {
     uWhite: { value: lin(NEON.neonWhite.hex) },
     uDong: { value: lin(MATERIAL.dongNumber) },
     uShop: { value: lin(NEON.windowAmber.hex) },
+    uDetail: { value: neutralDetail() },
+    uDetailMix: { value: 0 },
   };
 }
 
@@ -104,7 +109,7 @@ export function createFacadeMaterial(
       );
   };
   material.customProgramCacheKey = () =>
-    interior ? 'hangang-facade-near-v9' : 'hangang-facade-v9';
+    interior ? 'hangang-facade-near-v10' : 'hangang-facade-v10';
   material.userData.uLitRatio = uniforms.uLitRatio;
   return material;
 }

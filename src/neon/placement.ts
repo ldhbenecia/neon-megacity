@@ -6,6 +6,7 @@ import { placeBanners } from './banners';
 import { signBudget, thinToBudget } from './budget';
 import { TOWERS, districtSigns, signForm, zoneDelay } from './districtRules';
 import { roadGapIndex } from './roadIndex';
+import { placeStreetHolos } from './streetHolos';
 import { pickCell, type Ctx, type Placement, type SignFace } from './signBase';
 import {
   MEDIA_MAIN_GAP,
@@ -49,6 +50,7 @@ export interface PlacementOptions {
   maxScreens?: number;
   maxRings?: number;
   maxHolos?: number;
+  sidewalkH?: number;
 }
 
 // `faces[id]`는 buildingFaces(L.buildings[id])와 같아야 한다
@@ -108,7 +110,11 @@ export function placeSigns(
       ringBudget -= placeRings(c, b, rng, zone, ringBudget);
     }
     const tagged = !!b.tags.mediaFace;
-    if ((tagged || mediaCount < MEDIA_MAX) && b.h >= 50 && districtSigns(b.district).media) {
+    if (
+      (tagged || mediaCount < MEDIA_MAX) &&
+      b.h >= 50 &&
+      districtSigns(b.district, b.zoneId).media
+    ) {
       const a = signForm(b);
       if (TOWERS.has(a) || a === 'officeSlab') {
         const ok = placeMediaScreen(c, b, rng, zone, mainGap());
@@ -121,7 +127,7 @@ export function placeSigns(
     const rng = createRng((seed ^ Math.imul((b.seed | 0) + 17, 0x85ebca6b)) >>> 0);
     const zone = zoneDelay(b.district, rng);
     const a = signForm(b);
-    const d = districtSigns(b.district);
+    const d = districtSigns(b.district, b.zoneId);
     const tower = TOWERS.has(a);
     if (d.street && (a === 'sangga' || (a === 'officeSlab' && d.shops))) {
       const sc = d.shopScale;
@@ -136,7 +142,11 @@ export function placeSigns(
       const fi = shopFaces(c, b)[0];
       if (fi !== undefined) placeBlades(c, b, rng, zone, 0.15, fi);
     }
-    if (d.tubes && (tower || a === 'officeSlab')) {
+    if (
+      d.tubes &&
+      (tower || a === 'officeSlab') &&
+      (d.tubeScale === undefined || rng.chance(d.tubeScale)) // 기본 구역은 rng 흐름을 바꾸지 않게
+    ) {
       placeTubes(c, b, rng, zone);
     }
     if (d.paint && (a === 'sangga' || b.archetype === 'brickWarehouse')) {
@@ -162,7 +172,7 @@ export function placeSigns(
   const koi = cat.byKind.koi[0] ?? -1;
   const logos = cat.byKind.logo;
   const roofs = lit
-    .filter((b) => districtSigns(b.district).holos && b.h >= 60 && b.h <= 220)
+    .filter((b) => districtSigns(b.district, b.zoneId).holos && b.h >= 60 && b.h <= 220)
     .sort((a, z) => a.seed - z.seed);
   for (const b of roofs) {
     if (c.out.holos.length >= maxHolos - 3) break;
@@ -179,6 +189,7 @@ export function placeSigns(
       if (p) placeHolo(c, p.x, p.z, L.river.waterY + 14, hrng, 0.02, koi);
     }
   }
+  placeStreetHolos(c, createRng(seed + 88), opts.sidewalkH ?? 0.15, cat.byKind.holo);
   placeBanners(c, createRng(seed + 99));
   thinToBudget(c, signBudget(L) - (opts.reserved ?? 0), mainGap);
   return c.out;

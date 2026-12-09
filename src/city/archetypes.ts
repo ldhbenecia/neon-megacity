@@ -216,34 +216,61 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
   }
 }
 
-const SYL_A = [
-  '청',
-  '람',
-  '운',
-  '흑',
-  '별',
-  '달',
-  '새',
-  '은',
-  '한',
-  '솔',
-  '빛',
-  '누리',
-  '가람',
-  '미르',
-];
-const SYL_B = ['하', '산', '림', '광', '경', '안', '원', '성', '진', '명', '도', '현'];
+const SYL_A = ['대', '동', '삼', '한', '신', '태', '우', '성', '중', '세', '영', '일', '정', '천'];
+const SYL_B = ['성', '양', '호', '일', '원', '아', '림', '진', '화', '영', '흥', '도'];
 const OFFICE_SUFFIX = ['빌딩', '타워', '센터', '프라자', '회관', '트레이드센터'];
 const SANGGA_SUFFIX = ['상가', '전자상가', '시장', '아케이드', '빌딩'];
 
 export const CORPS = [
-  '연무중공업',
-  '휘광바이오',
-  '심연통신',
-  '하운금융',
-  'teraSHIN 반도체',
-  '청람로보틱스',
+  '삼성',
+  '현대',
+  'LG',
+  'SK',
+  '롯데',
+  '한화',
+  '네이버',
+  '카카오',
+  '포스코',
+  'KT',
+  'CJ',
+  '신세계',
+  '두산',
+  'GS',
+  '쿠팡',
+  '대한항공',
 ] as const;
+
+export type Corp = (typeof CORPS)[number];
+
+// 메가코어 구역별 메가타워 기업(높은 순). 실제 본사가 있는 동네 쪽으로 나눴다
+export const ZONE_CORPS: Readonly<Record<string, readonly Corp[]>> = {
+  yongsan: ['CJ', '신세계', 'KT', '네이버', '카카오', '두산', '삼성'],
+  yeouido: ['한화', 'LG', 'SK', 'GS', '대한항공'],
+  jamsil: ['롯데', '쿠팡', '현대', '삼성', '포스코'],
+};
+
+export function corpFor(zoneId: string, i: number): Corp {
+  const list = ZONE_CORPS[zoneId] ?? CORPS;
+  return list[i % list.length] as Corp;
+}
+
+export const APT_BRANDS = [
+  '래미안',
+  '자이',
+  '힐스테이트',
+  '푸르지오',
+  '아이파크',
+  '롯데캐슬',
+  'e편한세상',
+  '더샵',
+] as const;
+
+export function aptComplexName(zoneId: string, zoneName: string, n: number): string {
+  const place = zoneName.split(/[ ·]/)[0] ?? zoneName;
+  let h = n * 7;
+  for (const ch of zoneId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `${place}${APT_BRANDS[h % APT_BRANDS.length]} ${n}단지`;
+}
 
 const OLDTOWN_SUFFIX = ['빌딩', '회관', '상사', '인쇄소', '귀금속', '악기상가'];
 const NIGHTLIFE_SUFFIX = ['라운지', '클럽', '포차', '라이브홀', '빌딩'];

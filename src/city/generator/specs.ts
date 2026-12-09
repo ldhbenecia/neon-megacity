@@ -1,4 +1,11 @@
-import { FLOOR_H, computeTiers, fictionalName, floorsFor, type Massing } from '../archetypes';
+import {
+  FLOOR_H,
+  aptComplexName,
+  computeTiers,
+  fictionalName,
+  floorsFor,
+  type Massing,
+} from '../archetypes';
 import { TEHERAN, ZONES } from '../districts';
 import { closestSegmentT, obbCorners, toLocal } from '../math';
 import { riverFrame, terrainHeight } from '../river';
@@ -124,7 +131,7 @@ export function buildSpecs(
       tags.name = (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
     }
     if (d.archetype === 'apartmentSlab') {
-      // 같은 묶음의 이웃 슬래브를 COMPLEX_SIZE개씩 단지로: 반포 1단지 101~104동, 반포 2단지 …
+      // 같은 묶음의 이웃 슬래브를 COMPLEX_SIZE개씩 단지로: 반포래미안 1단지 101~104동, 반포자이 2단지 …
       const prev = aptState.get(lot.zone.id);
       const run = lot.aptRun ?? -lot.blockId - 1;
       const seq = lot.aptSeq ?? 0;
@@ -134,7 +141,7 @@ export function buildSpecs(
         : { run, seq, n: prev.n, dongs: prev.dongs + 1 };
       aptState.set(lot.zone.id, cur);
       const dong = 100 + cur.dongs;
-      tags.complex = `${lot.zone.name} ${cur.n}단지`;
+      tags.complex = aptComplexName(lot.zone.id, lot.zone.name, cur.n);
       tags.dong = dong;
       tags.name = `${tags.complex} ${dong}동`;
     }
