@@ -139,6 +139,7 @@ export type LandmarkId =
   | 'jamsil-blade'
   | 'yongsan-apex'
   | 'yeouido-gold'
+  | 'yeouido-parc1'
   | 'palace'
   | 'yeouido-assembly'
   | 'dongdaemun-plaza'
