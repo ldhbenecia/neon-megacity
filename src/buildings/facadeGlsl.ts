@@ -64,6 +64,32 @@ vec4 roomLight(vec2 key, float office) {
 }
 
 #ifdef INTERIOR
+uniform highp sampler2DArray uDetail;
+uniform float uDetailMix;
+
+// 텍스처 값은 0.5 중심. 배율이 서로 맞지 않는 큰 얼룩을 곱해 타일 반복을 숨긴다
+vec3 detailTap(vec2 p, float layer, float tile, vec2 off) {
+  return texture(uDetail, vec3(p / tile + off, layer)).rgb * 2.0 - 1.0;
+}
+
+vec2 facadeDetail(vec2 f, float type, float pick, float glass, float seed) {
+  vec2 off = vec2(hash12(vec2(seed, 3.7)), hash12(vec2(seed, 8.3)));
+  vec3 a = detailTap(f, 0.0, 3.1, off);
+  vec3 b = detailTap(f, 1.0, 2.3, off.yx);
+  vec3 big = detailTap(f, 1.0, 13.7, off * 3.1);
+  float metalW = step(0.4, pick) * step(pick, 0.7);
+  float concW = step(pick, 0.4);
+  float tileW = step(1.5, type) * step(type, 2.5) * step(0.7, pick);
+  float plasterW = 1.0 - min(metalW + concW + tileW, 1.0);
+  if (type > 6.5 && type < 7.5) { metalW = 1.0; concW = 0.0; tileW = 0.0; plasterW = 0.0; }
+  if (type > 2.5 && type < 4.5) { metalW = 0.0; concW = 0.3; tileW = 0.0; plasterW = 0.7; }
+  if (type > 8.5) { metalW = 0.0; concW = 0.0; tileW = 0.0; plasterW = 0.45; }
+  vec3 tile = texture(uDetail, vec3(f / 1.6 + off, 1.0)).rgb * 2.0 - 1.0;
+  float wall = a.r * concW + a.g * metalW + tile.r * tileW + b.b * plasterW;
+  float stain = (big.g * 0.6 + a.b * 0.25) * (1.0 - 0.6 * glass);
+  return vec2(wall * (1.0 - glass) + stain, a.b * glass); // x 알베도 변화, y 유리 얼룩
+}
+
 float boxHit(vec3 o, vec3 d, vec3 bmin, vec3 bmax) {
   vec3 t0 = (bmin - o) / d;
   vec3 t1 = (bmax - o) / d;
@@ -136,6 +162,8 @@ export const FRAG_MAIN = /* glsl */ `
   vec3 fEmit = vec3(0.0);
   vec2 f = vFace;
   float dayDim = 0.35 + 0.65 * uNight;
+  float matPick = hash12(vec2(fSeed * 53.0, 7.0));
+  float fGlass = 0.0;
 
   if (fType < 0.5) {
     fRough = fParam > 0.0 ? fParam : 0.82;
@@ -342,7 +370,6 @@ export const FRAG_MAIN = /* glsl */ `
       }
     }
     float day = 1.0 - uNight;
-    float matPick = hash12(vec2(fSeed * 53.0, 7.0));
     float concrete = step(matPick, 0.4);
     float metal = step(0.4, matPick) * step(matPick, 0.7);
     float wallRough = mix(0.8, 0.35, metal * day);
@@ -356,7 +383,17 @@ export const FRAG_MAIN = /* glsl */ `
     fRough = mix(fRough, 0.5, fm);
     fMetal = mix(mix(0.04, 0.45, metal * day), 0.55 * day, gm);
     fMetal = mix(fMetal, 0.6, fm);
+    fGlass = gm;
   }
+#ifdef INTERIOR
+  if (uDetailMix > 0.0 && (fType < 4.5 || fType > 6.5) && !(fType > 7.5 && fType < 8.5)) {
+    float px = max(fwidth(f.x), fwidth(f.y));
+    float dm = uDetailMix * (1.0 - smoothstep(0.25, 0.9, px)); // 한 픽셀이 수십 cm면 밉맵 평균뿐이라 끈다
+    vec2 dt = facadeDetail(f, fType, matPick, fGlass, fSeed) * dm;
+    fAlbedo *= max(1.0 + 0.55 * dt.x, 0.2);
+    fRough = clamp(fRough + 0.12 * dt.x * (1.0 - fGlass) + 0.6 * max(dt.y, 0.0), 0.04, 1.0);
+  }
+#endif
   if (fType < 4.5 || fType > 6.5) { // 5 발광, 6 동 번호는 자체 발광이라 제외
     float bounce = exp(-max(f.y + 4.0, 0.0) / ${glslFloat(NIGHT_FILL.bounceFalloff)});
     float brick = step(8.5, fType);
