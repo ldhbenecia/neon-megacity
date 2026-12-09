@@ -136,7 +136,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     at: { x: 25, z: 440 },
     w: 80,
     d: 30,
-    h: 14,
+    h: 18,
     rotY: 0,
     fallback: null,
   },
