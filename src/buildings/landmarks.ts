@@ -24,6 +24,7 @@ import {
 } from './landmarkForms/kit';
 import { ongseong as ongseongWall } from './landmarkForms/heunginjimun';
 import { jongnoTower } from './landmarkForms/jongno-tower';
+import { jamsilStadium } from './landmarkForms/jamsil-stadium';
 import { sangamStadium } from './landmarkForms/sangam-stadium';
 import { dongdaemunPlaza } from './landmarkForms/dongdaemun-plaza';
 import { yeouidoGold } from './landmarkForms/yeouido-gold';
@@ -66,6 +67,9 @@ export function emitLandmark(
       return true;
     case 'sangam-stadium':
       sangamStadium(g, spec, lv);
+      return true;
+    case 'jamsil-stadium':
+      jamsilStadium(g, spec, lv);
       return true;
     case 'jongno-tower':
       jongnoTower(g, spec, wall, roof, lv);
