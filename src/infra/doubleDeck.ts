@@ -127,7 +127,7 @@ export function buildDoubleDeck(
   for (const side of [-1, 1] as const) {
     parts.concrete.sweep(frames, lift(barrierEdges(side * half, side, c.concrete), rise));
     const l = side * (half + 0.03);
-    parts.glow.sweep(frames, boxEdges(l - 0.03, l + 0.03, rise - 0.55, rise - 0.4, c.freightEdge));
+    parts.glow.sweep(frames, boxEdges(l - 0.03, l + 0.03, rise - 0.8, rise - 0.4, c.freightEdge));
   }
   const colL = path.hw.width / 2 - 0.5;
   const beamY = rise - DECK_THICKNESS - 0.6;

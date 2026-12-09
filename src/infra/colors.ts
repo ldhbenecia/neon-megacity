@@ -129,7 +129,7 @@ export function infraColors(): InfraColors {
     workLamp: lin(NEON.neonWhite.hex, 2.4),
     pylonEdge: lin(NEON.neonCyan.hex, 2),
     cableLine: lin(NEON.neonWhite.hex, 1.2),
-    freightEdge: lin(NEON.neonCyan.hex, 1.6),
+    freightEdge: lin(NEON.neonTeal.hex, 1.3), // 가려지는 아래층 방음벽 띠를 잇는다
     freightLane: lin(NEON.neonAmber.hex, 1.8),
   };
 }
