@@ -370,7 +370,8 @@ and buildings wrap the arrays (`unpackGeometry`) or, with no entry, build as bef
 tied to the layout object they were built from. Without workers, or when the worker throws, errs
 or times out, every module builds on the main thread as it did before the worker existed. The
 worker bundles `src/city/three-lite.ts` (a few three source modules) instead of three.core; `npm
-run size` fails if three's entry module (`__THREE__`) or more than 60 KB ends up in it.
+run size` fails if three's entry module (`__THREE__`) or more than 66 KB ends up in it (60 KB until
+2026-12-09; raised for the map extension, edge zones and midtown height relief, which put it at 60.1 KB).
 Identity: `tests/worker-prebuilt.test.ts` builds through the three-lite module graph, transfers,
 unpacks and compares bytes, item sizes, flags, index types and groups with the main-thread build.
 

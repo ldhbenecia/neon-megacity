@@ -1,5 +1,6 @@
 // zoneAt 분류: 강변 띠가 먼저, 그다음 정의 순서에서 처음 포함하는 구역(다각형은 겹쳐도 된다). 강둑 띠는 강까지 거리로 판정해 polygon은 윤곽일 뿐이다
 import { CALLS } from './calls';
+import { CORE_HALF_X } from './constants';
 import { DEG, clamp, pointInPolygon, pointSegmentDistance } from './math';
 import {
   HALF_X,
@@ -52,6 +53,7 @@ interface ZoneDef {
   nameEn: string;
   side: Side;
   polygon: Vec2[];
+  gridBounds?: Vec2[];
   bank?: BankStrip;
   gridAngle: number;
   origin: Vec2;
@@ -406,7 +408,7 @@ const DEFS: ZoneDef[] = [
     name: '강북권',
     nameEn: 'GANGBUK',
     side: 'north',
-    polygon: rect(-HALF_X, HALF_X, -HALF_Z, HALF_Z),
+    polygon: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
     gridAngle: -6 * DEG,
     origin: { x: 0, z: -900 },
     pitch: [72, 72],
@@ -603,7 +605,7 @@ const DEFS: ZoneDef[] = [
     name: '구로',
     nameEn: 'GURO',
     side: 'south',
-    polygon: rect(-HALF_X, -1000, 760, HALF_Z),
+    polygon: rect(-CORE_HALF_X, -1000, 760, HALF_Z),
     gridAngle: -4 * DEG,
     origin: { x: -1500, z: 1000 },
     pitch: [72, 72],
@@ -619,7 +621,7 @@ const DEFS: ZoneDef[] = [
     name: '양천·목동',
     nameEn: 'YANGCHEON',
     side: 'south',
-    polygon: rect(-HALF_X, -1750, 100, 760),
+    polygon: rect(-CORE_HALF_X, -1750, 100, 760),
     gridAngle: -4 * DEG,
     origin: { x: -1880, z: 400 },
     pitch: [90, 90],
@@ -636,12 +638,13 @@ const DEFS: ZoneDef[] = [
     nameEn: 'GANGDONG',
     side: 'south',
     polygon: rect(1850, HALF_X, 760, HALF_Z),
+    gridBounds: rect(CORE_HALF_X, HALF_X, -HALF_Z, HALF_Z), // 옛 자리에는 필지가 없었다(모두 x 2000 너머). 동쪽 끝 띠(고덕·천호)를 맡는다
     gridAngle: 0,
-    origin: { x: 1920, z: 1000 },
-    pitch: [100, 100],
+    origin: { x: 2007, z: 1000 },
+    pitch: [96, 215],
     roadWidth: 14,
     roadKind: 'street',
-    heights: H(40, 60, 0.2, 75),
+    heights: H(14, 65, 0.2, 80),
     coverage: 0.35,
     litScale: 1,
   },
@@ -667,7 +670,7 @@ const DEFS: ZoneDef[] = [
     name: '영등포',
     nameEn: 'YEONGDEUNGPO',
     side: 'south',
-    polygon: rect(-HALF_X, -700, -1000, HALF_Z),
+    polygon: rect(-CORE_HALF_X, -700, -1000, HALF_Z),
     gridAngle: -4 * DEG,
     origin: { x: -1100, z: 450 },
     pitch: [72, 72],
@@ -683,7 +686,7 @@ const DEFS: ZoneDef[] = [
     name: '강남권',
     nameEn: 'GANGNAM',
     side: 'south',
-    polygon: rect(-HALF_X, HALF_X, -HALF_Z, HALF_Z),
+    polygon: rect(-CORE_HALF_X, CORE_HALF_X, -HALF_Z, HALF_Z),
     gridAngle: 6 * DEG,
     origin: { x: 0, z: 900 },
     pitch: [110, 110],
@@ -694,6 +697,64 @@ const DEFS: ZoneDef[] = [
     litScale: 1,
   },
 ];
+
+// 확장한 동서 끝 띠(강 남쪽만, 북쪽은 둔치 너머가 바로 지도 끝이다). 기존 필지가 서쪽 x -2087, 동쪽 남안 1970까지
+// 넘어와 있어 그 너머를 맡고, 첫 격자 도로도 경계 안쪽에 둔다. 목록 순서대로 판정하고 마지막이 나머지를 받는다
+export const WEST_EDGE_X = -2120;
+export const EAST_EDGE_X = CORE_HALF_X;
+const OUT = HALF_X + 80; // 지도 밖으로 조금 더 채워 끝이 안개에 묻히게
+const EDGE = {
+  side: 'south',
+  roadWidth: 14,
+  roadKind: 'street',
+  litScale: 1,
+  gridAngle: 0,
+} as const;
+const WEST_DEFS: ZoneDef[] = [
+  {
+    ...EDGE,
+    id: 'botanic',
+    kind: 'park',
+    name: '서울식물원',
+    nameEn: 'SEOUL BOTANIC PARK',
+    polygon: rect(-OUT, WEST_EDGE_X, -640, -200), // 실제처럼 강가
+    origin: { x: -2200, z: -420 },
+    pitch: [0, 0],
+    roadWidth: 0,
+    heights: H(0, 0),
+    coverage: 0,
+    litScale: 0,
+  },
+  {
+    ...EDGE,
+    id: 'magok',
+    kind: 'midtown', // 연구단지 업무
+    name: '마곡',
+    nameEn: 'MAGOK',
+    polygon: rect(-OUT, WEST_EDGE_X, -200, 350),
+    gridAngle: -4 * DEG,
+    origin: { x: -2127, z: 0 },
+    pitch: [75, 80],
+    heights: H(12, 60, 0.15, 75),
+    coverage: 0.45,
+  },
+  {
+    ...EDGE,
+    id: 'gangseo',
+    kind: 'apartment',
+    name: '강서',
+    nameEn: 'GANGSEO',
+    polygon: rect(-OUT, WEST_EDGE_X, 350, HALF_Z),
+    origin: { x: -2127, z: 400 },
+    pitch: [75, 215],
+    heights: H(14, 65, 0.2, 80),
+    coverage: 0.35,
+  },
+];
+export const EDGE_ZONE_IDS: ReadonlySet<string> = new Set([
+  ...WEST_DEFS.map((d) => d.id),
+  'gangdong',
+]);
 
 function bandPolygon(): Vec2[] {
   const north: Vec2[] = [];
@@ -722,7 +783,8 @@ const riversideZone: DistrictZone = {
   litScale: 1,
 };
 
-const SIDE_OF = new Map<string, Side>(DEFS.map((d) => [d.id, d.side]));
+const ALL_DEFS = [...DEFS, ...WEST_DEFS];
+const SIDE_OF = new Map<string, Side>(ALL_DEFS.map((d) => [d.id, d.side]));
 const BANK_OF = new Map<string, BankStrip>(
   DEFS.flatMap((d) => (d.bank ? [[d.id, d.bank] as const] : [])),
 );
@@ -733,12 +795,13 @@ export function zoneBank(id: string): Readonly<BankStrip> | undefined {
 
 export const ZONES: readonly DistrictZone[] = [
   riversideZone,
-  ...DEFS.map((d): DistrictZone => ({
+  ...ALL_DEFS.map((d): DistrictZone => ({
     id: d.id,
     kind: d.kind,
     name: d.name,
     nameEn: d.nameEn,
     polygon: d.polygon,
+    ...(d.gridBounds ? { gridBounds: d.gridBounds } : {}),
     gridAngle: d.gridAngle,
     origin: d.origin,
     roadPitch: d.pitch[0],
@@ -751,8 +814,11 @@ export const ZONES: readonly DistrictZone[] = [
   })),
 ];
 
-const NORTH = ZONES.filter((z) => SIDE_OF.get(z.id) === 'north');
-const SOUTH = ZONES.filter((z) => SIDE_OF.get(z.id) === 'south');
+const WEST_IDS = new Set(WEST_DEFS.map((d) => d.id));
+const byIds = (defs: readonly ZoneDef[]): DistrictZone[] => defs.map((d) => zoneById(d.id));
+const NORTH = ZONES.filter((z) => SIDE_OF.get(z.id) === 'north' && !WEST_IDS.has(z.id)); // 마지막이 채움 구역이라 순서를 지킨다
+const SOUTH = ZONES.filter((z) => SIDE_OF.get(z.id) === 'south' && !WEST_IDS.has(z.id));
+let edgeLists: { west: DistrictZone[]; east: DistrictZone[] } | null = null;
 
 const ZONE_BY_ID = new Map(ZONES.map((z) => [z.id, z]));
 
@@ -768,7 +834,9 @@ export function zoneSide(id: string): Side | null {
 
 // 16 m 셀의 네 모서리가 한 구역이면 캐시로 답하고, 경계 셀은 정확한 판정으로 넘긴다
 const ZONE_CELL = 16;
-const ZC_NX = Math.ceil((2 * HALF_X) / ZONE_CELL);
+const ZC_PAD = ZONE_CELL * Math.ceil((HALF_X - CORE_HALF_X) / ZONE_CELL); // 셀 경계를 확장 전 격자에 맞춘다
+const ZC_X0 = -CORE_HALF_X - ZC_PAD;
+const ZC_NX = Math.ceil((2 * (CORE_HALF_X + ZC_PAD)) / ZONE_CELL);
 const ZC_NZ = Math.ceil((2 * HALF_Z) / ZONE_CELL);
 const UNKNOWN = -1;
 const MIXED = -2;
@@ -778,7 +846,7 @@ export function zoneAt(x: number, z: number): DistrictZone {
   const e = 1e-6;
   const px = clamp(x, -HALF_X + e, HALF_X - e);
   const pz = clamp(z, -HALF_Z + e, HALF_Z - e);
-  const i = Math.floor((px + HALF_X) / ZONE_CELL);
+  const i = Math.floor((px - ZC_X0) / ZONE_CELL);
   const k = Math.floor((pz + HALF_Z) / ZONE_CELL);
   zoneGrid ??= new Int16Array(ZC_NX * ZC_NZ).fill(UNKNOWN);
   const idx = k * ZC_NX + i;
@@ -805,7 +873,7 @@ function cornerZone(i: number, k: number): number {
   const idx = k * (ZC_NX + 1) + i;
   let v = cornerGrid[idx] as number;
   if (v === UNKNOWN) {
-    v = zoneIndex(zoneExact(-HALF_X + i * ZONE_CELL, -HALF_Z + k * ZONE_CELL));
+    v = zoneIndex(zoneExact(ZC_X0 + i * ZONE_CELL, -HALF_Z + k * ZONE_CELL));
     cornerGrid[idx] = v;
   }
   return v;
@@ -822,7 +890,14 @@ const zoneIndex = (zn: DistrictZone): number => ZONE_INDEX.get(zn) as number;
 function zoneExact(x: number, z: number): DistrictZone {
   CALLS.zoneExact++;
   const e = 1e-6;
-  const p = { x: clamp(x, -HALF_X + e, HALF_X - e), z: clamp(z, -HALF_Z + e, HALF_Z - e) };
+  const south = !isNorthOfRiver(x, z);
+  const west = south && x < WEST_EDGE_X;
+  const east = south && x > EAST_EDGE_X;
+  // 기존 구역은 확장 전처럼 옛 지도 끝으로 눌러 판정한다
+  const p = {
+    x: clamp(x, (west ? -HALF_X : -CORE_HALF_X) + e, (east ? HALF_X : CORE_HALF_X) - e),
+    z: clamp(z, -HALF_Z + e, HALF_Z - e),
+  };
   const b = riverBeyondBounds(p.x, p.z);
   let exact: number | null = null;
   const beyond = (): number => {
@@ -832,7 +907,9 @@ function zoneExact(x: number, z: number): DistrictZone {
   const atMost = (t: number): boolean => (b.hi <= t ? true : b.lo > t ? false : beyond() <= t);
   const below = (t: number): boolean => (b.hi < t ? true : b.lo >= t ? false : beyond() < t);
   if (atMost(RIVER.bandWidth)) return riversideZone;
-  const list = isNorthOfRiver(p.x, p.z) ? NORTH : SOUTH;
+  const north = isNorthOfRiver(p.x, p.z);
+  edgeLists ??= { west: byIds(WEST_DEFS), east: [zoneById('gangdong')] };
+  const list = west ? edgeLists.west : east ? edgeLists.east : north ? NORTH : SOUTH;
   for (const zone of list) {
     const bank = BANK_OF.get(zone.id);
     if (bank) {
