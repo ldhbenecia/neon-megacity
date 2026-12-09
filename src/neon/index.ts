@@ -224,6 +224,16 @@ export function init(ctx: Ctx): CityModuleInstance {
     : fountainJets(L.bridges, L.river.waterY);
   const fountains = buildFountains(shared, jets);
   disposables.push(fountains.geometry, fountains.material as THREE.Material);
+  let drones: THREE.Mesh | null = null;
+  let disposed = false;
+  void import('./drones').then(({ buildDrones }) => {
+    // 첫 프레임에 필요 없어 나중에 불러온다
+    if (disposed) return;
+    drones = buildDrones(shared, L);
+    if (!drones) return;
+    group.add(drones);
+    disposables.push(drones.geometry, drones.material as THREE.Material);
+  });
   group.add(
     flats,
     tubeMesh,
@@ -334,6 +344,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uPower.value = env.powerOn;
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
+      if (drones) drones.visible = view.holograms && !lowFx && env.nightFactor > 0.45; // 낮에는 그리지 않음
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
@@ -341,6 +352,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       selection.update(env.selectedBuilding, specs);
     },
     dispose() {
+      disposed = true;
       scene.remove(group);
       folder.destroy();
       offQuality();
