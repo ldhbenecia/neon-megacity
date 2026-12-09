@@ -230,12 +230,15 @@ export interface Highway {
   corridorHalf: number; // 건축 금지 띠 반폭 = (width + 6) / 2
 }
 
+export type PeakForm = 'bukhan' | 'dobong' | 'surak';
+
 export interface RidgePeak {
   /** Bearing from the map center, radians (rotY convention). */
   angle: number;
   height: number;
   /** Angular half width (radians). */
   width: number;
+  form?: PeakForm; // terrain/peakForms.ts의 실루엣, 없으면 둥근 혹
 }
 
 export interface Ridge {
