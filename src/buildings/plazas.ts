@@ -7,7 +7,7 @@ import { PLAZA, PROP, ROAD } from './colors';
 import { seeded01 } from './params';
 import { SIDEWALK_H } from './roads';
 import { glow, plain, toWorldP } from './shapes';
-import { tree } from './street';
+import { tree } from './trees';
 
 // 빈터(Block.open)를 구역 성격에 맞는 광장으로 채운다. 바닥 포장과 인도 테두리는 roads.ts의 보도 슬래브가 깐다
 export type PlazaKind = 'park' | 'sunken' | 'media' | 'market';
@@ -116,7 +116,7 @@ function park(S: Site): void {
   const pq: [number, number] = [rng.next() < 0.5 ? -1 : 1, rng.next() < 0.5 ? -1 : 1];
   const spacing = 11 + rng.next() * 3;
   const cells = Math.ceil((2 * hw - 3) / spacing) * Math.ceil((2 * hd - 3) / spacing);
-  const keep = Math.min(0.8, 45 / Math.max(1, cells)); // 큰 블록도 나무 45그루 안팎으로 고르게
+  const keep = Math.min(0.8, 28 / Math.max(1, cells)); // 큰 블록도 나무 28그루 안팎으로 고르게
   for (let x = -hw + 2; x <= hw - 2; x += spacing) {
     for (let z = -hd + 2; z <= hd - 2; z += spacing) {
       const jx = x + rng.range(-1.5, 1.5);
@@ -257,6 +257,7 @@ function market(S: Site): void {
   const post = plain(PROP.sanggaMetal, 0.6);
   const counter = plain(PLAZA.counter, 0.8);
   const light = glow(NEON.windowWarm.hex, 1.8);
+  const lantern = glow(NEON.neonAmber.hex, 2.2);
   const along = hw >= hd;
   const L = along ? hw : hd;
   const W = along ? hd : hw;
@@ -278,6 +279,16 @@ function market(S: Site): void {
         S.box(lx + dx, lz + dz, 0.1, 2.5, 0.1, post);
       S.box(lx, lz, 3.2, 0.25, 3.2, roof, 2.5);
       S.box(lx, lz, 2.8, 0.06, 2.8, light, 2.42);
+      const front = along ? [0, r < 0 ? 1.65 : -1.65] : [r < 0 ? 1.65 : -1.65, 0]; // 통로 쪽 처마 끝 등줄
+      S.box(
+        lx + (front[0] ?? 0),
+        lz + (front[1] ?? 0),
+        along ? 3.2 : 0.18,
+        0.18,
+        along ? 0.18 : 3.2,
+        lantern,
+        2.3,
+      );
       S.box(lx, lz, 2.6, 0.9, 1, counter);
     }
   }
