@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { CITY, LAYOUT } from '../src/city/layout';
+import {
+  BELT,
+  buildBeltField,
+  forestShare,
+  pylonLines,
+  sampleBelt,
+  treeSpots,
+} from '../src/terrain/greenbelt';
+import {
+  BELT_HILL,
+  beltHill,
+  groundRadius,
+  groundWaterDistance,
+  outsideMap,
+} from '../src/terrain/shape';
+
+const parks = LAYOUT.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
+const field = buildBeltField(LAYOUT.buildings, parks, groundRadius(), 128);
+
+describe('greenbelt field', () => {
+  it('is city ground next to buildings and greenbelt far from them', () => {
+    const b = LAYOUT.buildings[0];
+    if (!b) throw new Error('no buildings');
+    expect(sampleBelt(field, b.x, b.z, 0)).toBeLessThan(0.2);
+    const far = { x: CITY.halfX + 600, z: 0 };
+    if (groundWaterDistance(far.x, far.z) >= 60) {
+      expect(sampleBelt(field, far.x, far.z, 0)).toBeGreaterThan(0.9);
+    }
+  });
+
+  it('marks park districts and leaves them out of the farmland', () => {
+    const park = LAYOUT.districts.find((d) => d.kind === 'park' && d.id === 'botanic');
+    if (!park) return;
+    const xs = park.polygon.map((p) => p.x);
+    const zs = park.polygon.map((p) => p.z);
+    const cx = Math.max(-CITY.halfX + 50, (Math.min(...xs) + Math.max(...xs)) / 2);
+    const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    expect(sampleBelt(field, cx, cz, 1)).toBeGreaterThan(0.5);
+    expect(sampleBelt(field, cx, cz, 0)).toBeLessThan(0.5);
+  });
+
+  it('keeps the river channel clear of fields', () => {
+    for (const l of LAYOUT.bridges) {
+      const x = (l.landA.x + l.landB.x) / 2;
+      const z = (l.landA.z + l.landB.z) / 2;
+      expect(sampleBelt(field, x, z, 0)).toBeLessThan(0.3);
+    }
+  });
+});
+
+describe('greenbelt hills', () => {
+  it('stay flat inside the map and rise only outside', () => {
+    expect(beltHill(0, 0)).toBe(0);
+    expect(beltHill(CITY.halfX - 10, 0)).toBe(0);
+    let max = 0;
+    for (let a = 0; a < 64; a++) {
+      const r = groundRadius() - 300;
+      const x = Math.cos((a / 64) * Math.PI * 2) * r;
+      const z = Math.sin((a / 64) * Math.PI * 2) * r;
+      const h = beltHill(x, z);
+      expect(h).toBeGreaterThanOrEqual(0);
+      expect(h).toBeLessThanOrEqual(BELT_HILL.height);
+      max = Math.max(max, h);
+    }
+    expect(max).toBeGreaterThan(10);
+  });
+
+  it('forest share covers the hills', () => {
+    expect(forestShare(5000, 5000, 30)).toBe(1);
+  });
+});
+
+describe('greenbelt objects', () => {
+  it('trees stand only in wooded greenbelt inside the ground', () => {
+    const trees = treeSpots(field, groundRadius());
+    expect(trees.length).toBeGreaterThan(500);
+    expect(trees.length).toBeLessThan(12000); // 6삼각형씩, 삼각형 예산 안
+    for (const t of trees.slice(0, 400)) {
+      expect(Math.hypot(t.x, t.z)).toBeLessThan(groundRadius());
+      expect(sampleBelt(field, t.x, t.z, 0)).toBeGreaterThanOrEqual(0.35);
+    }
+  });
+
+  it('pylon lines run outside the map and are deterministic', () => {
+    const lines = pylonLines(groundRadius());
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.length).toBeLessThanOrEqual(BELT.pylonLines);
+    for (const line of lines) {
+      for (const p of line) expect(outsideMap(p.x, p.z)).toBeGreaterThan(0);
+    }
+    expect(pylonLines(groundRadius())).toEqual(lines);
+  });
+});

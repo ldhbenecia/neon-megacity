@@ -4,10 +4,12 @@ import { takePrebuilt } from '../core/prebuilt';
 import { fillColorOrNight } from '../core/color';
 import type { Ctx, CityModuleInstance } from '../core/types';
 import { buildChannel, buildGround } from './ground';
+import { buildBeltField } from './greenbelt';
+import { createGreenbeltMesh, type GreenbeltMesh } from './greenbeltMesh';
 import { createGroundDetail } from './groundDetail';
 import { createRidges, type RidgeEnv } from './ridges';
 import { createRim } from './rim';
-import { nearRidge } from './shape';
+import { groundRadius, nearRidge } from './shape';
 import { createWater } from './water';
 
 export function init(ctx: Ctx): CityModuleInstance {
@@ -16,7 +18,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.name = 'terrain';
 
   const rim = createRim(nearRidge());
-  const detail = createGroundDetail();
+  const parks = LAYOUT.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
+  const belt = buildBeltField(LAYOUT.buildings, parks, groundRadius());
+  const detail = createGroundDetail(belt);
   const pre = takePrebuilt('terrain', LAYOUT);
   const groundGeo = pre ? unpackGeometry(pre.ground) : buildGround();
   const groundMat = new THREE.MeshStandardMaterial({
@@ -58,6 +62,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   water.mesh.matrixAutoUpdate = false;
   group.add(water.mesh);
 
+  const greenbelt: GreenbeltMesh | null = env.quality === 'ci' ? null : createGreenbeltMesh(belt);
+  if (greenbelt) group.add(greenbelt.group);
+
   const ridges = createRidges(LAYOUT.ridges);
   group.add(ridges.group);
 
@@ -78,7 +85,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       // lighting이 fill을 내기 전에는 건물과 같은 밤 바닥값을 써서 지면과 벽이 어긋나지 않게 한다.
       fillColorOrNight(env, groundMat.emissive);
       channelMat.emissive.copy(groundMat.emissive);
-      detail.update(env.skyFill);
+      detail.update(env.skyFill, env.nightFactor);
       ridgeEnv.dayFactor = env.dayFactor;
       ridgeEnv.rain = env.rain;
       ridgeEnv.clear = env.clear;
@@ -95,6 +102,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       channelMat.dispose();
       water.dispose();
       ridges.dispose();
+      detail.dispose();
+      greenbelt?.dispose();
     },
   };
 }
