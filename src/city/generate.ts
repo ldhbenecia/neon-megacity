@@ -120,7 +120,9 @@ export function generateLayout(seed = 2077): Layout {
   roads.forEach((r) => roadHash.insert(r.id, segmentBounds(r.a, r.b, r.width / 2)));
   const buildings = buildSpecs(seed, lots, blocks, roads, roadHash);
   const usedBlocks = blocks.filter((b) => b.buildingIds.length > 0);
-  usedBlocks.forEach((b, i) => {
+  const openBlocks = blocks.filter((b) => b.buildingIds.length === 0);
+  openBlocks.forEach((b) => (b.open = true));
+  [...usedBlocks, ...openBlocks].forEach((b, i) => {
     for (const id of b.buildingIds) (buildings[id] as BuildingSpec).blockId = i;
     b.id = i;
   });
@@ -146,7 +148,7 @@ export function generateLayout(seed = 2077): Layout {
     highways,
     ridges: makeRidges(seed),
     roads,
-    blocks: usedBlocks,
+    blocks: [...usedBlocks, ...openBlocks],
     buildings,
     slots,
     islands: ISLANDS.map((i) => ({ ...i, polygon: i.polygon.map((p) => ({ ...p })) })),
