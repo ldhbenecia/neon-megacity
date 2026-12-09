@@ -1,6 +1,7 @@
 import type { BuildingSpec, Vec3 } from '../city/layout';
 
 import { DEG, clamp } from '../city/math';
+import { CAMERA_FOV } from '../core/cameraPoses';
 
 export function easeInOutCubic(t: number): number {
   const x = clamp(t, 0, 1);
@@ -83,10 +84,12 @@ export function flightPose(f: Flight, time: number, out: Pose): Pose {
 export function frameBuilding(
   b: Pick<BuildingSpec, 'x' | 'z' | 'w' | 'd' | 'h' | 'baseY'>,
   camera: Vec3,
-  opts: { bearingOffset?: number; elevation?: number } = {},
+  opts: { bearingOffset?: number; elevation?: number; whole?: boolean } = {},
 ): Pose {
-  const target = { x: b.x, y: b.baseY + b.h * 0.55, z: b.z };
-  const dist = Math.max(b.w, b.d) * 2.2 + b.h * 0.45;
+  const target = { x: b.x, y: b.baseY + b.h * (opts.whole ? 0.5 : 0.55), z: b.z };
+  const near = Math.max(b.w, b.d) * 2.2 + b.h * 0.45;
+  const fit = (b.h * 0.62) / Math.tan((CAMERA_FOV / 2) * DEG) + Math.max(b.w, b.d) * 0.5; // 세로 화각에 전체 높이와 여백
+  const dist = opts.whole ? Math.max(near, fit) : near;
   let dx = camera.x - target.x;
   let dz = camera.z - target.z;
   const horiz = Math.hypot(dx, dz);

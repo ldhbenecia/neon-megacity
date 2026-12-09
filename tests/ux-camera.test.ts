@@ -11,6 +11,7 @@ import {
   toWorld,
   zoneAt,
 } from '../src/city/layout';
+import { CAMERA_FOV } from '../src/core/cameraPoses';
 import { CAMERA_LIMITS, cameraRing } from '../src/core/query';
 import { createRng } from '../src/core/random';
 import {
@@ -112,6 +113,16 @@ describe('motion', () => {
     const high = frameBuilding(b, { x: 100, y: 3000, z: 1 });
     const e2 = Math.atan2(high.position.y - high.target.y, Math.abs(high.position.z));
     expect(e2).toBeCloseTo((35 * Math.PI) / 180);
+  });
+
+  it('frames a whole landmark: target at mid height, far enough for its full height', () => {
+    const b = { x: 0, z: 0, w: 60, d: 60, h: 430, baseY: 0 };
+    const p = frameBuilding(b, { x: 0, y: 200, z: 900 }, { whole: true });
+    expect(p.target.y).toBeCloseTo(215);
+    const dist = Math.hypot(p.position.x, p.position.y - p.target.y, p.position.z);
+    const half = Math.atan2(b.h / 2, dist);
+    expect(half).toBeLessThan(((CAMERA_FOV / 2) * Math.PI) / 180);
+    expect(dist).toBeGreaterThan(frameBuilding(b, { x: 0, y: 200, z: 900 }).position.z);
   });
 
   it('fitPolar lowers the target only when needed', () => {
