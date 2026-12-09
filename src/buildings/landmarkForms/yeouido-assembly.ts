@@ -1,5 +1,5 @@
 import { NEON, TERRAIN_COLORS } from '../../core/palette';
-import { UNIT_CYL12, UNIT_CYL8, UNIT_DOME, UNIT_DOME_FINE } from '../builder';
+import { UNIT_CYL12, UNIT_CYL8, UNIT_DOME, UNIT_DOME_FINE, type Style } from '../builder';
 import { wash } from '../gyeongbok';
 import { frame } from '../seoul';
 import { band, glow, plain, rectOutline } from '../shapes';
@@ -17,8 +17,8 @@ export function yeouidoAssembly(c: LandmarkCtx): void {
   const H = spec.h;
   const y0 = spec.baseY;
   const stone = plain(GRANITE, 0.8);
-  const bW = Math.min(W * 0.96, 76);
-  const bD = Math.min(bW * 0.62, D - 12); // 부지가 넓으면 남는 앞쪽이 앞마당
+  const bW = Math.min(W * 0.86, 76);
+  const bD = Math.min(bW * 0.6, D * 0.6, D - 12); // 남는 앞쪽이 앞마당
   const cz = D / 2 - bD / 2 - 3;
   const F = frame(spec.x, spec.z, spec.rotY);
   const P = (lx: number, lz: number): [number, number] => {
@@ -31,14 +31,6 @@ export function yeouidoAssembly(c: LandmarkCtx): void {
     g.box(x, y, z, w, h, d, spec.rotY, s);
   };
   g.box(spec.x, y0, spec.z, W, 0.3, D, spec.rotY, plain(0x4a4842, 0.9));
-  const front = -D / 2 - cz; // 부지 앞 끝(몸체 기준 로컬 z)
-  const lawnD = D - bD - 16;
-  if (lawnD > 4) {
-    const lawn = plain(TERRAIN_COLORS.park, 0.95);
-    const lw = (W - 14) / 2;
-    for (const sgn of [-1, 1])
-      box(sgn * (lw / 2 + 5), front + 3 + lawnD / 2, lw, 0.45, lawnD, y0, lawn);
-  }
   const baseH = H * 0.08;
   const slabH = H * 0.06;
   const r = bD * 0.42;
@@ -53,6 +45,7 @@ export function yeouidoAssembly(c: LandmarkCtx): void {
     const d = stairD * (1 - k / steps);
     box(0, -bD / 2 - d / 2, bW * 0.5, (baseH * (k + 1)) / steps, d, y0);
   }
+  forecourt(c, P, bW, bD, D / 2 + cz, stairD);
   const iW = bW * 0.84;
   const iD = bD * 0.74;
   const wall = c.wall(iW, 1);
@@ -102,5 +95,55 @@ export function yeouidoAssembly(c: LandmarkCtx): void {
   if (lv === 0) {
     const body = rectOutline(ox, oz, iW, iD, spec.rotY);
     band(g, body, y0 + baseH + 0.2, 0.25, 0.1, glow(NEON.windowWarm.hex, 0.7));
+  }
+}
+
+// 앞마당: 가운데 진입로 양옆에 잔디와 분수 못, 앞 끝에 깃대 둘. 몸체 옆 남는 땅도 잔디로 덮는다
+function forecourt(
+  c: LandmarkCtx,
+  P: (lx: number, lz: number) => [number, number],
+  bW: number,
+  bD: number,
+  depth: number, // 몸체 중심에서 부지 앞 끝까지
+  stairD: number,
+): void {
+  const { spec, g, lv } = c;
+  const y0 = spec.baseY;
+  const W = spec.w;
+  const put = (lx: number, lz: number, w: number, h: number, d: number, y: number, s: Style) => {
+    const [x, z] = P(lx, lz);
+    g.box(x, y, z, w, h, d, spec.rotY, s);
+  };
+  const lawn = plain(TERRAIN_COLORS.park, 0.95);
+  const near = -bD / 2 - stairD - 1;
+  const far = -depth + 2;
+  const courtD = near - far;
+  const road = 12;
+  put(0, (near + far) / 2, road, 0.4, courtD + 2, y0, plain(0x8a867e, 0.85));
+  const sideW = (W - bW) / 2 - 2;
+  if (sideW > 2)
+    for (const sgn of [-1, 1]) put(sgn * (W / 2 - 1 - sideW / 2), 0, sideW, 0.45, bD, y0, lawn);
+  if (courtD < 4) return;
+  const lw = (W - road - 6) / 2;
+  const basin = plain(0x6a675f, 0.8);
+  const water = lv === 2 ? plain(0x23485c, 0.2) : glow(0x2f7fa6, 0.35); // 밤에 조명 받은 분수 물
+  for (const sgn of [-1, 1]) {
+    const lx = sgn * (road / 2 + 1 + lw / 2);
+    const lz = (near + far) / 2;
+    put(lx, lz, lw, 0.45, courtD, y0, lawn);
+    const r = Math.min(courtD * 0.32, lw * 0.25, 6);
+    if (r < 1.5) continue;
+    const [fx, fz] = P(lx, lz);
+    const seg = lv === 0 ? UNIT_CYL12 : UNIT_CYL8;
+    g.place(seg, fx, y0, fz, r, 0.9, r, 0, basin);
+    g.place(seg, fx, y0 + 0.9, fz, r * 0.86, 0.05, r * 0.86, 0, water);
+    if (lv !== 2) g.place(UNIT_CYL8, fx, y0 + 0.9, fz, 0.35, 3.2, 0.35, 0, glow(0xcfe8f4, 0.6)); // 물기둥
+  }
+  if (lv === 2) return;
+  const poleH = Math.min(spec.h * 0.45, 18);
+  for (const sgn of [-1, 1]) {
+    const [x, z] = P(sgn * (road / 2 + 1.5), far + 1.5);
+    g.place(UNIT_CYL8, x, y0, z, 0.15, poleH, 0.15, 0, plain(0xc8c8c4, 0.5));
+    g.box(x, y0 + poleH - 2.2, z, 0.1, 1.9, 2.8, spec.rotY, plain(0xe8e6e0, 0.9)); // 깃발
   }
 }
