@@ -18,6 +18,7 @@ export interface Env {
   sunElevation: number; // lighting, sunDirection.y
   dayFactor: number; // lighting, dayFactor + nightFactor = 1
   nightFactor: number; // lighting
+  lampsOn: number; // lighting, 투광 조명 0 낮..1 노을부터 밤. buildings(문화재 워시)가 읽는다
   horizonColor: THREE.Color; // lighting
   skyColor: THREE.Color; // lighting
   horizonAntiColor?: THREE.Color; // lighting(init), 해 반대쪽 지평선 색

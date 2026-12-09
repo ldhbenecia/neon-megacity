@@ -66,6 +66,11 @@ export function dayFactorAt(sunElevation: number): number {
   return smoothstep(-0.1, 0.15, sunElevation);
 }
 
+// 투광 조명 점등(env.lampsOn). 해가 0.4 아래로 내려가는 노을부터 켜져 밤까지 간다
+export function lampsOnAt(sunElevation: number): number {
+  return 1 - smoothstep(0.15, 0.4, sunElevation);
+}
+
 // 해가 높을 때만 켜는 낮 하늘 채움(env.skyFill). 낮은 해의 역광 벽은 어둡게 둔다
 export function skyFillAt(
   sunElevation: number,
