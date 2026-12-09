@@ -1,4 +1,4 @@
-export const RIBBON_WIDTH = 14; // m
+export const RIBBON_WIDTH = 5; // m
 
 export interface RibbonData {
   position: Float32Array;
