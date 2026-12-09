@@ -48,17 +48,21 @@ export function planPlazas(L: Layout): Plaza[] {
     });
 }
 
+type Layer = 'far' | 'near'; // far: 먼 칸 메시(포장, 잔디, 물, 발광 조형물), near: 청크 LOD0(나무, 소품)
+
 interface Site {
   g: GeoBuilder;
   b: Block;
   rng: Rng;
+  mode: Layer; // 이번에 그리는 쪽
+  layer: Layer; // 지금 부르는 도형이 속한 쪽. 다르면 건너뛰되 rng는 똑같이 소비해 두 쪽 배치가 맞는다
   hw: number; // 안쪽 반폭(로컬 x)
   hd: number;
   at(lx: number, lz: number): { x: number; y: number; z: number };
   box(lx: number, lz: number, w: number, h: number, d: number, s: Style, dy?: number): void;
 }
 
-function site(g: GeoBuilder, b: Block, seed: number): Site {
+function site(g: GeoBuilder, b: Block, seed: number, mode: Layer): Site {
   const at = (lx: number, lz: number): { x: number; y: number; z: number } => {
     const p = toWorldP(b.x, b.z, b.rotY, lx, lz);
     return { x: p.x, y: terrainHeight(p.x, p.z) + SIDEWALK_H, z: p.z };
@@ -67,28 +71,35 @@ function site(g: GeoBuilder, b: Block, seed: number): Site {
     g,
     b,
     rng: createRng(Math.floor(seed * 0x7fffffff) + b.id),
+    mode,
+    layer: 'far',
     hw: b.w / 2 - EDGE,
     hd: b.d / 2 - EDGE,
     at,
     box(lx, lz, w, h, d, s, dy = 0) {
+      if (this.layer !== mode) return;
       const p = at(lx, lz);
       g.box(p.x, p.y + dy, p.z, w, h, d, b.rotY, s);
     },
   };
 }
 
-function plant(S: Site, lx: number, lz: number): void {
+function plant(S: Site, lx: number, lz: number, dy = 0): void {
+  const seed = S.rng.int(0, 1e6);
+  if (S.mode !== 'near') return;
   const p = S.at(lx, lz);
-  tree(S.g, { kind: 'tree', x: p.x, y: p.y, z: p.z, rotY: S.b.rotY, seed: S.rng.int(0, 1e6) });
+  tree(S.g, { kind: 'tree', x: p.x, y: p.y + dy, z: p.z, rotY: S.b.rotY, seed });
 }
 
 function lamp(S: Site, lx: number, lz: number, hex: number = NEON.windowWarm.hex): void {
+  S.layer = 'near';
   S.box(lx, lz, 0.18, 4, 0.18, plain(PROP.pole, 0.5));
   S.box(lx, lz, 0.6, 0.25, 0.6, glow(hex, 2), 4);
 }
 
 function bench(S: Site, lx: number, lz: number, alongX: boolean): void {
   const wood = plain(PLAZA.bench, 0.8);
+  S.layer = 'near';
   S.box(lx, lz, alongX ? 1.8 : 0.5, 0.45, alongX ? 0.5 : 1.8, wood);
 }
 
@@ -99,6 +110,7 @@ function park(S: Site): void {
     Math.abs(S.at(-hw, -hd).y - S.at(hw, hd).y) < 0.3 &&
     Math.abs(S.at(hw, -hd).y - S.at(-hw, hd).y) < 0.3;
   const path = 3;
+  S.layer = 'far';
   if (flat) {
     const lawn = plain(TERRAIN_COLORS.park, 0.95);
     for (const [sx, sz] of [
@@ -114,6 +126,22 @@ function park(S: Site): void {
   }
   const play = Math.min(hw, hd) >= 9 && rng.next() < 0.75;
   const pq: [number, number] = [rng.next() < 0.5 ? -1 : 1, rng.next() < 0.5 ? -1 : 1];
+  const big = flat && hw * hd > 900; // 큰 공원은 나무를 늘리지 않고 산책로 고리와 연못 같은 면으로 채운다
+  if (big) {
+    const walk = plain(PLAZA.walk, 0.85);
+    const rx = hw * 0.62;
+    const rz = hd * 0.62;
+    for (const s2 of [-1, 1]) {
+      S.box(0, s2 * rz, 2 * rx + 2.4, 0.16, 2.4, walk);
+      S.box(s2 * rx, 0, 2.4, 0.16, 2 * rz - 2.4, walk);
+    }
+    const px = -pq[0] * hw * 0.5;
+    const pz = -pq[1] * hd * 0.5;
+    const pw = Math.min(hw * 0.55, 26);
+    const pd = Math.min(hd * 0.4, 18);
+    S.box(px, pz, pw + 1.6, 0.3, pd + 1.6, plain(PLAZA.stone, 0.8));
+    S.box(px, pz, pw, 0.06, pd, plain(PLAZA.water, 0.05), 0.28); // 연못
+  }
   const spacing = 11 + rng.next() * 3;
   const cells = Math.ceil((2 * hw - 3) / spacing) * Math.ceil((2 * hd - 3) / spacing);
   const keep = Math.min(0.8, 28 / Math.max(1, cells)); // 큰 블록도 나무 28그루 안팎으로 고르게
@@ -130,7 +158,8 @@ function park(S: Site): void {
         Math.abs(jz) < 14
       )
         continue;
-      if (rng.next() < keep) plant(S, jx, jz);
+      const inPond = big && Math.sign(jx) === -pq[0] && Math.sign(jz) === -pq[1];
+      if (rng.next() < keep && !inPond) plant(S, jx, jz);
     }
   }
   if (play) playground(S, pq[0] * Math.min(hw / 2, 7), pq[1] * Math.min(hd / 2, 7));
@@ -143,6 +172,7 @@ function park(S: Site): void {
 }
 
 function playground(S: Site, cx: number, cz: number): void {
+  S.layer = 'near';
   const pad = plain(PLAZA.rubber[S.rng.int(0, 1)] ?? PLAZA.rubber[0], 0.9); // 고무 바닥
   const bright = PLAZA.play;
   const col = (i: number): Style =>
@@ -170,6 +200,7 @@ function sunken(S: Site): void {
     for (const sz of [-1, 1]) S.box(0, sz * az, 2 * (hw - inset), h, w, s);
     for (const sx of [-1, 1]) S.box(sx * ax, 0, w, h, 2 * (hd - inset) - 2 * w, s);
   };
+  S.layer = 'far';
   ring(0, H, rim, stone);
   ring(rim, H * 0.66, 1.4, step);
   ring(rim + 1.4, H * 0.33, 1.4, step);
@@ -186,24 +217,17 @@ function sunken(S: Site): void {
       S.box(0, 0, 0.8, 2.5, 0.8, glow(NEON.neonCyan.hex, 1.2), 0.5);
     } else {
       S.box(0, 0, iw, 0.6, id, plain(TERRAIN_COLORS.park, 0.95));
-      plant(S, 0, 0);
-      if (iw > 6) for (const s of [-1, 1]) plant(S, s * iw * 0.5, 0);
+      plant(S, 0, 0, 0.6);
+      if (iw > 6) for (const s of [-1, 1]) plant(S, s * iw * 0.5, 0, 0.6);
     }
   }
   const n = Math.max(1, Math.floor((hw + hd) / 12));
+  S.layer = 'near';
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     for (const s of [-1, 1]) {
       S.box(-hw + 2 * hw * t, s * (hd - rim / 2), 2.2, 0.8, 2.2, stone, H);
-      const p = S.at(-hw + 2 * hw * t, s * (hd - rim / 2));
-      tree(S.g, {
-        kind: 'tree',
-        x: p.x,
-        y: p.y + H + 0.8,
-        z: p.z,
-        rotY: S.b.rotY,
-        seed: rng.int(0, 1e6),
-      });
+      plant(S, -hw + 2 * hw * t, s * (hd - rim / 2), H + 0.8);
     }
   }
 }
@@ -213,6 +237,7 @@ function media(S: Site): void {
   const { hw, hd, rng } = S;
   const tile = plain(PLAZA.tile, 0.4);
   const g = 6;
+  S.layer = 'far';
   for (let x = -hw + g / 2; x < hw; x += g)
     for (let z = -hd + g / 2; z < hd; z += g)
       if ((Math.round(x / g) + Math.round(z / g)) % 2 === 0)
@@ -245,6 +270,7 @@ function media(S: Site): void {
     [1, 1],
     [-1, 1],
   ] as const) {
+    S.layer = 'far';
     S.box(sx * (hw - 1), sz * (hd - 1), 0.35, 1, 0.35, bol);
     if (Math.min(hw, hd) > 7) bench(S, sx * (hw * 0.55), sz * (hd * 0.55), hw > hd);
   }
@@ -270,6 +296,7 @@ function market(S: Site): void {
       const lx = along ? u : r;
       const lz = along ? r : u;
       const roof = plain(PROP.awnings[rng.int(0, PROP.awnings.length - 1)] ?? PROP.awnings[0], 0.8);
+      S.layer = 'near';
       for (const [dx, dz] of [
         [-1.4, -1.4],
         [1.4, -1.4],
@@ -277,8 +304,10 @@ function market(S: Site): void {
         [-1.4, 1.4],
       ] as const)
         S.box(lx + dx, lz + dz, 0.1, 2.5, 0.1, post);
-      S.box(lx, lz, 3.2, 0.25, 3.2, roof, 2.5);
       S.box(lx, lz, 2.8, 0.06, 2.8, light, 2.42);
+      S.box(lx, lz, 2.6, 0.9, 1, counter);
+      S.layer = 'far';
+      S.box(lx, lz, 3.2, 0.25, 3.2, roof, 2.5);
       const front = along ? [0, r < 0 ? 1.65 : -1.65] : [r < 0 ? 1.65 : -1.65, 0]; // 통로 쪽 처마 끝 등줄
       S.box(
         lx + (front[0] ?? 0),
@@ -289,17 +318,20 @@ function market(S: Site): void {
         lantern,
         2.3,
       );
-      S.box(lx, lz, 2.6, 0.9, 1, counter);
     }
   }
   lamp(S, 0, 0, NEON.neonAmber.hex);
 }
 
-export function emitPlaza(g: GeoBuilder, b: Block, p: Plaza): void {
-  const S = site(g, b, p.seed);
+function emitPlaza(g: GeoBuilder, b: Block, p: Plaza, mode: Layer): void {
+  const S = site(g, b, p.seed, mode);
   if (S.hw < 2 || S.hd < 2) return;
   if (p.kind === 'park') park(S);
   else if (p.kind === 'sunken') sunken(S);
   else if (p.kind === 'market') market(S);
   else media(S);
 }
+
+export const emitPlazaFar = (g: GeoBuilder, b: Block, p: Plaza): void => emitPlaza(g, b, p, 'far');
+export const emitPlazaNear = (g: GeoBuilder, b: Block, p: Plaza): void =>
+  emitPlaza(g, b, p, 'near');

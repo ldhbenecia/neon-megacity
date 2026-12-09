@@ -86,6 +86,7 @@ export const PLAZA = {
   tile: 0x23272a,
   plinth: 0x14181c,
   counter: 0x2a2622,
+  walk: 0x3a3c3a,
 } as const;
 
 export const FACADE_DAY = {

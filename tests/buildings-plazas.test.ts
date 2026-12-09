@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
-import { emitPlaza, planPlazas } from '../src/buildings/plazas';
+import { emitPlazaFar, emitPlazaNear, planPlazas } from '../src/buildings/plazas';
 import { GeoBuilder } from '../src/buildings/builder';
 import { buildSidewalks } from '../src/buildings/roads';
 import { windingAgreement } from './buildings-helpers';
@@ -20,17 +20,25 @@ describe('open-lot plazas', () => {
     expect(new Set(plazas.map((p) => p.kind)).size).toBeGreaterThanOrEqual(3);
   });
 
-  it('emits outward-facing geometry within a vertex budget', () => {
-    let total = 0;
+  it('keeps the far layer light and puts props in the near layer', () => {
+    let far = 0;
+    let near = 0;
     for (const p of plazas) {
       const b = LAYOUT.blocks[p.block]!;
-      const g = new GeoBuilder(b.x, b.z);
-      emitPlaza(g, b, p);
-      total += g.vertexCount;
-      const geo = g.build();
-      if (geo) expect(windingAgreement(geo), p.kind).toBeGreaterThan(0.99);
+      for (const [emit, add] of [
+        [emitPlazaFar, (n: number) => (far += n)],
+        [emitPlazaNear, (n: number) => (near += n)],
+      ] as const) {
+        const g = new GeoBuilder(b.x, b.z);
+        emit(g, b, p);
+        add(g.vertexCount);
+        const geo = g.build();
+        if (geo) expect(windingAgreement(geo), p.kind).toBeGreaterThan(0.99);
+      }
     }
-    expect(total).toBeLessThan(250_000);
+    expect(far).toBeLessThan(40_000); // 먼 칸 메시에 남는 광장은 삼각형 2만 아래
+    expect(near).toBeGreaterThan(far);
+    expect(near).toBeLessThan(250_000);
   });
 
   it('paves open blocks with the sidewalk slab', () => {

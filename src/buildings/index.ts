@@ -61,7 +61,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const uniforms = createFacadeUniforms();
   const facade = createFacadeMaterial(uniforms, false);
   const facadeNear = ci ? facade : createFacadeMaterial(uniforms, true);
-  const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
+  const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci, CITY.chunkSize / 2);
   const detail = ci ? null : createFacadeDetail(ctx, uniforms);
   let skyworks: { dispose(): void } | null = null;
   let frames = 0;
@@ -70,7 +70,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     import('./skyworks')
       .then((m) => {
         if (disposed) return;
-        skyworks = m.createSkyworks(LAYOUT, group, facade);
+        skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined); // 없어도 도시는 그대로
