@@ -277,6 +277,7 @@ export interface Block {
   d: number;
   rotY: number;
   buildingIds: number[];
+  open?: true; // 필지는 있지만 건물이 없는 블록(빈터). 공원, 광장, 녹지 후보이고 id는 건물 있는 블록 뒤에 온다
 }
 
 export type Archetype =

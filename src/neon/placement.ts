@@ -1,7 +1,7 @@
 import { createRng } from '../core/random';
 import { baseKind, isUnbuilt, topTier, type Layout } from '../city/layout';
 import type { Catalog } from './catalog';
-import { CARGO_CROWN } from './content';
+import { CARGO_CROWN, MAGOK_CAMPUS, campusKey } from './content';
 import { placeBanners } from './banners';
 import { signBudget, thinToBudget } from './budget';
 import { TOWERS, districtSigns, signForm, zoneDelay } from './districtRules';
@@ -161,6 +161,8 @@ export function placeSigns(
       placeCrown(c, b, rng, zone, crownCell(b.tags.corp), 2);
     } else if (a === 'apartmentSlab' && b.tags.complex) {
       placeCrown(c, b, rng, zone, crownCell(b.tags.complex), 1);
+    } else if (d.campus && (tower || a === 'officeSlab') && b.h >= 12 && rng.chance(0.35)) {
+      placeCrown(c, b, rng, zone, crownCell(campusKey(rng.pick(MAGOK_CAMPUS).name)), 1);
     } else if ((tower || a === 'officeSlab') && b.h >= 40 && rng.chance(0.3)) {
       placeCrown(c, b, rng, zone, pickCell(c, 'crown', rng), 1);
     } else if (a === 'warehouse' && rng.chance(0.25)) {

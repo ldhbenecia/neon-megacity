@@ -3,6 +3,8 @@ import type { NeonName } from '../core/palette';
 import {
   AD_COPY,
   CARGO_CROWN,
+  MAGOK_CAMPUS,
+  campusKey,
   CORP_EN,
   SCREEN_LINES,
   GENERIC_BANDS,
@@ -28,6 +30,7 @@ export interface CellSpec {
   chars: number;
   key: string;
   style?: 0 | 1 | 2; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리
+  pooled?: boolean; // false면 pickCell 무작위 풀에서 뺀다
 }
 
 export interface Cell extends CellSpec {
@@ -107,6 +110,19 @@ function specs(complexes: readonly string[]): CellSpec[] {
   CORPS.forEach((c) => crown(c, CORP_EN[c].name, CORP_EN[c].tag));
   complexes.forEach((c) => crown(c, c, ''));
   crown(CARGO_CROWN.name, CARGO_CROWN.name, CARGO_CROWN.tag);
+  MAGOK_CAMPUS.forEach((c) =>
+    out.push({
+      kind: 'crown',
+      text: c.name,
+      sub: c.tag,
+      color: 'neonWhite',
+      pw: 512,
+      ph: 80,
+      chars: 0,
+      key: campusKey(c.name),
+      pooled: false,
+    }),
+  );
   PANEL_WORDS.forEach((t, i) => add('panel', t, '', color(i + 1), 128, 80));
   RING_COPY.forEach((t, i) => add('ring', t, '', i % 2 ? 'neonCyan' : 'neonOrange', 1024, 64));
   AD_COPY.forEach((a, i) => add('ad', a.name, a.sub, color(i + 2), 128, 192));
@@ -164,7 +180,7 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
   };
   const cells: Cell[] = list.map((s, index) => {
     const p = pos[index] as { x: number; y: number };
-    byKind[s.kind].push(index);
+    if (s.pooled !== false) byKind[s.kind].push(index); // 이름으로만 고르는 셀은 무작위 풀 밖
     // 반 텍셀 안쪽: 바이리니어 번짐 방지(mip 2 이상은 이웃 셀이 섞일 수 있음)
     const u0 = (p.x + 0.5) / W;
     const u1 = (p.x + s.pw - 0.5) / W;

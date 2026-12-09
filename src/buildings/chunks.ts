@@ -8,7 +8,8 @@ import { emitBuilding, industrialStacks } from './archetypes';
 import { namsanMast } from './landmarks';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
-import { alleyRetaining, stair, tree } from './street';
+import { alleyRetaining, stair } from './street';
+import { tree } from './trees';
 
 export function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
   const surfaces = roads.filter((r) => r.kind !== 'stair');

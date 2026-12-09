@@ -1,32 +1,12 @@
-import { createRng } from '../core/random';
 import { MATERIAL } from '../core/palette';
 import { terrainHeight } from '../city/layout';
-import type { Road, StreetSlot } from '../city/types';
-import { UNIT_ICO, type GeoBuilder, type V3 } from './builder';
+import type { Road } from '../city/types';
+import type { GeoBuilder, V3 } from './builder';
 import { STREET } from './colors';
 import { seeded01, scaleHex, stairSteps } from './params';
 import { plain } from './shapes';
 
-export function tree(g: GeoBuilder, s: StreetSlot): void {
-  const rng = createRng(s.seed);
-  const trunk = plain(STREET.treeTrunk, 0.9);
-  const leaf = plain(scaleHex(MATERIAL.tree, rng.range(0.9, 1.5)), 0.9);
-  const h = rng.range(3.2, 4.5);
-  g.box(s.x, s.y, s.z, 0.3, h + 1, 0.3, s.rotY, trunk);
-  const r = rng.range(2, 3);
-  g.place(UNIT_ICO, s.x, s.y + h + r * 0.4, s.z, r, r * 0.85, r, rng.range(0, 6), leaf);
-  g.place(
-    UNIT_ICO,
-    s.x + rng.range(-0.8, 0.8),
-    s.y + h + r * 1.05,
-    s.z + rng.range(-0.8, 0.8),
-    r * 0.7,
-    r * 0.65,
-    r * 0.7,
-    rng.range(0, 6),
-    leaf,
-  );
-}
+export { tree } from './trees';
 
 export function stair(g: GeoBuilder, r: Road): void {
   let a = r.a;

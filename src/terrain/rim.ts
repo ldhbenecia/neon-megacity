@@ -36,12 +36,12 @@ export interface Rim {
 // ridges 셰이더가 칠하는 능선 바닥색과 같은 식이어야 한다(선형).
 export function rimWallColor(
   horizon: THREE.Color,
-  env: Pick<RidgeEnv, 'dayFactor' | 'rain' | 'fogColor'>,
+  env: Pick<RidgeEnv, 'dayFactor' | 'rain' | 'fogColor'> & { clear?: number },
   base: THREE.Color,
   wallFog: number,
   out: THREE.Color,
 ): THREE.Color {
-  const fog = 1 - (1 - wallFog) * (1 - 0.75 * env.rain);
+  const fog = 1 - (1 - wallFog * (1 - 0.45 * (env.clear ?? 0))) * (1 - 0.75 * env.rain); // ridges.ts의 uClear 감쇠와 같다
   const r = env.rain;
   const day = env.dayFactor;
   const ch = (b: number, h: number, f: number): number =>

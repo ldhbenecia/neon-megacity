@@ -113,9 +113,9 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1405,
+        "blocks": 1459,
         "buildings": 5397,
-        "digest": "4671c9ae",
+        "digest": "b0c846c2",
         "roads": 1137,
         "slots": 3821,
       }
@@ -142,9 +142,21 @@ describe('layout v3: midtown relief', () => {
     const low = g.filter((b) => b.h < 25).length / g.length;
     expect(low).toBeGreaterThan(0.15);
     const means = LAYOUT.blocks
-      .filter((bl) => bl.zoneId === 'guro')
+      .filter((bl) => bl.zoneId === 'guro' && !bl.open)
       .map((bl) => bl.buildingIds.reduce((s, id) => s + B[id]!.h, 0) / bl.buildingIds.length);
     expect(Math.max(...means) / Math.min(...means)).toBeGreaterThan(4);
+  });
+});
+
+describe('open blocks', () => {
+  it('keeps blocks without buildings as open: true after the built ones', () => {
+    const first = LAYOUT.blocks.findIndex((bl) => bl.open);
+    expect(first).toBeGreaterThan(0);
+    LAYOUT.blocks.forEach((bl, i) => {
+      expect(bl.open === true, `block ${i}`).toBe(i >= first);
+      expect(bl.buildingIds.length === 0, `block ${i}`).toBe(i >= first);
+    });
+    expect(LAYOUT.blocks.some((bl) => bl.open && bl.zoneId === 'guro')).toBe(true);
   });
 });
 
