@@ -274,7 +274,7 @@ export function createSkyworks(
   const plazas = planPlazas(L);
   for (const p of plazas) {
     const b = L.blocks[p.block];
-    if (b) put(b.zoneId, b.x, b.z, (g) => emitPlaza(g, b, p));
+    if (b) put(b.x, b.z, (g) => emitPlaza(g, b, p));
   }
   const meshes: THREE.Mesh[] = [];
   for (const [cell, o] of byCell) {
