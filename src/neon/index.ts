@@ -97,7 +97,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const atlas = buildAtlas(catalog, ctx.renderer);
   disposables.push(atlas.texture);
   const street = planStreet(L, catalog, sidewalkH);
-  const P = placeSigns(L, faces, catalog, { reserved: street.flats.length });
+  const P = placeSigns(L, faces, catalog, { reserved: street.flats.length, sidewalkH });
 
   const flats = buildFlatSigns(shared, atlas.texture, catalog, [
     ...P.flats.filter((f) => !f.wash),
