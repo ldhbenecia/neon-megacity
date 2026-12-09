@@ -35,6 +35,7 @@ export interface DistrictZone {
   kind: DistrictKind;
   name: string;
   polygon: Vec2[]; // 윤곽. 분류는 zoneAt(정의 순서, 강둑 띠는 거리)이 하고 다각형은 겹칠 수 있다
+  gridBounds?: Vec2[]; // 격자 도로와 필지를 훑는 범위. 없으면 polygon
   gridAngle: number; // rad
   origin: Vec2; // 도로 교차점
   roadPitch: number; // m, 중심 간격(로컬 u, v)

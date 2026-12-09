@@ -80,7 +80,7 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
-import { WEST_EDGE_X } from '../src/city/districts';
+import { EAST_EDGE_X, EDGE_ZONE_IDS, WEST_EDGE_X } from '../src/city/districts';
 import { CORE_HALF_X } from '../src/city/constants';
 import { riverSweep } from '../src/city/generate';
 
@@ -113,11 +113,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1442,
-        "buildings": 5373,
-        "digest": "e101e2c6",
-        "roads": 1146,
-        "slots": 3612,
+        "blocks": 1405,
+        "buildings": 5397,
+        "digest": "9a76a4bc",
+        "roads": 1137,
+        "slots": 3821,
       }
     `);
   });
@@ -149,12 +149,27 @@ describe('layout v3: midtown relief', () => {
 });
 
 describe('layout v3: west extension', () => {
-  it('puts 강서 in the new west strip, south of the river', () => {
-    const gangseo = B.filter((b) => b.zoneId === 'gangseo');
-    expect(gangseo.length).toBeGreaterThan(30);
-    for (const b of gangseo) {
-      expect(b.x).toBeLessThan(WEST_EDGE_X + 1);
-      expect(isNorthOfRiver(b.x, b.z)).toBe(false);
+  it('fills the new strips south of the river with 마곡, 강서 and 고덕·천호 inside the map', () => {
+    for (const [id, west, min] of [
+      ['magok', true, 10],
+      ['gangseo', true, 6],
+      ['gangdong', false, 15],
+    ] as const) {
+      const zb = B.filter((b) => b.zoneId === id);
+      expect(zb.length, id).toBeGreaterThan(min);
+      for (const b of zb) {
+        if (west) expect(b.x).toBeLessThan(WEST_EDGE_X + 1);
+        else expect(b.x).toBeGreaterThan(EAST_EDGE_X - 150); // 강동은 옛 자리(x 1850..)도 덮는다
+        expect(Math.abs(b.x)).toBeLessThan(CITY.halfX);
+        expect(isNorthOfRiver(b.x, b.z)).toBe(false);
+      }
+    }
+    expect(B.some((b) => b.zoneId === 'botanic')).toBe(false);
+  });
+
+  it('ends the edge-zone roads at the map edge', () => {
+    for (const r of LAYOUT.roads.filter((x) => EDGE_ZONE_IDS.has(x.zoneId))) {
+      expect(Math.max(Math.abs(r.a.x), Math.abs(r.b.x))).toBeLessThan(CITY.halfX);
     }
   });
 
@@ -162,6 +177,8 @@ describe('layout v3: west extension', () => {
     expect(zoneAt(-2090, 1000).id).toBe(zoneAt(-1999, 1000).id);
     expect(zoneAt(2150, -1100).id).toBe(zoneAt(1999, -1100).id);
     expect(zoneAt(-2150, 1000).id).toBe('gangseo');
+    expect(zoneAt(2150, 1000).id).toBe('gangdong');
+    expect(zoneAt(2150, -1100).id).not.toBe('gangdong');
   });
 
   it('sweeps the old river range first, then the new ends', () => {

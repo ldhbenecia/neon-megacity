@@ -1,4 +1,4 @@
-import { zoneAt } from '../districts';
+import { EDGE_ZONE_IDS, zoneAt } from '../districts';
 import { onBridge } from '../highways';
 import { footprintObb, obbBounds, obbOverlap, type Obb } from '../math';
 import { HALF_X, HALF_Z, bankPoint, RIVER, parkWidthAt, riverFrame, surfaceHeight } from '../river';
@@ -12,6 +12,7 @@ import type {
   StreetSlot,
   Vec2,
 } from '../types';
+import { edgeFactor } from './drafts';
 import { zoneRng, buildableGround, inKeepout, riverSweep } from './ground';
 import type { LotsResult } from './lots';
 
@@ -111,5 +112,24 @@ export function buildSlots(
       a.zone.gridAngle,
     );
   }
+  edgeGreen(seed, add);
   return slots;
+}
+
+const GREEN_STEP = 16; // m
+
+// 확장한 끝 구역의 공원과 지도 끝 띠에 나무를 심는다. 기존 슬롯 난수와 따로 돌려 기존 배치를 건드리지 않는다
+function edgeGreen(seed: number, add: (kind: SlotKind, p: Vec2, rotY: number) => void): void {
+  const rng = zoneRng(seed, 'slots:edge');
+  for (let x = -HALF_X + GREEN_STEP / 2; x < HALF_X; x += GREEN_STEP) {
+    const f = edgeFactor(x);
+    if (f >= 1) continue;
+    for (let z = -HALF_Z + GREEN_STEP / 2; z < HALF_Z; z += GREEN_STEP) {
+      const p = { x: x + rng.range(-6, 6), z: z + rng.range(-6, 6) };
+      const zone = zoneAt(p.x, p.z);
+      if (!EDGE_ZONE_IDS.has(zone.id)) continue;
+      const want = zone.kind === 'park' ? 0.45 : 0.25 * (1 - f); // SEOUL.md 7.4 나무 수 한도
+      if (rng.chance(want)) add('tree', p, rng.range(0, Math.PI * 2));
+    }
+  }
 }

@@ -40,7 +40,7 @@ export function gridRange(zone: DistrictZone): { u0: number; u1: number; v0: num
   let u1 = -Infinity;
   let v0 = Infinity;
   let v1 = -Infinity;
-  for (const p of zone.polygon) {
+  for (const p of zone.gridBounds ?? zone.polygon) {
     const l = toLocal(p.x - zone.origin.x, p.z - zone.origin.z, zone.gridAngle);
     u0 = Math.min(u0, l.x);
     u1 = Math.max(u1, l.x);
