@@ -5,7 +5,7 @@ import { PATH_PARS, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import { toInstanced } from './geom';
 import { packPaths, type Path, type Vehicle } from './lanes';
-import { NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod';
+import { LOD_BAND, NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod';
 import {
   CAR_MODELS,
   FLYER_HULLS,
@@ -302,7 +302,16 @@ export function bodyMaterial(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nvarying vec3 vPaint;\nvarying float vGlass;',
+        '#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;',
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        // 경계 띠에서 두 단계가 서로 겹치지 않는 픽셀 디더로 바뀐다(먼 단계는 잡음을 뒤집어 남은 픽셀을 채움)
+        `#include <clipping_planes_fragment>
+        if (vKeep < 1.0) {
+          float lodN = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if ((uLod.x > 1.5 ? 1.0 - lodN : lodN) >= vKeep) discard;
+        }`,
       )
       .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, uGlass, vGlass);')
       .replace(
@@ -320,15 +329,17 @@ export function bodyMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\n${PATH_PARS}`,
+        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
       )
       .replace(
         '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
         `vec3 vP; vec3 vF; vec3 vR; float vFade;
         vehicleFrame(vP, vF, vR, vFade);
+        vKeep = 1.0;
         if (uLod.x > 0.5) {
-          float nearCam = step(distance(cameraPosition, vP), uLod.y);
-          vFade *= uLod.x < 1.5 ? nearCam : 1.0 - nearCam; // 0이면 한 점으로 모여 그려지지 않음
+          float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
+          vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
+          vFade *= step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
         }
         vPaint = iPaint;
         vGlass = aGlass;

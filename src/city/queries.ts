@@ -4,6 +4,7 @@ import {
   footprintObb,
   obbBounds,
   obbOverlap,
+  pointInPolygon,
   pointSegmentDistance,
   sideNormal,
   toLocal,
@@ -17,6 +18,7 @@ import type {
   BuildingFace,
   BuildingSpec,
   Layout,
+  Place,
   Ridge,
   Road,
   Side,
@@ -350,6 +352,11 @@ export function deckHeightAt(L: Layout, x: number, z: number): number | null {
     if (y !== null) take(y);
   }
   return best;
+}
+
+export function placeAt(L: Pick<Layout, 'places'>, x: number, z: number): Place | null {
+  for (const pl of L.places) if (pointInPolygon({ x, z }, pl.poly)) return pl;
+  return null;
 }
 
 // angle = atan2(z, x). 북쪽(-Z)이 가장 높다
