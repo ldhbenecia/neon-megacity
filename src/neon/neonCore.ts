@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { reducedMotion } from '../core/reducedMotion';
 import {
   buildingFaces,
-  deckHeightAt,
   highwayCurve,
   roadSurfaceY,
   type BuildingFace,
@@ -76,8 +75,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   const sidewalkH = api?.sidewalkHeight ?? SIDEWALK_FALLBACK;
   const roadY = api?.roadY ?? 0;
   const infra = ctx.infra;
-  const deckY = (x: number, z: number): number =>
-    (infra ? infra.deckHeightAt(x, z) : deckHeightAt(L, x, z)) ?? 0;
   // infra 곡선은 보이는 상판까지 잘려 있어 closed가 정확함
   const curveFor = (id: string): THREE.CatmullRomCurve3 | undefined => {
     const hw = L.highways.find((h) => h.id === id);
@@ -226,7 +223,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   const nozzles = ctx.infra?.fountainNozzles;
   const jets = nozzles
     ? fountainJetsFromNozzles(nozzles, L.river.waterY)
-    : fountainJets(L.bridges, L.river.waterY);
+    : infra
+      ? fountainJets(L.bridges, L.river.waterY)
+      : []; // infra 청크를 못 받으면 대교가 없으니 분수도 없다
   const fountains = buildFountains(shared, jets);
   disposables.push(fountains.geometry, fountains.material as THREE.Material);
   let drones: THREE.Mesh | null = null;
@@ -277,8 +276,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(streetMeshes.group);
   disposables.push(streetMeshes);
 
-  const paths: Path[] = [...groundPaths(L.roads, roadSurfaceY), ...bridgePaths(L.bridges, deckY)];
-  for (const hw of L.highways) {
+  const paths: Path[] = groundPaths(L.roads, roadSurfaceY);
+  if (infra) paths.push(...bridgePaths(L.bridges, (x, z) => infra.deckHeightAt(x, z) ?? 0)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
+  for (const hw of infra ? L.highways : []) {
     const s = curveSamples(hw.id);
     if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
   }
