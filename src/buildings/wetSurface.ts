@@ -3,7 +3,9 @@ import { PUDDLE_SIZE, puddleData } from './puddle';
 
 export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
 
-export const PUDDLE_DAY = { reflection: 0.6, roughness: 0.15, albedo: 0.25 } as const;
+// 낮 웅덩이는 하늘을 비춰 아스팔트보다 은은히 밝게: 알베도를 깎으면 위에서 볼 때 프레넬이 작아 검은 반점이 된다
+export const PUDDLE_DAY = { reflection: 2.2, roughness: 0.08, albedo: 0.8, grain: 0.1 } as const;
+const DAY_WET_GATE = [0.62, 0.95] as const; // 맑은 날도 wetness가 0.55(WETNESS.dry)라 낮 웅덩이는 실제 비에서만
 
 // data는 도시 워커가 미리 만든 puddleData를 넘겨받는 자리
 export function puddleTexture(
@@ -64,9 +66,13 @@ export function createWetMaterial(
         vec2 vdir = toCam / max(length(toCam), 1e-3);
         float pm = 0.0;
         for (int k = -2; k <= 2; k++) pm += texture2D(uPuddle, (vWXZ + vdir * float(k) * 0.9) / 32.0).r;
-        wPud = smoothstep(0.2, 0.85, pm / 5.0) * smoothstep(0.15, 0.6, uWet);
+        float gate = mix(smoothstep(${DAY_WET_GATE[0].toFixed(2)}, ${DAY_WET_GATE[1].toFixed(2)}, uWet), smoothstep(0.15, 0.6, uWet), uNight);
+        vec2 rw = mat2(0.8, -0.6, 0.6, 0.8) * vWXZ / 61.0;
+        float patchy = smoothstep(0.02, 0.15, texture2D(uPuddle, rw, 4.0).r); // 32 m 반복을 깨는 낮 전용 덩이
+        wPud = smoothstep(0.2, 0.85, pm / 5.0) * gate * mix(patchy, 1.0, uNight);
         wGrain = texture2D(uPuddle, vWXZ / 3.0).g;
-        diffuseColor.rgb *= (0.85 + 0.3 * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.45, uNight), wPud);`,
+        float gAmp = mix(${PUDDLE_DAY.grain.toFixed(2)}, 0.3, uNight);
+        diffuseColor.rgb *= (1.0 - 0.5 * gAmp + gAmp * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.45, uNight), wPud);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -79,11 +85,11 @@ export function createWetMaterial(
         '#include <lights_fragment_maps>',
         `#include <lights_fragment_maps>
         float rLum = dot(radiance, vec3(0.299, 0.587, 0.114));
-        radiance = mix(radiance, mix(vec3(rLum), radiance, 0.5), wPud);
+        radiance = mix(radiance, mix(vec3(rLum), radiance, 0.5), wPud * uNight);
         float pGain = mix(${PUDDLE_DAY.reflection.toFixed(2)}, 1.0 + ${PUDDLE_REFLECTION.toFixed(2)} * uWet, uNight);
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v4-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v5-${name}`;
   return m;
 }
