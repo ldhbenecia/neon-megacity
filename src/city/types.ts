@@ -394,6 +394,15 @@ export interface StreetSlot {
   seed: number;
 }
 
+export interface Lake {
+  id: 'seokchon-west' | 'seokchon-east';
+  name: string;
+  poly: Vec2[]; // 물가 윤곽, 위에서 볼 때 반시계, 닫는 점 없음
+  waterY: number; // 수면 절대 높이(m)
+  shoreW: number; // m, 다각형 바깥 산책로 띠. 도로, 건물, 슬롯이 없다
+  island?: Vec2[]; // 서호의 매직아일랜드
+}
+
 export interface Bounds {
   minX: number;
   maxX: number;
@@ -422,4 +431,5 @@ export interface Layout {
   skyLanes: SkyLane[];
   palaceWalls: PalaceWall[];
   palacePonds: Vec2[][]; // [0] 경회루 연못, [1] 향원정 연못
+  lakes: Lake[];
 }
