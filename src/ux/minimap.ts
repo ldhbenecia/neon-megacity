@@ -1,4 +1,4 @@
-import { CITY, LAYOUT, riverWidthAt, zoneAt } from '../city/layout';
+import { CITY, LAYOUT, riverWidthAt, zoneAt, type Bounds } from '../city/layout';
 import { MAJOR_KINDS, landmarkViews, type LandmarkView } from './presets';
 
 export interface MapTransform {
@@ -7,12 +7,22 @@ export interface MapTransform {
 }
 
 // 북쪽(-Z)이 위
-export function mapTransform(halfX: number, halfZ: number, w: number, h: number): MapTransform {
-  const sx = w / (halfX * 2);
-  const sz = h / (halfZ * 2);
+export function mapTransform(r: Bounds, w: number, h: number): MapTransform {
+  const sx = w / (r.maxX - r.minX);
+  const sz = h / (r.maxZ - r.minZ);
   return {
-    toMap: (x, z) => ({ px: (x + halfX) * sx, py: (z + halfZ) * sz }),
-    toWorld: (px, py) => ({ x: px / sx - halfX, z: py / sz - halfZ }),
+    toMap: (x, z) => ({ px: (x - r.minX) * sx, py: (z - r.minZ) * sz }),
+    toWorld: (px, py) => ({ x: px / sx + r.minX, z: py / sz + r.minZ }),
+  };
+}
+
+// 지도 범위 바깥까지 놓인 건물과 도로(강서 끝 줄, 북쪽 산자락)도 그린다
+export function mapRect(bounds: Bounds, halfX: number, halfZ: number): Bounds {
+  return {
+    minX: Math.min(bounds.minX, -halfX),
+    maxX: Math.max(bounds.maxX, halfX),
+    minZ: Math.min(bounds.minZ, -halfZ),
+    maxZ: Math.max(bounds.maxZ, halfZ),
   };
 }
 
@@ -28,10 +38,13 @@ export function createMinimap(
   onLandmark: (id: string) => void = () => {},
 ): Minimap {
   // resize 콜백에서 바꾸면 관찰 상자가 바뀌어 ResizeObserver가 무한 반복한다.
-  canvas.style.aspectRatio = `${CITY.halfX} / ${CITY.halfZ}`;
+  const rect = mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ);
+  const spanX = rect.maxX - rect.minX;
+  const spanZ = rect.maxZ - rect.minZ;
+  canvas.style.aspectRatio = `${spanX} / ${spanZ}`;
   const ctx = canvas.getContext('2d');
   const base = document.createElement('canvas');
-  let t = mapTransform(CITY.halfX, CITY.halfZ, 1, 1);
+  let t = mapTransform(rect, 1, 1);
   let cam = { x: NaN, z: NaN };
   let yaw: number | null = null; // 거의 수직으로 내려다보면 null
   let width = 0;
@@ -39,10 +52,10 @@ export function createMinimap(
 
   const drawBase = (): void => {
     const w = width;
-    const h = w * (CITY.halfZ / CITY.halfX);
+    const h = w * (spanZ / spanX);
     canvas.width = base.width = Math.round(w * dpr);
     canvas.height = base.height = Math.round(h * dpr);
-    t = mapTransform(CITY.halfX, CITY.halfZ, canvas.width, canvas.height);
+    t = mapTransform(rect, canvas.width, canvas.height);
     const g = base.getContext('2d');
     if (!g) return;
     g.clearRect(0, 0, base.width, base.height);
@@ -62,7 +75,7 @@ export function createMinimap(
       g.lineWidth = dpr;
       g.stroke();
     }
-    const scale = canvas.width / (CITY.halfX * 2);
+    const scale = canvas.width / spanX;
     g.strokeStyle = 'rgba(24, 66, 84, 0.95)';
     g.lineCap = 'round';
     const pts = LAYOUT.river.samples;
