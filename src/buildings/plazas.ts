@@ -310,10 +310,11 @@ function media(S: Site): void {
   const hex = hues[rng.int(0, 2)] ?? NEON.neonCyan.hex;
   const H = Math.min(16, 6 + Math.min(hw, hd) * 0.6);
   const form = rng.next();
+  const alt = hues[(hues.indexOf(hex) + 2) % 3] ?? NEON.neonAmber.hex;
   const dark = plain(PLAZA.plinth, 0.4);
   if (form < 0.4) {
     S.box(0, 0, 3.4, 0.6, 3.4, dark);
-    S.box(0, 0, 2.2, H, 2.2, glow(hex, 1.6), 0.6); // 발광 기둥 스크린
+    screen(S, 2.2, H, 0.6, hex, alt); // 테두리 있는 기둥 스크린
     S.box(0, 0, 2.6, 0.3, 2.6, dark, H + 0.6);
   } else if (form < 0.75) {
     const r = Math.min(H * 0.45, Math.min(hw, hd) * 0.8);
@@ -324,8 +325,9 @@ function media(S: Site): void {
     }
     S.box(0, 0, 0.6, 0.6, 0.6, dark);
   } else {
+    S.box(0, 0, 1.6, 0.4, 1.6, dark);
     S.box(0, 0, 0.5, H * 0.7, 0.5, dark);
-    S.box(0, 0, 4, 3, 4, glow(hex, 1.4), H * 0.7); // 떠 있는 스크린 큐브
+    screen(S, 4, 3.2, H * 0.7, hex, alt); // 떠 있는 스크린 큐브
   }
   const bol = glow(hues[(hues.indexOf(hex) + 1) % 3] ?? NEON.neonAmber.hex, 1.6);
   for (const [sx, sz] of [
@@ -339,6 +341,50 @@ function media(S: Site): void {
     if (Math.min(hw, hd) > 7) bench(S, sx * (hw * 0.55), sz * (hd * 0.55), hw > hd);
   }
   if (Math.min(hw, hd) > 10) for (const s of [-1, 1]) plant(S, s * hw * 0.75, -s * hd * 0.7);
+  if (Math.min(hw, hd) > 6)
+    for (const s of [-1, 1]) {
+      bench(S, s * 4, 0, false); // 조형물을 보는 벤치
+      bench(S, 0, s * 4, true);
+    }
+  const step = 9;
+  const long = across ? hw : hd;
+  for (let u = -long + 4; u <= long - 4; u += step)
+    for (const s of [-1, 1]) {
+      const v = s * (span - 1.5);
+      plant(S, across ? u : v, across ? v : u); // 긴 변 따라 보호대 있는 가로수
+    }
+}
+
+// 미디어 스크린: 어두운 몸체와 테두리, 네 면에 칸으로 나뉜 발광 패널. 한 줄은 면 전체를 잇는 흰 띠(티커)
+function screen(S: Site, w: number, h: number, y: number, hex: number, alt: number): void {
+  S.layer = 'far';
+  S.box(0, 0, w, h, w, plain(PLAZA.plinth, 0.4), y);
+  const rows = Math.min(6, Math.max(3, Math.round(h / 0.9))); // 먼 칸 메시 정점 예산 때문에 6줄까지
+  const cols = w >= 3 ? 2 : 1;
+  const gap = 0.18;
+  const rim = 0.28;
+  const rh = (h - 2 * rim - gap * (rows - 1)) / rows;
+  const face = w - 2 * rim;
+  const cw = (face - gap * (cols - 1)) / cols;
+  const tick = S.rng.int(0, rows - 1);
+  const o = w / 2 + 0.03;
+  for (let r = 0; r < rows; r++) {
+    const py = y + rim + r * (rh + gap);
+    for (let c = 0; c < cols; c++) {
+      const k = S.rng.next();
+      if (r === tick && c > 0) continue;
+      const span = r === tick ? face : cw;
+      const u = r === tick ? 0 : -face / 2 + cw / 2 + c * (cw + gap);
+      const st =
+        r === tick
+          ? glow(NEON.windowWarm.hex, 0.6)
+          : glow(c === 0 ? hex : alt, k < 0.2 ? 0.25 : 0.7 + 0.5 * k); // 꺼진 칸을 섞어 화면 내용처럼
+      S.box(o, u, 0.08, rh, span, st, py);
+      S.box(-o, -u, 0.08, rh, span, st, py);
+      S.box(u, o, span, rh, 0.08, st, py);
+      S.box(-u, -o, span, rh, 0.08, st, py);
+    }
+  }
 }
 
 // 장터 광장: 천막 노점 줄과 그 아래 따뜻한 불빛
