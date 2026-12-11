@@ -7,11 +7,8 @@ import type { Layout } from './types';
 
 // 도시 워커가 만들고, 워커가 실패하면 메인 스레드가 지연 청크로 불러 만든다. 둘 다 setLayout 뒤에 부른다
 export function terrainPrebuilt(layout: Layout): TerrainPrebuilt {
-  return {
-    ground: packGeometry(buildGround()),
-    channel: packGeometry(buildChannel()),
-    greenbelt: buildGreenbeltData(layout),
-  };
+  const greenbelt = buildGreenbeltData(layout);
+  return { ground: packGeometry(buildGround()), channel: packGeometry(buildChannel()), greenbelt };
 }
 
 export function buildingsPrebuilt(layout: Layout): BuildingsPrebuilt {
