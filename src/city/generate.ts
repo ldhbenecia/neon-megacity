@@ -26,6 +26,7 @@ import { seamBlocks } from './generator/seam';
 import { makeSkyLanes, buildingHash } from './generator/skyLanes';
 import { makeLandmarks, landmarkSites } from './generator/landmarks';
 import { makeLakes, splitLakeKeepout } from './generator/lakes';
+import { makePlaces } from './generator/places';
 
 export { MAX_SLENDER } from './generator/megaPlan';
 export { FLAT_GROUND, PALACE_FRONT_DEPTH, riverSweep } from './generator/ground';
@@ -142,6 +143,8 @@ export function generateLayout(seed = 2077): Layout {
   const seam = seamBlocks(buildings, highways, usedBlocks.length + openBlocks.length);
   const slots = buildSlots(seed, roads, buildings, bridges, alleys, keepout, seam);
 
+  const landmarks = makeLandmarks(buildings, sites);
+
   return {
     seed,
     extentX: EXTENT_X,
@@ -169,11 +172,12 @@ export function generateLayout(seed = 2077): Layout {
     islands: ISLANDS.map((i) => ({ ...i, polygon: i.polygon.map((p) => ({ ...p })) })),
     mountains: MOUNTAINS.map((m) => ({ ...m, peak: { ...m.peak } })),
     namedRoads,
-    landmarks: makeLandmarks(buildings, sites),
+    landmarks,
     skyLanes: makeSkyLanes(buildings, buildingHash(buildings)),
     palaceWalls: palaceWalls(roads.filter((r) => r.kind !== 'stair')),
     palacePonds: palacePonds(),
     lakes: makeLakes(sites),
+    places: makePlaces(landmarks),
   };
 }
 

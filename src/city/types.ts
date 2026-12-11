@@ -403,6 +403,13 @@ export interface Lake {
   island?: Vec2[]; // 서호의 매직아일랜드
 }
 
+export interface Place {
+  id: string;
+  name: string; // HUD와 카드에 구역명 대신 뜨는 표시 이름
+  landmark: LandmarkId;
+  poly: Vec2[];
+}
+
 export interface Bounds {
   minX: number;
   maxX: number;
@@ -432,4 +439,5 @@ export interface Layout {
   palaceWalls: PalaceWall[];
   palacePonds: Vec2[][]; // [0] 경회루 연못, [1] 향원정 연못
   lakes: Lake[];
+  places: Place[]; // 표시 전용: 배치에 영향이 없다
 }
