@@ -80,7 +80,15 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
-import { EAST_EDGE_X, EDGE_ZONE_IDS, TEHERAN, WEST_EDGE_X, zoneExact } from '../src/city/districts';
+import {
+  EAST_EDGE_X,
+  EDGE_ZONE_IDS,
+  GANGSEO_REACH,
+  TEHERAN,
+  WEST_EDGE_X,
+  edgeHalfX,
+  zoneExact,
+} from '../src/city/districts';
 import { CORE_HALF_X } from '../src/city/constants';
 import { riverSweep } from '../src/city/generate';
 
@@ -111,7 +119,7 @@ describe('layout bounds', () => {
         expect(p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ).toBe(true);
     }
     expect(b.minZ).toBeLessThan(-LAYOUT.extentZ / 2);
-    expect(b.maxX - b.minX).toBeLessThan(LAYOUT.extentX + 400);
+    expect(b.maxX - b.minX).toBeLessThan(LAYOUT.extentX + 500); // 강서는 지도 끝 너머로 GANGSEO_REACH만큼 더 짓는다
   });
 });
 
@@ -131,11 +139,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1502,
-        "buildings": 5371,
-        "digest": "c6d52e59",
-        "roads": 1156,
-        "slots": 4054,
+        "blocks": 1507,
+        "buildings": 5395,
+        "digest": "623aa903",
+        "roads": 1159,
+        "slots": 4182,
       }
     `);
   });
@@ -250,16 +258,20 @@ describe('layout v3: west extension', () => {
       for (const b of zb) {
         if (west) expect(b.x).toBeLessThan(WEST_EDGE_X + 1);
         else expect(b.x).toBeGreaterThan(EAST_EDGE_X - 150); // 강동은 옛 자리(x 1850..)도 덮는다
-        expect(Math.abs(b.x)).toBeLessThan(CITY.halfX);
+        expect(Math.abs(b.x)).toBeLessThan(edgeHalfX(id));
         expect(isNorthOfRiver(b.x, b.z)).toBe(false);
       }
     }
     expect(B.some((b) => b.zoneId === 'botanic')).toBe(false);
+    const beyond = B.filter((b) => b.zoneId === 'gangseo' && b.x < -CITY.halfX);
+    expect(beyond.length).toBeGreaterThan(20);
+    expect(Math.min(...beyond.map((b) => b.x))).toBeLessThan(-CITY.halfX - GANGSEO_REACH + 80);
+    expect(B.some((b) => b.zoneId === 'magok' && b.x < -CITY.halfX)).toBe(false);
   });
 
   it('ends the edge-zone roads at the map edge', () => {
     for (const r of LAYOUT.roads.filter((x) => EDGE_ZONE_IDS.has(x.zoneId))) {
-      expect(Math.max(Math.abs(r.a.x), Math.abs(r.b.x))).toBeLessThan(CITY.halfX);
+      expect(Math.max(Math.abs(r.a.x), Math.abs(r.b.x))).toBeLessThan(edgeHalfX(r.zoneId));
     }
   });
 
