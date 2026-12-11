@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { MOUNTAIN_RANGES, terrainHeight } from '../city/layout';
+import { LAYOUT, MOUNTAIN_RANGES, terrainHeight } from '../city/layout';
 import { groundRadius, groundAxes, groundVertex, groundWaterDistance, noise2 } from './shape';
 import { FOREST_START, groundColor, groundPalette, shadeValleys, tintRock } from './groundColor';
 import { canopyLift, forestMask, mastAt } from './forest';
+import { LAKE_HOLE, buildLakeShore, lakeDistance, lakeTouches } from './lake';
 
 const KEEP_DISTANCE = 6; // m, bankReach() 안이어야 둑을 따라 틈이 생기지 않는다
 const MOUNTAIN_CELL = 8; // 산지 셀 최대 변 길이(m)
@@ -88,6 +89,8 @@ export function buildGround(merge = true): THREE.BufferGeometry {
   const dist: number[] = [];
   const bare: number[] = []; // 수관을 올리기 전 높이, 골짜기 음영은 이것을 따른다
   const rim: number[] = [];
+  const hole: number[] = []; // 1 = 호수 물가 안쪽, 이 정점을 쓰는 셀은 뺀다
+  const lakes = LAYOUT.lakes;
   const tmp = new THREE.Color();
   const mask = forestMask();
   const mast = mastAt();
@@ -103,6 +106,7 @@ export function buildGround(merge = true): THREE.BufferGeometry {
     dist.push(groundWaterDistance(v.x, v.z));
     bare.push(v.y);
     rim.push(Math.hypot(x, z) > groundRadius() ? 1 : 0);
+    hole.push(lakes.length > 0 && lakeDistance(lakes, v.x, v.z) < LAKE_HOLE ? 1 : 0);
     return dist.length - 1;
   };
   for (let j = 0; j < nz; j++) {
@@ -112,11 +116,19 @@ export function buildGround(merge = true): THREE.BufferGeometry {
   const quad = (a: number, b: number, d: number, e: number): void => {
     const near = Math.min(dist[a] ?? 0, dist[b] ?? 0, dist[d] ?? 0, dist[e] ?? 0);
     if (near < KEEP_DISTANCE) return;
+    if ((hole[a] ?? 0) + (hole[b] ?? 0) + (hole[d] ?? 0) + (hole[e] ?? 0) > 0) return;
     if ((rim[a] ?? 0) + (rim[b] ?? 0) + (rim[d] ?? 0) + (rim[e] ?? 0) === 4) return;
     idx.push(a, d, b, b, d, e);
   };
   const cw = nx - 1;
   const split = mountainSplit(xs, zs);
+  // 호수 둘레 셀도 잘게 나눠 빠지는 구멍이 산책로 폭 안에 들게 한다
+  for (let j = 0; j < nz - 1 && lakes.length > 0; j++) {
+    for (let i = 0; i < cw; i++) {
+      const hit = lakeTouches(lakes, xs[i] ?? 0, xs[i + 1] ?? 0, zs[j] ?? 0, zs[j + 1] ?? 0, 0);
+      if (hit) split[j * cw + i] = 1;
+    }
+  }
   const isSplit = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < cw && j < nz - 1 && split[j * cw + i] === 1;
   // 나누지 않은 셀과 맞닿은 변의 정점은 두 모서리를 잇는 직선 위에 둬야 균열이 없다.
@@ -132,6 +144,7 @@ export function buildGround(merge = true): THREE.BufferGeometry {
     const d0 = dist[k0] ?? 0;
     dist.push(d0 + ((dist[k1] ?? 0) - d0) * t);
     rim.push(Math.max(rim[k0] ?? 0, rim[k1] ?? 0));
+    hole.push(Math.max(hole[k0] ?? 0, hole[k1] ?? 0));
     return dist.length - 1;
   };
   // 변 위 정점은 이웃 셀과 공유하므로 키를 아래쪽 셀 기준으로 맞춘다.
@@ -208,6 +221,7 @@ export function buildGround(merge = true): THREE.BufferGeometry {
   shadeValleys(g, bare); // 색과 법선은 전체 격자로 구한 뒤 평평한 묶음만 합친다
   tintRock(g, pal);
   if (!merge) {
+    if (lakes.length > 0) return withLakeShore(g);
     g.computeBoundingSphere();
     return g;
   }
@@ -232,8 +246,31 @@ export function buildGround(merge = true): THREE.BufferGeometry {
   }
   cells(merged.covered);
   g.setIndex(idx);
+  if (lakes.length > 0) return withLakeShore(g);
   g.computeBoundingSphere();
   return g;
+}
+
+function withLakeShore(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const shore = buildLakeShore(LAYOUT.lakes, (x, z) => groundVertex(x, z).y);
+  const join = (name: string, extra: number[]): THREE.Float32BufferAttribute => {
+    const a = g.getAttribute(name).array;
+    const out = new Float32Array(a.length + extra.length);
+    out.set(a);
+    out.set(extra, a.length);
+    return new THREE.Float32BufferAttribute(out, 3);
+  };
+  const base = g.getAttribute('position').count;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', join('position', shore.pos));
+  out.setAttribute('color', join('color', shore.col));
+  out.setAttribute('normal', join('normal', shore.nrm));
+  const idx = Array.from(g.getIndex()?.array ?? []);
+  for (const k of shore.idx) idx.push(base + k);
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  g.dispose();
+  return out;
 }
 
 export { buildChannel } from './channel';
