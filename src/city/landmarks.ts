@@ -144,9 +144,9 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'seokchon-lake',
     name: '석촌호수',
     kind: 'lake',
-    at: { x: 1700, z: 545 },
-    w: 170,
-    d: 60,
+    at: { x: 1650, z: 630 }, // 롯데월드타워 남쪽, 잠실로(z 570) 건너. 가운데 x 1650으로 송파대로가 지나 서호·동호로 나뉜다
+    w: 230,
+    d: 90,
     h: 0,
     rotY: 0,
     fallback: null,
