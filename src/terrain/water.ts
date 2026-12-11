@@ -64,7 +64,9 @@ if (vLake > 0.5 && uNight > 0.01) {
   float miss = length(vWaterXZ + d2 * s - uLakeCastle.xz);
   float r = hy < 12.0 ? 6.5 : (hy < 20.0 ? 2.7 : 3.3 * max(0.0, 1.0 - (hy - 20.0) / 9.0));
   float body = step(0.0, s) * step(0.0, hy) * step(hy, 29.0) * (1.0 - smoothstep(r - 0.5, r + 1.5, miss));
-  float glowH = 0.9 * exp(-max(hy, 0.0) / 4.0) + 0.7 * exp(-pow((hy - 9.5) / 1.2, 2.0)) + 0.9 * exp(-pow((hy - 15.5) / 1.0, 2.0)) + 0.12;
+  float b1 = (hy - 9.5) / 1.2;
+  float b2 = hy - 15.5;
+  float glowH = 0.9 * exp(-max(hy, 0.0) / 4.0) + 0.7 * exp(-b1 * b1) + 0.9 * exp(-b2 * b2) + 0.12; // pow(음수)는 NaN
   float castle = body * glowH * uLakeCastle.w;
   reflectedLight.indirectSpecular += ${vec3(LAKE_LAMP)} * uNight * (lamps * 0.04 + castle * 0.35);
 }
