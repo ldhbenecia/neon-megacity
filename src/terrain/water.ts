@@ -18,7 +18,7 @@ vec2 wGrad(vec2 p) {
 const WATER_NORMAL = /* glsl */ `
 #include <normal_fragment_maps>
 {
-  vec2 p = vWaterXZ * vec2(0.6, 1.0);
+  vec2 p = vWaterXZ * mix(vec2(0.6, 1.0), vec2(2.4), vLake); // 호수는 잔물결을 잘게
   float t = uTime;
   vec2 g = wGrad(p * 0.045 + vec2(t * 0.020, t * 0.006))
          + wGrad(p * 0.13 - vec2(t * 0.031, -t * 0.012)) * 0.55
@@ -32,12 +32,14 @@ const WATER_NORMAL = /* glsl */ `
   vec2 look = -vec2(viewMatrix[0][2], viewMatrix[2][2]);
   float aniso = smoothstep(20.0, 120.0, dist) * smoothstep(0.15, 0.45, length(look));
   g = mix(g, fwd * dot(g, fwd) * 1.6 + across * dot(g, across) * 0.3, aniso);
-  float strength = 0.22 / (1.0 + dist / 450.0);
+  float strength = 0.22 / (1.0 + dist / 450.0) * mix(1.0, 0.45, vLake);
   vec3 nW = normalize(vec3(-g.x * strength, 1.0, -g.y * strength));
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
 }
 `;
 
+const LAKE_WARM = [0.024, 0.015, 0.008] as const; // 선형, 블룸 문턱보다 훨씬 아래
+const vec3 = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
 const WATER_DAY_BODY = 0.05; // 낮 강물이 내는 지평선색 비율(선형)
 
 // 밤에는 달 하이라이트가 흰 반짝임으로 깨져 줄인다. 색조를 지키려 가장 밝은 채널 기준으로 자른다.
@@ -47,7 +49,7 @@ const WATER_LIGHT = /* glsl */ `
   vec3 ds = reflectedLight.directSpecular * mix(1.0, 0.2, uNight);
   float peak = max(max(ds.r, ds.g), max(ds.b, 1e-4));
   reflectedLight.directSpecular = ds * mix(1.0, min(1.0, 0.03 / peak), uNight);
-  reflectedLight.indirectSpecular *= mix(1.0, 2.0, uNight);
+  reflectedLight.indirectSpecular *= mix(1.0, 2.0, uNight) * mix(1.0, 0.3, vLake * uNight); // 작은 호수에서 환경맵 네온이 칠한 판처럼 번지지 않게
   {
     // 낮에는 환경맵의 네온 대신 하늘을 비춘다.
     float day = 1.0 - uNight;
@@ -74,9 +76,15 @@ const WATER_LIGHT = /* glsl */ `
     // 멀리서는 잔잔한 물결이 광선을 한 패널에 고정시켜 줄인다.
     float near = 1.0 - smoothstep(1400.0, 2600.0, length(look.xz) * length(vViewPosition));
     float fres = 0.02 + 0.98 * pow(max(1.0 - clamp(-look.y, 0.0, 1.0), 0.0), 5.0);
-    reflectedLight.indirectSpecular += city * steep * near * uNight * (0.6 + 8.0 * fres);
+    reflectedLight.indirectSpecular += city * steep * near * uNight * (0.6 + 8.0 * fres) * mix(1.0, 0.15, vLake);
   }
   #endif
+  {
+    // 작은 호수에는 먼 도시 패널 대신 물가 가로등과 성의 따뜻한 빛이 옅게 비친다
+    float nvL = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+    float frL = 0.02 + 0.98 * pow(max(1.0 - nvL, 0.0), 5.0);
+    reflectedLight.indirectSpecular += ${vec3(LAKE_WARM)} * vLake * uNight * (0.3 + 4.0 * frL);
+  }
 }
 `;
 
@@ -105,12 +113,18 @@ export function createWater(ripples = true, rim?: Rim): Water {
     shader.uniforms.uWaterHorizon = uHorizon;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
-      '#include <common>\nuniform float uNight;\nuniform vec3 uWaterZenith;\nuniform vec3 uWaterHorizon;',
+      '#include <common>\nuniform float uNight;\nuniform vec3 uWaterZenith;\nuniform vec3 uWaterHorizon;\nvarying float vLake;',
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       WATER_LIGHT,
     );
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aLake;\nvarying float vLake;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLake = aLake;');
     rim?.patchShader(shader);
     if (ripples) {
       shader.uniforms.uTime = uTime;
