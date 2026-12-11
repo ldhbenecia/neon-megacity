@@ -632,8 +632,8 @@ boot) and warns above 365 KB. Real savings come from code the first frame does n
 main-thread fallback for the city worker's geometry (`src/city/prebuild.ts`, shared with the
 worker) is a lazy chunk fetched only when the worker gave no data (retried once; a second failure
 shows the boot error screen as before, `awaitPrebuilt(name, LAYOUT)` in `main.ts`), and the
-building card text (`cardInfo.ts`) loads on the first selection. First load 381.9 → 378.6 KB
-(initial 316.5 → 312.5 KB) on main ebcfb36. Next: landmark forms as a lazy mesh group
+building card text (`cardInfo.ts`) loads on the first selection. First load 382.6 → 378.6 KB
+(initial 316.5 → 312.5 KB) on main ebcfb36, 385.5 → 381.3 KB on main b1e7ef8. Next: landmark forms as a lazy mesh group
 (hangang-lm, about −5 KB).
 
 ## Asset budget (external files)
