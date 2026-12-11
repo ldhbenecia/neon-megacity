@@ -14,6 +14,7 @@ export interface Path {
   fade: number;
   altitude?: readonly [number, number];
   arterial?: boolean; // 차량 상한에서도 간선은 유지
+  hidden?: number; // m, 열린 경로 끝 뒤에 차가 보이지 않게 달리는 길이(짧은 길의 횡단 빈틈, crossing.ts)
 }
 
 export interface Vehicle {
@@ -256,6 +257,7 @@ export function vehicleStreams(
   const out: Vehicle[] = [];
   const carry = { main: 0, side: 0 };
   paths.forEach((p, pi) => {
+    let groundSpeed = 0;
     for (const slot of laneSlots(p, hw)) {
       let count = perLane(p);
       const scale = p.kind !== 'ground' ? 1 : p.arterial ? mainScale : sideScale;
@@ -265,7 +267,9 @@ export function vehicleStreams(
         count = Math.floor(carry[key]);
         carry[key] -= count;
       }
-      const speed = rng.range(...SPEED_KMH[p.kind]) / 3.6 / p.length;
+      const drawn = rng.range(...SPEED_KMH[p.kind]) / 3.6 / p.length;
+      if (!groundSpeed) groundSpeed = drawn;
+      const speed = p.kind === 'ground' ? groundSpeed : drawn; // 지상은 경로마다 한 속도: 빈틈이 주기로 돌아온다(crossing.ts)
       const base = rng.next();
       const [amin, amax] = p.altitude ?? [80, 260];
       const lift = p.kind === 'flying' ? rng.range(amin, amax) - (p.points[0]?.y ?? 0) : 0;
@@ -300,6 +304,10 @@ export function packPaths(paths: readonly Path[], width: number): Float32Array {
   });
   return data;
 }
+
+// 한 바퀴(u 0..1)가 덮는 길이 / 보이는 길이
+export const pathLoop = (p: Pick<Path, 'closed' | 'hidden' | 'length'>): number =>
+  p.closed || !p.hidden ? 1 : (p.length + p.hidden) / Math.max(p.length, 1e-6);
 
 export function pathPoint(p: Path, u: number): Vec3 {
   const n = p.points.length;

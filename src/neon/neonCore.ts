@@ -26,6 +26,8 @@ import {
 import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
+import { crossingHalf } from '../buildings/roads';
+import { platoonCrossings, roadCrossings } from './crossing';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -285,8 +287,14 @@ export function init(ctx: Ctx): CityModuleInstance {
   paths.push(...skyPaths(L.skyLanes));
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
-  const vehicles = vehicleStreams(paths, L.highways);
-  const traffic = buildTraffic(shared, paths, vehicles, ctx.camera);
+  const streams = platoonCrossings(
+    paths,
+    vehicleStreams(paths, L.highways),
+    roadCrossings(L.roads, paths, crossingHalf),
+  );
+  const lanePaths = streams.paths;
+  const vehicles = streams.vehicles;
+  const traffic = buildTraffic(shared, lanePaths, vehicles, ctx.camera);
   group.add(traffic.group);
   disposables.push(traffic);
   let ribbons: THREE.Mesh | null = null;
