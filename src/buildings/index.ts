@@ -71,6 +71,20 @@ export function init(ctx: Ctx): CityModuleInstance {
   let skyworks: { dispose(): void } | null = null;
   let frames = 0;
   let disposed = false;
+  let lakeside: { dispose(): void } | null = null;
+  let lakesidePending = !ci && LAYOUT.lakes.length > 0; // 붙기 전에는 lod0Pending에 1을 더해 캡처가 기다린다
+  if (lakesidePending) {
+    import('./lakeside')
+      .then((m) => {
+        if (disposed) return;
+        lakeside = m.createLakeside(LAYOUT, group, facade);
+        ctx.requestShadowUpdate();
+      })
+      .catch(() => undefined) // 없어도 호수 수면과 산책로는 terrain이 그린다
+      .finally(() => {
+        lakesidePending = false;
+      });
+  }
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -99,7 +113,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
-    lod0Pending: lods.pending,
+    lod0Pending: () => lods.pending() + (lakesidePending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -138,6 +152,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uDigits.value.dispose();
       disposed = true;
       skyworks?.dispose();
+      lakeside?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();
