@@ -212,68 +212,57 @@ export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
   return g;
 }
 
-// 먼 단계: 바닥 없는 단위 상자(10 삼각형). 인스턴스 iDim(길이, 높이, 폭)을 곱한다
+// 먼 단계: 가까운 선체 단면을 줄인 바닥 없는 육각 기둥(18 삼각형), 위쪽 경사면은 유리.
+// 단위 차(길이·높이·폭 1)에 인스턴스 iDim(길이, 높이, 폭)을 곱한다
 export function farBoxGeometry(): THREE.BufferGeometry {
-  const x = 0.5;
-  const z = 0.5;
-  const y0 = 0.14;
-  const y1 = 1;
-  const faces: [number, number, number][][] = [
-    [
-      [-x, y1, -z],
-      [-x, y1, z],
-      [x, y1, z],
-      [x, y1, -z],
-    ], // 지붕
-    [
-      [x, y0, -z],
-      [x, y1, -z],
-      [x, y1, z],
-      [x, y0, z],
-    ], // 앞
-    [
-      [-x, y0, z],
-      [-x, y1, z],
-      [-x, y1, -z],
-      [-x, y0, -z],
-    ], // 뒤
-    [
-      [-x, y0, z],
-      [x, y0, z],
-      [x, y1, z],
-      [-x, y1, z],
-    ], // 왼쪽(+z)
-    [
-      [x, y0, -z],
-      [-x, y0, -z],
-      [-x, y1, -z],
-      [x, y1, -z],
-    ], // 오른쪽
+  const y0 = 0.14; // 선체 바닥 높이 비율(base / (base + hgt))
+  const yb = 0.59; // 옆면이 유리 경사로 꺾이는 높이
+  const section: readonly (readonly [z: number, y: number])[] = [
+    [0.5, y0],
+    [0.5, yb],
+    [0.36, 1],
+    [-0.36, 1],
+    [-0.5, yb],
+    [-0.5, y0],
   ];
+  const glassEdges = [1, 3];
   const pos: number[] = [];
   const nor: number[] = [];
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  for (const f of faces) {
-    const [p0, p1, p2, p3] = f as [
-      [number, number, number],
-      [number, number, number],
-      [number, number, number],
-      [number, number, number],
-    ];
-    a.fromArray(p0);
-    b.fromArray(p1).sub(a);
-    c.fromArray(p2).sub(a);
-    const n = b.cross(c).normalize();
-    for (const p of [p0, p1, p2, p0, p2, p3]) {
-      pos.push(...p);
+  const glass: number[] = [];
+  const center = new THREE.Vector3(0, 0.57, 0);
+  const n = new THREE.Vector3();
+  const e = new THREE.Vector3();
+  const m = new THREE.Vector3();
+  const tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, g: number): void => {
+    n.subVectors(q, p).cross(e.subVectors(r, p)).normalize();
+    m.copy(p).add(q).add(r).divideScalar(3).sub(center);
+    const pts = n.dot(m) < 0 ? [p, r, q] : [p, q, r];
+    if (n.dot(m) < 0) n.negate();
+    for (const v of pts) {
+      pos.push(v.x, v.y, v.z);
       nor.push(n.x, n.y, n.z);
+      glass.push(g);
     }
+  };
+  const ring = (x: number): THREE.Vector3[] => section.map(([z, y]) => new THREE.Vector3(x, y, z));
+  const back = ring(-0.5);
+  const front = ring(0.5);
+  for (let k = 0; k + 1 < section.length; k++) {
+    const g = glassEdges.includes(k) ? 1 : 0;
+    const a = back[k] as THREE.Vector3;
+    const b = front[k] as THREE.Vector3;
+    const c = front[k + 1] as THREE.Vector3;
+    const d = back[k + 1] as THREE.Vector3;
+    tri(a, b, c, g);
+    tri(a, c, d, g);
+  }
+  for (const r of [back, front]) {
+    for (let k = 1; k + 1 < r.length; k++)
+      tri(r[0] as THREE.Vector3, r[k] as THREE.Vector3, r[k + 1] as THREE.Vector3, 0);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
+  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
   return g;
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ADDITIVE_TAIL, COMMON_PARS, PATH_PARS, neonMaterial, type NeonUniforms } from './glsl';
 import { NEON } from '../core/palette';
 import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './wallSigns';
+import { LOD_BAND } from './vehicleLod';
 
 // 후광 지름 상한(화면 짧은 변 비율): 가까이 ≤ HALO_NEAR_M, 멀리 ≥ HALO_FAR_M
 export const HALO_SCREEN_NEAR = 0.1;
@@ -51,6 +52,7 @@ const VERTEX = /* glsl */ `
   ${HALO_DEFS}
   #define HALO_GROW_MAX_M 28.0
   #define DRONE_CYCLE ${DRONE_CYCLE.toFixed(1)}
+  #define VEH_LOD_BAND ${LOD_BAND.toFixed(1)}
   ${PATH_PARS}
   uniform float uMode;
   uniform vec3 uHead; uniform vec3 uTail; uniform vec3 uGlowA; uniform vec3 uGlowB;
@@ -177,7 +179,10 @@ const VERTEX = /* glsl */ `
       vehicleFrame(P, F, R, fade);
       vec3 lp = position * iDim + aAbs; // 차 불빛은 단위 차 기준
       float camP = distance(cameraPosition, P);
-      if (uVehNear > 0.0 ? camP > uVehNear : (uVehNear < 0.0 && camP < -uVehNear)) fade = 0.0;
+      if (uVehNear != 0.0) {
+        float farT = smoothstep(abs(uVehNear) - VEH_LOD_BAND, abs(uVehNear) + VEH_LOD_BAND, camP);
+        fade *= uVehNear > 0.0 ? 1.0 - farT : farT; // 차체 디더 띠와 같은 폭으로 밝기를 넘긴다
+      }
       vec3 world = P + F * lp.x + vec3(0.0, lp.y, 0.0) + R * lp.z;
       mvPosition = viewMatrix * vec4(world, 1.0);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), F);

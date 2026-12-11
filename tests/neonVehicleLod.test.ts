@@ -40,11 +40,15 @@ describe('vehicle distance levels', () => {
     expect(nearCars(list, [road], 0, cam, 250, list.length, 2)).toEqual([3, 4]);
   });
 
-  it('draws far cars as a 10-triangle box whose faces point outward', () => {
+  it('draws far cars as an 18-triangle hull with outward faces and a glass band', () => {
     const g = farBoxGeometry();
     const p = g.getAttribute('position');
     const n = g.getAttribute('normal');
-    expect(p.count / 3).toBe(10);
+    expect(p.count / 3).toBe(18);
+    const glass = g.getAttribute('aGlass');
+    let glassTris = 0;
+    for (let i = 0; i < p.count; i += 3) glassTris += glass.getX(i);
+    expect(glassTris).toBe(4);
     for (let i = 0; i < p.count; i += 3) {
       let cx = 0;
       let cy = 0;
