@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUT, buildingsInAabb, districtAt } from '../src/city/layout';
+import { LAYOUT, buildingsInAabb, districtAt, zoneAt } from '../src/city/layout';
+import { ZONE_STATIONS, nameEntrances } from '../src/buildings/stations';
+import { hasHangul, hasHanja } from '../src/neon/content';
 import { GeoBuilder } from '../src/buildings/builder';
 import {
+  busStopStations,
   densityOf,
   planStreetProps,
   streetProp,
@@ -47,5 +50,48 @@ describe('거리 소품', () => {
     const g = new GeoBuilder(0, 0);
     for (const p of props) streetProp(g, p);
     expect(g.vertexCount).toBeGreaterThan(0);
+  });
+
+  it('지하철 입구마다 구역의 실제 역 이름과 기둥 꼭대기 이름판 자리가 있다', () => {
+    const subs = props.filter((p) => p.kind === 'subway');
+    expect(subs.length).toBeGreaterThan(5);
+    const all = new Set(Object.values(ZONE_STATIONS).flat());
+    for (const p of subs) {
+      expect(p.station).toBeDefined();
+      const name = p.station ?? '';
+      expect(name.endsWith('역')).toBe(true);
+      expect(hasHangul(name) && !hasHanja(name)).toBe(true);
+      const own = ZONE_STATIONS[zoneAt(p.x, p.z).id];
+      if (own) expect(own).toContain(name);
+      else expect(all.has(name) || name === '여의나루역').toBe(true);
+      const s = p.sign!;
+      expect(Math.hypot(s.nx, s.nz)).toBeCloseTo(1, 6);
+      expect(s.y - p.y).toBeGreaterThan(2.2);
+      expect(Math.hypot(s.x - p.x, s.z - p.z)).toBeLessThan(4);
+    }
+    for (const p of props) if (p.kind !== 'subway') expect(p.station).toBeUndefined();
+    const zones = new Set(subs.map((p) => zoneAt(p.x, p.z).id));
+    for (const id of ['jongno', 'gangnam', 'yeouido', 'hongdae', 'jamsil', 'yongsan'])
+      expect(zones).toContain(id);
+  });
+
+  it('같은 구역의 입구는 서쪽부터 역 목록 순서로 이름을 받는다', () => {
+    const pts = [
+      { x: 900, z: 500 },
+      { x: 600, z: 560 },
+    ];
+    const id = zoneAt(600, 560).id;
+    if (zoneAt(900, 500).id !== id || !ZONE_STATIONS[id]) return;
+    const names = ZONE_STATIONS[id];
+    expect(nameEntrances(pts)).toEqual([names[1 % names.length], names[0]]);
+  });
+
+  it('버스 정류장마다 가까운 역 이름이 붙는다', () => {
+    const stops = busStopStations(LAYOUT);
+    expect(stops.length).toBe(LAYOUT.slots.filter((s) => s.kind === 'busStop').length);
+    for (const s of stops) {
+      expect(LAYOUT.slots[s.slot]?.kind).toBe('busStop');
+      expect(s.station.endsWith('역')).toBe(true);
+    }
   });
 });
