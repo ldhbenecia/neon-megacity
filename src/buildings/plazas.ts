@@ -87,11 +87,11 @@ function site(g: GeoBuilder, b: Block, seed: number, mode: Layer): Site {
   };
 }
 
-function plant(S: Site, lx: number, lz: number, dy = 0): void {
+function plant(S: Site, lx: number, lz: number, dy = 0, base = true): void {
   const seed = S.rng.int(0, 1e6);
   if (S.mode !== 'near') return;
   const p = S.at(lx, lz);
-  tree(S.g, { kind: 'tree', x: p.x, y: p.y + dy, z: p.z, rotY: S.b.rotY, seed });
+  tree(S.g, { kind: 'tree', x: p.x, y: p.y + dy, z: p.z, rotY: S.b.rotY, seed }, { base }); // 잔디와 화단 위 나무는 보호대 없이
 }
 
 function lamp(S: Site, lx: number, lz: number, hex: number = NEON.windowWarm.hex): void {
@@ -162,7 +162,7 @@ function park(S: Site): void {
       )
         continue;
       const inPond = big && Math.sign(jx) === -pq[0] && Math.sign(jz) === -pq[1];
-      if (rng.next() < keep && !inPond) plant(S, jx, jz);
+      if (rng.next() < keep && !inPond) plant(S, jx, jz, 0, !flat);
     }
   }
   if (play) playground(S, pq[0] * Math.min(hw / 2, 7), pq[1] * Math.min(hd / 2, 7));
@@ -232,7 +232,7 @@ function linear(S: Site): void {
   for (let u = -L + 3; u <= L - 3; u += step) {
     for (const sgn of [-1, 1]) {
       const [x, z] = P(u + rng.range(-1, 1), sgn * rowV);
-      plant(S, x, z);
+      plant(S, x, z, 0, false);
     }
   }
   nodes.forEach((u) => {
@@ -273,8 +273,8 @@ function sunken(S: Site): void {
       S.box(0, 0, 0.8, 2.5, 0.8, glow(NEON.neonCyan.hex, 1.2), 0.5);
     } else {
       S.box(0, 0, iw, 0.6, id, plain(TERRAIN_COLORS.park, 0.95));
-      plant(S, 0, 0, 0.6);
-      if (iw > 6) for (const s of [-1, 1]) plant(S, s * iw * 0.5, 0, 0.6);
+      plant(S, 0, 0, 0.6, false);
+      if (iw > 6) for (const s of [-1, 1]) plant(S, s * iw * 0.5, 0, 0.6, false);
     }
   }
   const n = Math.max(1, Math.floor((hw + hd) / 12));
@@ -283,7 +283,7 @@ function sunken(S: Site): void {
     const t = (i + 0.5) / n;
     for (const s of [-1, 1]) {
       S.box(-hw + 2 * hw * t, s * (hd - rim / 2), 2.2, 0.8, 2.2, stone, H);
-      plant(S, -hw + 2 * hw * t, s * (hd - rim / 2), H + 0.8);
+      plant(S, -hw + 2 * hw * t, s * (hd - rim / 2), H + 0.8, false);
     }
   }
 }
