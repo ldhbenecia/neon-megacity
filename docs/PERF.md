@@ -626,6 +626,16 @@ boot-parallel 43.7 → 65.8 KB (infra 21.3 KB), initial + boot 381.2 → 381.9 K
 --only="여의도 상공" --frames=30`, three runs each (the main runs came after, at a higher load):
 infra init 121–135 vs 128–193 ms, interactive 1822–2064 vs 2069–2872 ms; no stage got slower.
 
+**Update (manager): the target is the first load, initial + boot-parallel, ≤ 365 KB.** Moving code
+into a boot chunk only shifts bytes, so `npm run size` now prints a `first load` line (initial +
+boot) and warns above 365 KB. Real savings come from code the first frame does not run: the
+main-thread fallback for the city worker's geometry (`src/city/prebuild.ts`, shared with the
+worker) is a lazy chunk fetched only when the worker gave no data (retried once; a second failure
+shows the boot error screen as before, `awaitPrebuilt(name, LAYOUT)` in `main.ts`), and the
+building card text (`cardInfo.ts`) loads on the first selection. First load 382.6 → 378.6 KB
+(initial 316.5 → 312.5 KB) on main ebcfb36, 385.5 → 381.3 KB on main b1e7ef8. Next: landmark forms as a lazy mesh group
+(hangang-lm, about −5 KB).
+
 ## Asset budget (external files)
 
 External models, textures and fonts are allowed (CLAUDE.md): files under `public/assets/`, each

@@ -1,6 +1,6 @@
 // 앱 청크는 워커가 레이아웃을 만드는 동안 평가된다. 평가 중엔 어떤 모듈도 LAYOUT을 읽으면 안 된다.
 import { loadCity } from './city/loadLayout';
-import { providePrebuilt } from './core/prebuilt';
+import { provideFallback, providePrebuilt } from './core/prebuilt';
 import { CITY_SEED } from './city/seed';
 
 const app = import('./main'); // modulepreload로 이미 받는 중(vite.config.ts)
@@ -8,6 +8,11 @@ const city = loadCity(CITY_SEED);
 const layout = city.layout;
 providePrebuilt('terrain', city.terrain, city.layout);
 providePrebuilt('buildings', city.buildings, city.layout);
+// 워커가 지오메트리를 못 줄 때만 받는 청크. 네트워크가 아닌 이유(CSP, 구형 브라우저)로 실패한 워커를 대신한다
+const prebuild = (): Promise<typeof import('./city/prebuild')> =>
+  import('./city/prebuild').catch(() => import('./city/prebuild'));
+provideFallback('terrain', (l) => prebuild().then((m) => m.terrainPrebuilt(l)));
+provideFallback('buildings', (l) => prebuild().then((m) => m.buildingsPrebuilt(l)));
 app.catch(() => {}); // 워커가 도는 동안의 앱 실패가 unhandled rejection이 되지 않게
 
 layout

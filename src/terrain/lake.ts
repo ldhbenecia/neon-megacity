@@ -81,6 +81,12 @@ function outward(poly: readonly Vec2[]): Vec2[] {
   });
 }
 
+// 물가 윤곽을 바깥(물 반대쪽)으로 d m 민 고리
+export function offsetPolygon(poly: readonly Vec2[], d: number): Vec2[] {
+  const n = outward(poly);
+  return poly.map((p, i) => ({ x: p.x + (n[i] as Vec2).x * d, z: p.z + (n[i] as Vec2).z * d }));
+}
+
 export interface LakeShore {
   pos: number[];
   nrm: number[];

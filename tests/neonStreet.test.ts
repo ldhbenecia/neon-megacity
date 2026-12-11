@@ -9,6 +9,7 @@ import {
   packPaths,
   pathPoint,
   GROUND_CAP,
+  WIDE_CAP,
   resample,
   vehicleStreams,
   type Path,
@@ -103,7 +104,9 @@ describe('neon traffic lanes', () => {
   });
 
   it('stream sizes follow 6.2 (ground 4–12 per road km up to the cap, highway 25–45 per lane km)', () => {
-    const ground = vehicles.filter((v) => paths[v.path]!.kind === 'ground').length;
+    const ground = vehicles.filter(
+      (v) => paths[v.path]!.kind === 'ground' && !paths[v.path]!.lanes,
+    ).length;
     expect(ground).toBeLessThanOrEqual(GROUND_CAP);
     expect(ground / roadKm).toBeGreaterThanOrEqual(4);
     expect(ground / roadKm).toBeLessThanOrEqual(12);
@@ -123,14 +126,24 @@ describe('neon traffic lanes', () => {
 
   it('the ground cap also thins arterials when they alone exceed it', () => {
     const arterialLanes = vehicles.filter(
-      (v) => paths[v.path]!.kind === 'ground' && paths[v.path]!.arterial,
+      (v) => paths[v.path]!.kind === 'ground' && paths[v.path]!.arterial && !paths[v.path]!.lanes,
     ).length;
     const cap = Math.floor(arterialLanes / 2);
     const few = vehicleStreams(paths, LAYOUT.highways, { groundCap: cap });
-    const ground = few.filter((v) => paths[v.path]!.kind === 'ground');
+    const ground = few.filter((v) => paths[v.path]!.kind === 'ground' && !paths[v.path]!.lanes);
     expect(ground.length).toBeLessThanOrEqual(cap);
     expect(ground.length).toBeGreaterThan(cap * 0.8);
     expect(ground.every((v) => paths[v.path]!.arterial)).toBe(true);
+  });
+
+  it('wide boulevards get one lane per 3.3 m of half width and their own denser stream', () => {
+    const wide = paths.filter((p) => p.kind === 'ground' && p.lanes);
+    expect(wide.length).toBeGreaterThan(5);
+    const cars = vehicles.filter((v) => paths[v.path]!.lanes);
+    expect(cars.length).toBeLessThanOrEqual(WIDE_CAP);
+    const km = wide.reduce((n, p) => n + p.length * p.lanes! * 2, 0) / 1000;
+    expect(cars.length / km).toBeGreaterThanOrEqual(6); // 대/km/차로
+    for (const p of wide) expect(p.lanes).toBeGreaterThanOrEqual(2);
   });
 
   it('resample keeps endpoints and packPaths stores the sample count', () => {
