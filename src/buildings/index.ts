@@ -15,6 +15,8 @@ const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
 import { chunkGrid, lodDistancesFor } from './params';
 import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
 import { createRoadMarks } from './roadMarks';
+import { SIZE, planStreetProps } from './streetProps';
+import { GeoBuilder } from './builder';
 import { createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
@@ -81,7 +83,12 @@ export function init(ctx: Ctx): CityModuleInstance {
       .catch(() => undefined); // 없어도 도시는 그대로
     import('./streetVendors')
       .then((m) => {
-        if (!disposed) vendors = m.createStreetVendors(LAYOUT, group, facadeNear);
+        if (disposed) return;
+        const taken = planStreetProps(LAYOUT).map((p) => {
+          const [w, d] = SIZE[p.kind];
+          return { x: p.x, z: p.z, r: Math.hypot(w, d) / 2 };
+        });
+        vendors = m.createStreetVendors(LAYOUT, taken, group, facadeNear, GeoBuilder);
       })
       .catch(() => undefined);
   };

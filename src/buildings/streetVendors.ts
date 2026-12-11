@@ -1,14 +1,24 @@
 import * as THREE from 'three';
 import { NEON } from '../core/palette';
 import { createRng } from '../core/random';
-import { buildingsInAabb, zoneAt, type Layout } from '../city/layout';
-import { GeoBuilder } from './builder';
+import { buildingsInAabb, zoneAt, type Layout, type Road } from '../city/layout';
+import { closestSegmentT } from '../city/math';
+import { GridHash, segmentBounds } from '../city/spatial';
+import type { GeoBuilder, Style } from './builder';
 import { PROP_STREET as C } from './colors';
-import { SIDEWALK_H } from './roads';
-import { glow, plain } from './shapes';
-import { Local, SIZE, planStreetProps, streetPlacer, type StreetProp } from './streetProps';
+import { FACADE } from './params';
 
-// 첫 프레임 뒤에 불러오는 번화가 손수레 노점 줄. 앞 소품(planStreetProps)의 자리를 먼저 다 차지한 뒤 놓는다
+// 첫 프레임 뒤에 불러오는 번화가 손수레 노점 줄.
+// streetProps, shapes, roads, builder는 main 청크에만 있어서 여기서 부르면 초기 청크가 갈라져 커진다:
+// 필요한 것만 따로 두고 GeoBuilder와 기존 소품 자리는 index.ts가 넘긴다
+
+export interface Circle {
+  x: number;
+  z: number;
+  r: number;
+}
+
+const SIDEWALK_LIFT = 0.15; // m, roads.ts의 SIDEWALK_H와 같다(테스트가 확인)
 
 export interface VendorRow {
   x: number;
@@ -34,12 +44,47 @@ const GAP = 40; // m, 줄 사이 최소 거리
 const CHANCE = 0.5;
 const STALL_CLEAR = 7; // m, 네온 포장마차 천막과 떨어뜨림
 
-export function planVendors(L: Layout): VendorRow[] {
-  const { nearest, offRoads, free, claim } = streetPlacer(L);
-  for (const p of planStreetProps(L)) {
-    const [w, d] = SIZE[p.kind];
-    claim(p.x, p.z, Math.hypot(w, d) / 2);
-  }
+function placer(L: Layout) {
+  const roads = L.roads.filter((r) => r.kind !== 'stair');
+  const grid = new GridHash(32);
+  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 8)));
+  const taken = new GridHash(16);
+  const boxes: Circle[] = [];
+  const dist = (r: Road, x: number, z: number, t: number): number =>
+    Math.hypot(x - (r.a.x + (r.b.x - r.a.x) * t), z - (r.a.z + (r.b.z - r.a.z) * t));
+  const free = (x: number, z: number, r: number): boolean =>
+    taken.query({ minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r }).every((id) => {
+      const o = boxes[id];
+      return !o || Math.hypot(o.x - x, o.z - z) >= o.r + r;
+    });
+  const claim = (x: number, z: number, r: number): void => {
+    taken.insert(boxes.length, { minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r });
+    boxes.push({ x, z, r });
+  };
+  const nearest = (x: number, z: number): { r: Road; t: number } | null => {
+    let best: { r: Road; t: number; d: number } | null = null;
+    for (const id of grid.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
+      const r = roads[id];
+      if (!r) continue;
+      const t = closestSegmentT({ x, z }, r.a, r.b);
+      const d = dist(r, x, z, t);
+      if (!best || d < best.d) best = { r, t, d };
+    }
+    return best;
+  };
+  const offRoads = (x: number, z: number, pad: number): boolean =>
+    grid.query({ minX: x, minZ: z, maxX: x, maxZ: z }).every((id) => {
+      const r = roads[id];
+      return !r || dist(r, x, z, closestSegmentT({ x, z }, r.a, r.b)) > r.width / 2 + pad;
+    });
+  return { nearest, offRoads, free, claim };
+}
+
+// taken: 이미 선 거리 소품(planStreetProps)의 원. 그 자리를 먼저 차지한 뒤 놓는다
+export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
+  const { nearest, offRoads, free, claim } = placer(L);
+  for (const s of L.slots) claim(s.x, s.z, s.kind === 'busStop' ? 2.6 : 0.7);
+  for (const c of taken) claim(c.x, c.z, c.r);
   const stalls = L.slots.filter((s) => s.kind === 'pojangmacha');
   const out: VendorRow[] = [];
   for (const s of L.slots) {
@@ -86,7 +131,7 @@ export function planVendors(L: Layout): VendorRow[] {
     for (const q of spots) claim(q.x, q.z, r0);
     out.push({
       x: px,
-      y: s.y + SIDEWALK_H,
+      y: s.y + SIDEWALK_LIFT,
       z: pz,
       yaw: Math.atan2(nx, nz),
       carts: rng.int(3, 4),
@@ -97,8 +142,10 @@ export function planVendors(L: Layout): VendorRow[] {
 }
 
 export function emitVendorRow(g: GeoBuilder, row: VendorRow): void {
-  const p: StreetProp = { kind: 'bench', x: row.x, y: row.y, z: row.z, yaw: row.yaw, seed: 0 };
-  const L = new Local(g, p);
+  const c = Math.cos(row.yaw);
+  const sn = Math.sin(row.yaw);
+  const box = (lx: number, ly: number, lz: number, w: number, h: number, d: number, st: Style) =>
+    g.box(row.x + c * lx + sn * lz, row.y + ly, row.z - sn * lx + c * lz, w, h, d, row.yaw, st);
   const rng = createRng(row.seed);
   const metal = plain(C.metal, 0.4);
   const bodies = [C.cartSteel, C.cartRed, C.cartBlue];
@@ -108,21 +155,38 @@ export function emitVendorRow(g: GeoBuilder, row: VendorRow): void {
     const x = (k - (n - 1) / 2) * CART_GAP;
     const body = plain(bodies[rng.int(0, bodies.length - 1)] ?? C.cartSteel, 0.5);
     const tarp = tarps[rng.int(0, tarps.length - 1)] ?? C.tarpOrange;
-    L.box(x, 0.12, -0.2, 1.9, 0.86, 1.1, body);
-    L.box(x, 0.98, -0.2, 1.95, 0.05, 1.15, metal);
-    L.box(x, 1.03, -0.25, 1.5, 0.05, 0.8, glow(NEON.neonOrange.hex, 0.45)); // 철판, 떡볶이 판
-    L.box(x, 0.62, 0.36, 1.6, 0.3, 0.02, glow(NEON.neonAmber.hex, 1.1, true)); // 손님 쪽 진열 불빛
+    box(x, 0.12, -0.2, 1.9, 0.86, 1.1, body);
+    box(x, 0.98, -0.2, 1.95, 0.05, 1.15, metal);
+    box(x, 1.03, -0.25, 1.5, 0.05, 0.8, glow(NEON.neonOrange.hex, 0.45)); // 철판, 떡볶이 판
+    box(x, 0.62, 0.36, 1.6, 0.3, 0.02, glow(NEON.neonAmber.hex, 1.1, true)); // 손님 쪽 진열 불빛
     for (const sx of [-0.9, 0.9]) {
-      for (const sz of [-0.7, 0.55]) L.box(x + sx, 1.0, sz, 0.05, 1.32, 0.05, metal);
+      for (const sz of [-0.7, 0.55]) box(x + sx, 1.0, sz, 0.05, 1.32, 0.05, metal);
     }
-    L.box(x, 2.32, -0.08, 2.2, 0.06, 1.7, plain(tarp, 0.7));
-    L.box(x, 2.0, -0.92, 2.2, 0.32, 0.02, glow(tarp, 0.5)); // 차도 쪽 가림막: 안의 불빛이 비친다
-    L.box(x, 2.17, -0.1, 0.16, 0.12, 0.16, glow(NEON.neonAmber.hex, 2.2)); // 백열 전구
+    box(x, 2.32, -0.08, 2.2, 0.06, 1.7, plain(tarp, 0.7));
+    box(x, 2.0, -0.92, 2.2, 0.32, 0.02, glow(tarp, 0.5)); // 차도 쪽 가림막: 안의 불빛이 비친다
+    box(x, 2.17, -0.1, 0.16, 0.12, 0.16, glow(NEON.neonAmber.hex, 2.2)); // 백열 전구
     for (const sx of [-0.45, 0.45]) {
-      if (rng.chance(0.6)) L.box(x + sx, 0, 0.85, 0.3, 0.42, 0.3, plain(C.stool, 0.6));
+      if (rng.chance(0.6)) box(x + sx, 0, 0.85, 0.3, 0.42, 0.3, plain(C.stool, 0.6));
     }
   }
 }
+
+const style = (type: Style['type'], hex: number, param: number, storefront = false): Style => ({
+  type,
+  color: new THREE.Color(hex),
+  cellW: 3,
+  cellH: 3,
+  winW: 0,
+  winH: 0,
+  windowY: 0,
+  seed: 0,
+  lit: 1,
+  param,
+  storefront,
+});
+const plain = (hex: number, rough: number): Style => style(FACADE.plain, hex, rough);
+const glow = (hex: number, hdr: number, shop = false): Style =>
+  style(FACADE.emissive, hex, hdr, shop);
 
 const CELL = 200; // m
 
@@ -133,11 +197,13 @@ export interface StreetVendors {
 
 export function createStreetVendors(
   L: Layout,
+  taken: readonly Circle[],
   parent: THREE.Group,
   material: THREE.Material,
+  Builder: typeof GeoBuilder,
 ): StreetVendors {
   const cells = new Map<string, { x: number; z: number; rows: VendorRow[] }>();
-  for (const row of planVendors(L)) {
+  for (const row of planVendors(L, taken)) {
     const i = Math.floor(row.x / CELL);
     const k = Math.floor(row.z / CELL);
     const key = `${i},${k}`;
@@ -147,7 +213,7 @@ export function createStreetVendors(
   }
   const meshes: THREE.Mesh[] = [];
   for (const [key, c] of cells) {
-    const g = new GeoBuilder(c.x, c.z);
+    const g = new Builder(c.x, c.z);
     for (const row of c.rows) emitVendorRow(g, row);
     const geo = g.build();
     if (!geo) continue;
