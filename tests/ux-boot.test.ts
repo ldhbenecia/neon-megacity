@@ -174,7 +174,7 @@ describe('building card (8.3)', () => {
   });
 
   it('falls back from zone name to district kind to a generic label', () => {
-    const L = { districts: [{ ...LAYOUT.districts[0]!, id: 'z1', name: '여의도' }] };
+    const L = { districts: [{ ...LAYOUT.districts[0]!, id: 'z1', name: '여의도' }], places: [] };
     expect(zoneLabel(L, 'z1', 'megacore')).toBe('여의도');
     expect(zoneLabel(L, 'unknown', 'nightlife')).toBe(DISTRICT_KO.nightlife);
     expect(zoneLabel(L, 'unknown', 'spaceport')).toBe(DISTRICT_FALLBACK);

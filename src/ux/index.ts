@@ -7,7 +7,7 @@ import { reducedMotion } from '../core/reducedMotion';
 import { nextFrame } from './loader';
 import type { UserTier } from './quality';
 import { createPerf, type Perf } from './perf';
-import { riverSignedDistance, riversideHalfAt, zoneAt } from '../city/layout';
+import { LAYOUT, placeAt, riverSignedDistance, riversideHalfAt, zoneAt } from '../city/layout';
 import { startPose } from './presets';
 import { parseUxQuery } from './query';
 import type { Ui } from './ui';
@@ -140,7 +140,8 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
         const onRiver =
           zone.kind === 'riverside' &&
           Math.abs(riverSignedDistance(t.x, t.z)) <= riversideHalfAt(t.x);
-        hud.setDistrict(zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : '');
+        const place = placeAt(LAYOUT, t.x, t.z)?.name;
+        hud.setDistrict(place ?? (zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : ''));
         ui?.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
       }
       statsHooks?.afterUpdate();
