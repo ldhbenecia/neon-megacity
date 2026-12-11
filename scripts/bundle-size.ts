@@ -9,8 +9,8 @@ const TARGET_KB = 350;
 const LIMIT_KB = 400;
 // 워커(약 54 KB)는 three-lite 별칭이 깨져도 약 8 KB만 커져 크기 상한으로는 못 가른다.
 const WORKER_LIMIT_KB = 66;
-// 정적 참조는 없지만 부팅 때 바로 받아 init 전에 기다리는 청크(src/core/prebuilt.ts provideBootChunk)
-const BOOT_CHUNKS = ['neonCore'];
+// 정적 참조는 없지만 부팅 때 바로 받아 init 전에 기다리는 청크(src/core/prebuilt.ts provideBootChunk, main.ts의 infra)
+const BOOT_CHUNKS = ['neonCore', 'infra'];
 const THREE_CORE_MARKER = '__THREE__'; // three 진입 모듈(Three.Core.js)에만 있고 트리 셰이킹에도 남는 표식
 
 let files;
