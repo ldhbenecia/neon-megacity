@@ -180,7 +180,8 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     controls.update();
   };
 
-  const select = (id: number | null, fly = true): void => {
+  // framing: 랜드마크 칩처럼 정해 둔 시점. 없으면 지금 카메라 방위에서 가리지 않는 시점을 찾는다
+  const select = (id: number | null, fly = true, framing?: Pose): void => {
     const b = id === null ? undefined : LAYOUT.buildings[id];
     if (!b) {
       env.selectedBuilding = null;
@@ -194,7 +195,9 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     }
     hud.showCard(null);
     const whole = b.tags.landmark !== undefined; // 랜드마크는 전체 실루엣이 들어오게 물러선다
-    flyTo(frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () => hud.showCard(b));
+    flyTo(framing ?? frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () =>
+      hud.showCard(b),
+    );
   };
 
   let presetKey: number | null = null;
@@ -222,7 +225,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     presetKey = null;
     hud.toast(l.name);
     track('landmark_used', { landmark: l.name });
-    if (l.buildingId !== null) select(l.buildingId);
+    if (l.buildingId !== null) select(l.buildingId, true, l);
     else flyTo(l);
     return true;
   };

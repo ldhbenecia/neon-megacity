@@ -172,11 +172,14 @@ export function raycastSurface(o: Vec3, dir: Vec3, maxT = 6000): number | null {
   return null;
 }
 
+// 가까운 방위부터. 뒤쪽까지 돌아야 빽빽한 구역의 낮은 랜드마크(역사, 성문)가 보이는 자리를 찾는다
+export const BEARING_STEPS = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180] as const; // 도
+
 export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3, whole = false): Pose {
   const first = frameBuilding(b, camera, { whole });
   const candidates: Pose[] = [first];
   for (const elevation of [undefined, 35 * DEG, 50 * DEG, 65 * DEG]) {
-    for (const bearingOffset of [0, 30, -30, 60, -60, 90, -90].map((d) => d * DEG)) {
+    for (const bearingOffset of BEARING_STEPS.map((d) => d * DEG)) {
       if (elevation === undefined && bearingOffset === 0) continue;
       candidates.push(
         frameBuilding(b, camera, { bearingOffset, whole, ...(elevation ? { elevation } : {}) }),
