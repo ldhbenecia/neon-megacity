@@ -59,7 +59,7 @@ export function densityOf(d: DistrictKind): Density {
 
 const CHANCE: Record<Density, number> = { dense: 0.8, mid: 0.3, sparse: 0.08 };
 
-const SIZE: Record<PropKind, readonly [w: number, d: number]> = {
+export const SIZE: Record<PropKind, readonly [w: number, d: number]> = {
   subway: [3.2, 6],
   vending: [2.4, 0.9],
   kiosk: [0.8, 0.6],
