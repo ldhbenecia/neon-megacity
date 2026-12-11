@@ -12,9 +12,11 @@ import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
-import { chunkGrid } from './params';
+import { chunkGrid, lodDistancesFor } from './params';
 import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
+import { SIZE, planStreetProps } from './streetProps';
+import { GeoBuilder } from './builder';
 import { createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
@@ -69,6 +71,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
   const detail = ci ? null : createFacadeDetail(ctx, uniforms);
   let skyworks: { dispose(): void } | null = null;
+  let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
   let lakeside: { dispose(): void } | null = null;
@@ -93,6 +96,16 @@ export function init(ctx: Ctx): CityModuleInstance {
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined); // 없어도 도시는 그대로
+    import('./streetVendors')
+      .then((m) => {
+        if (disposed) return;
+        const taken = planStreetProps(LAYOUT).map((p) => {
+          const [w, d] = SIZE[p.kind];
+          return { x: p.x, z: p.z, r: Math.hypot(w, d) / 2 };
+        });
+        vendors = m.createStreetVendors(LAYOUT, taken, group, facadeNear, GeoBuilder);
+      })
+      .catch(() => undefined);
   };
   const info = {
     chunks: chunks.length,
@@ -140,6 +153,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
+      vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       street.marks.update(ctx.camera);
       info['LOD0 chunks'] = lods.lod0Count();
     },
@@ -152,6 +166,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uDigits.value.dispose();
       disposed = true;
       skyworks?.dispose();
+      vendors?.dispose();
       lakeside?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();

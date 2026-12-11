@@ -43,6 +43,13 @@ export const PROP_STREET = {
   subwayWall: 0x5a5e5c,
   subwayStep: 0x4a4c4c,
   glass: 0x2a3a40,
+  cartSteel: 0x8a8e8c,
+  cartRed: 0x7a2a24,
+  cartBlue: 0x2a4a6a,
+  tarpOrange: 0xd8641e,
+  tarpRed: 0xb02a22,
+  tarpBlue: 0x2a5a9a,
+  stool: 0xb8302a,
 } as const;
 
 export const FACADE_TINT = {
