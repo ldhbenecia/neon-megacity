@@ -11,7 +11,7 @@ import {
   toWorld,
   zoneAt,
 } from '../src/city/layout';
-import { CAMERA_FOV } from '../src/core/cameraPoses';
+import { CAMERA_FOV, CAMERA_PRESETS, type CameraPreset } from '../src/core/cameraPoses';
 import { CAMERA_LIMITS, cameraRing } from '../src/core/query';
 import { createRng } from '../src/core/random';
 import {
@@ -40,6 +40,7 @@ import {
   districtViews,
   landmarkViews,
   DEFAULT_PRESET,
+  camPose,
   rigPreset,
   rigPresets,
   startPose,
@@ -325,6 +326,29 @@ describe('camera ring', () => {
         JSON.stringify(p.position),
       ).toBeLessThanOrEqual(cameraRing());
     }
+  });
+});
+
+// 레이아웃이 다시 뽑혀도 고정 시점이 건물에 붙지 않게. 간판처럼 레이아웃에 없는 물체는 캡처로 본다
+describe('fixed views keep clear of buildings', () => {
+  const CLEAR = 3; // m
+  const views: [string, Pose][] = [
+    ...(Object.keys(CAMERA_PRESETS) as CameraPreset[]).map((k): [string, Pose] => [
+      `cam=${k}`,
+      camPose(k),
+    ]),
+    ...rigPresets().map((r): [string, Pose] => [`preset ${r.key}`, r]),
+    ...districtViews().map((d): [string, Pose] => [`district ${d.id}`, d]),
+    ...landmarkViews().map((l): [string, Pose] => [`landmark ${l.id}`, l]),
+  ];
+
+  it.each(views)('%s is not within 3 m of a building and sees 3 m ahead', (_name, v) => {
+    const p = v.position;
+    expect(resolveCollision(LAYOUT, p, CLEAR)).toBeNull();
+    const dir = { x: v.target.x - p.x, y: v.target.y - p.y, z: v.target.z - p.z };
+    const len = Math.hypot(dir.x, dir.y, dir.z);
+    const hit = raycastBuildings(LAYOUT, p, dir);
+    if (hit) expect(hit.t * len).toBeGreaterThan(CLEAR);
   });
 });
 
