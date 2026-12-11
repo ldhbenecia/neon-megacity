@@ -67,22 +67,22 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'sungnyemun',
     name: '숭례문',
     kind: 'cityGate',
-    at: { x: -395, z: -575 },
+    at: { x: -420, z: -608 }, // 세종대로 북쪽 가: 광화문에서 서울역 쪽으로 가는 길목, 서울역의 북동
     w: 26,
     d: 12,
     h: 14,
-    rotY: 0.6,
+    rotY: -1.0, // 문 통로(로컬 z)를 세종대로 방향에 맞춘다
     fallback: 'palaceHall',
   },
   {
     id: 'seoul-station',
     name: '서울역',
     kind: 'stationHall',
-    at: { x: -445, z: -525 },
+    at: { x: -530, z: -520 }, // 숭례문의 남서, 한강대로가 시작하는 갈림길 서쪽
     w: 50,
     d: 24,
     h: 22,
-    rotY: 0,
+    rotY: Math.PI / 2, // 정면(로컬 +z)이 동쪽 광장을 보고 긴 변이 남북
     fallback: 'lowOffice',
   },
   {
