@@ -80,7 +80,15 @@ import {
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
-import { EAST_EDGE_X, EDGE_ZONE_IDS, TEHERAN, WEST_EDGE_X, zoneExact } from '../src/city/districts';
+import {
+  EAST_EDGE_X,
+  EDGE_ZONE_IDS,
+  GANGSEO_REACH,
+  TEHERAN,
+  WEST_EDGE_X,
+  edgeHalfX,
+  zoneExact,
+} from '../src/city/districts';
 import { CORE_HALF_X } from '../src/city/constants';
 import { riverSweep } from '../src/city/generate';
 
@@ -96,6 +104,24 @@ function digest(L: typeof LAYOUT): string {
   );
   return hashString(json).toString(16);
 }
+
+describe('layout bounds', () => {
+  it('covers every building, road and block, past the camera extent', () => {
+    const b = LAYOUT.bounds;
+    for (const s of LAYOUT.buildings) {
+      expect(
+        s.x >= b.minX && s.x <= b.maxX && s.z >= b.minZ && s.z <= b.maxZ,
+        `building ${s.id}`,
+      ).toBe(true);
+    }
+    for (const r of LAYOUT.roads) {
+      for (const p of [r.a, r.b])
+        expect(p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ).toBe(true);
+    }
+    expect(b.minZ).toBeLessThan(-LAYOUT.extentZ / 2);
+    expect(b.maxX - b.minX).toBeLessThan(LAYOUT.extentX + 500); // 강서는 지도 끝 너머로 GANGSEO_REACH만큼 더 짓는다
+  });
+});
 
 describe('layout v3: determinism', () => {
   it('is deterministic for the default seed', () => {
@@ -114,10 +140,10 @@ describe('layout v3: determinism', () => {
     }).toMatchInlineSnapshot(`
       {
         "blocks": 1507,
-        "buildings": 5397,
-        "digest": "6ac9ed19",
-        "roads": 1137,
-        "slots": 4039,
+        "buildings": 5399,
+        "digest": "f3054fe",
+        "roads": 1160,
+        "slots": 4181,
       }
     `);
   });
@@ -232,16 +258,20 @@ describe('layout v3: west extension', () => {
       for (const b of zb) {
         if (west) expect(b.x).toBeLessThan(WEST_EDGE_X + 1);
         else expect(b.x).toBeGreaterThan(EAST_EDGE_X - 150); // 강동은 옛 자리(x 1850..)도 덮는다
-        expect(Math.abs(b.x)).toBeLessThan(CITY.halfX);
+        expect(Math.abs(b.x)).toBeLessThan(edgeHalfX(id));
         expect(isNorthOfRiver(b.x, b.z)).toBe(false);
       }
     }
     expect(B.some((b) => b.zoneId === 'botanic')).toBe(false);
+    const beyond = B.filter((b) => b.zoneId === 'gangseo' && b.x < -CITY.halfX);
+    expect(beyond.length).toBeGreaterThan(20);
+    expect(Math.min(...beyond.map((b) => b.x))).toBeLessThan(-CITY.halfX - GANGSEO_REACH + 80);
+    expect(B.some((b) => b.zoneId === 'magok' && b.x < -CITY.halfX)).toBe(false);
   });
 
   it('ends the edge-zone roads at the map edge', () => {
     for (const r of LAYOUT.roads.filter((x) => EDGE_ZONE_IDS.has(x.zoneId))) {
-      expect(Math.max(Math.abs(r.a.x), Math.abs(r.b.x))).toBeLessThan(CITY.halfX);
+      expect(Math.max(Math.abs(r.a.x), Math.abs(r.b.x))).toBeLessThan(edgeHalfX(r.zoneId));
     }
   });
 
@@ -315,7 +345,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(mega).toBeLessThanOrEqual(28);
   });
 
-  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 555 m and 여의도 430 m', () => {
+  it('puts the 600 m 용산 apex at the skyline peak, then 잠실 555 m and 여의도 파크원 380 m', () => {
     const sorted = [...B].sort((a, b) => b.h - a.h);
     const top = sorted[0]!;
     expect(top.h).toBe(600);
@@ -326,12 +356,14 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     expect(mark('jamsil-blade').h).toBe(555);
     expect(mark('jamsil-blade').archetype).toBe('taperTower');
     expect(sorted[1]!.tags.landmark).toBe('jamsil-blade');
-    expect(mark('yeouido-gold').h).toBe(430);
-    expect(mark('yeouido-gold').zoneId).toBe('yeouido');
+    expect(mark('yeouido-parc1').h).toBe(380);
+    expect(mark('yeouido-parc1').zoneId).toBe('yeouido');
+    expect(mark('yeouido-gold').h).toBe(250);
+    expect(mark('yeouido-gold').floors).toBe(63);
     for (const b of B.filter((x) => x.h >= MEGA_MIN_H)) expect(b.district).toBe('megacore');
     const ids = LAYOUT.landmarks.map((l) => l.id).sort();
     expect(ids).toEqual(
-      ['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-gold', 'yongsan-apex']
+      ['jamsil-blade', 'namsan-mast', 'palace', 'yeouido-parc1', 'yongsan-apex']
         .concat(LANDMARK_DEFS.map((d) => d.id))
         .sort(),
     );
@@ -342,7 +374,7 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
       B.filter((b) => b.zoneId === id && b.h >= lo && b.h < hi).length;
     expect(inZone('yongsan', 280, 599)).toBeGreaterThanOrEqual(5);
     expect(inZone('yongsan', 120, 280)).toBeGreaterThanOrEqual(12);
-    expect(inZone('yeouido', 300)).toBeGreaterThanOrEqual(5);
+    expect(inZone('yeouido', 300)).toBeGreaterThanOrEqual(4); // 금융가는 섬 동쪽 절반
     expect(inZone('yeouido', 120, 300)).toBeGreaterThanOrEqual(15);
     expect(inZone('jamsil', 150, 499)).toBeGreaterThanOrEqual(8);
     const apex = B.find((b) => b.tags.landmark === 'yongsan-apex')!;

@@ -1,6 +1,6 @@
 import type { Rng } from '../../core/random';
 import { corpFor, weighted } from '../archetypes';
-import { EDGE_ZONE_IDS, TEHERAN } from '../districts';
+import { EDGE_ZONE_IDS, TEHERAN, edgeHalfX } from '../districts';
 import { HALF_X, MEGA_MIN_H } from '../constants';
 import { clamp, pointSegmentDistance } from '../math';
 import { TALL_GROUND, TALL_H, terrainHeight } from '../river';
@@ -27,7 +27,7 @@ export interface Draft {
 const LANDMARK_ARCHETYPE: Partial<Record<LandmarkId, Archetype>> = {
   'yongsan-apex': 'setbackTower',
   'jamsil-blade': 'taperTower',
-  'yeouido-gold': 'setbackTower',
+  'yeouido-parc1': 'setbackTower',
   'namsan-mast': 'cylinderTower',
   palace: 'palaceHall',
 };
@@ -156,6 +156,7 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
       oz: 0,
       jitter: 0,
       landmark: def.id,
+      ...(def.corp ? { corp: def.corp } : {}),
     });
   }
   const lots = zoneLots.filter((l) => !l.landmark);
@@ -188,8 +189,8 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
 
 // 0이면 지도 끝 60 m 밖, 1이면 그보다 EDGE_FADE m 안쪽
 export const EDGE_FADE = 240;
-export function edgeFactor(x: number): number {
-  return clamp((HALF_X + 60 - Math.abs(x)) / EDGE_FADE, 0, 1);
+export function edgeFactor(x: number, half: number = HALF_X): number {
+  return clamp((half + 60 - Math.abs(x)) / EDGE_FADE, 0, 1);
 }
 
 // 확장한 끝 구역: 단지(블록)마다 층수 띠와 방향을 달리하고, 지도 끝으로 갈수록 낮추고 비워 안개에 묻히게 한다
@@ -197,6 +198,8 @@ function edgeFade(drafts: Draft[], zone: DistrictZone, rng: Rng): Draft[] {
   const apt = zone.kind === 'apartment';
   const band = new Map<number, { s: number; yaw: number }>();
   const out: Draft[] = [];
+  const half = edgeHalfX(zone.id);
+  const ragged = half > HALF_X; // 지도 끝 너머 줄은 블록마다 끝을 0/40/80 m 당겨 자로 자른 듯 끊기지 않게 한다
   for (const d of drafts) {
     let b = band.get(d.lot.blockId);
     if (!b) {
@@ -206,8 +209,9 @@ function edgeFade(drafts: Draft[], zone: DistrictZone, rng: Rng): Draft[] {
       };
       band.set(d.lot.blockId, b);
     }
-    const f = edgeFactor(d.lot.obb.x);
-    if (Math.abs(d.lot.obb.x) > HALF_X - 10) continue; // 경계 밖 필지는 비워 블록 판도 남기지 않는다
+    const f = edgeFactor(d.lot.obb.x, half);
+    const cut = ragged ? ((d.lot.blockId * 7) % 3) * 40 : 0;
+    if (Math.abs(d.lot.obb.x) > half - 10 - cut) continue; // 경계 밖 필지는 비워 블록 판도 남기지 않는다
     const lw = d.lot.obb.hw * 2;
     const ld = d.lot.obb.hd * 2;
     const s = fitScale(d.w, d.d, d.jitter + b.yaw, d.ox, d.oz, lw, ld);

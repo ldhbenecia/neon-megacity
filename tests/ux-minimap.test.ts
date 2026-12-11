@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { mapTransform } from '../src/ux/minimap';
+import { mapRect, mapTransform } from '../src/ux/minimap';
 
 describe('minimap transform', () => {
-  const t = mapTransform(2000, 1300, 400, 260);
+  const t = mapTransform({ minX: -2000, maxX: 2000, minZ: -1300, maxZ: 1300 }, 400, 260);
 
   it('puts the map corners on the canvas corners, north up', () => {
     expect(t.toMap(-2000, -1300)).toEqual({ px: 0, py: 0 });
@@ -21,5 +21,13 @@ describe('minimap transform', () => {
       expect(w.x).toBeCloseTo(x, 6);
       expect(w.z).toBeCloseTo(z, 6);
     }
+  });
+
+  it('maps an off-centre rect: the west strip past the old edge lands on the left border', () => {
+    const r = mapRect({ minX: -2412, maxX: 2100, minZ: -1760, maxZ: 1200 }, 2200, 1300);
+    expect(r).toEqual({ minX: -2412, maxX: 2200, minZ: -1760, maxZ: 1300 });
+    const m = mapTransform(r, 4612, 3060);
+    expect(m.toMap(-2412, -1760)).toEqual({ px: 0, py: 0 });
+    expect(m.toMap(2200, 1300)).toEqual({ px: 4612, py: 3060 });
   });
 });

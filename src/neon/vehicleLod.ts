@@ -1,0 +1,43 @@
+import { pathLoop, pathPoint, type Path, type Vehicle } from './lanes';
+
+export const NEAR_R = 90; // m, 이 안의 차만 새 모델과 라이트 바로 그린다
+export const LOD_BAND = 10; // m, NEAR_R 앞뒤로 두 단계가 디더로 섞이는 반폭
+export const NEAR_MARGIN = 30; // m, 목록을 고르는 사이 차와 카메라가 움직이는 여유
+export const NEAR_MAX = 240;
+
+// 셰이더 vehicleFrame과 같은 식(차선 옆 밀림은 여유로 덮는다)
+export function carPosition(
+  v: Vehicle,
+  p: Path,
+  time: number,
+): { x: number; y: number; z: number } {
+  const t = v.u0 + v.speed * time;
+  const u = (t - Math.floor(t)) * pathLoop(p);
+  const q = pathPoint(p, v.dir > 0 ? u : 1 - u);
+  return { x: q.x, y: q.y + v.lift, z: q.z };
+}
+
+// list 앞 limit대 가운데 카메라에서 r 안인 차의 번호, 가까운 순으로 max대까지
+export function nearCars(
+  list: readonly Vehicle[],
+  paths: readonly Path[],
+  time: number,
+  cam: { x: number; y: number; z: number },
+  r: number,
+  limit: number,
+  max: number,
+): number[] {
+  const hits: { i: number; d: number }[] = [];
+  const r2 = r * r;
+  const n = Math.min(limit, list.length);
+  for (let i = 0; i < n; i++) {
+    const v = list[i] as Vehicle;
+    const p = paths[v.path];
+    if (!p) continue;
+    const q = carPosition(v, p, time);
+    const d = (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2;
+    if (d < r2) hits.push({ i, d });
+  }
+  if (hits.length > max) hits.sort((a, b) => a.d - b.d).length = max;
+  return hits.map((h) => h.i).sort((a, b) => a - b);
+}

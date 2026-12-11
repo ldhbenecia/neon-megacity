@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { reducedMotion } from '../core/reducedMotion';
 import {
   buildingFaces,
-  deckHeightAt,
   highwayCurve,
   roadSurfaceY,
   type BuildingFace,
@@ -26,6 +25,8 @@ import {
 import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
+import { crossingHalf } from '../buildings/roads';
+import { platoonCrossings, roadCrossings } from './crossing';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -76,8 +77,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   const sidewalkH = api?.sidewalkHeight ?? SIDEWALK_FALLBACK;
   const roadY = api?.roadY ?? 0;
   const infra = ctx.infra;
-  const deckY = (x: number, z: number): number =>
-    (infra ? infra.deckHeightAt(x, z) : deckHeightAt(L, x, z)) ?? 0;
   // infra 곡선은 보이는 상판까지 잘려 있어 closed가 정확함
   const curveFor = (id: string): THREE.CatmullRomCurve3 | undefined => {
     const hw = L.highways.find((h) => h.id === id);
@@ -226,7 +225,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   const nozzles = ctx.infra?.fountainNozzles;
   const jets = nozzles
     ? fountainJetsFromNozzles(nozzles, L.river.waterY)
-    : fountainJets(L.bridges, L.river.waterY);
+    : infra
+      ? fountainJets(L.bridges, L.river.waterY)
+      : []; // infra 청크를 못 받으면 대교가 없으니 분수도 없다
   const fountains = buildFountains(shared, jets);
   disposables.push(fountains.geometry, fountains.material as THREE.Material);
   let drones: THREE.Mesh | null = null;
@@ -239,6 +240,15 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(drones);
     disposables.push(drones.geometry, drones.material as THREE.Material);
   });
+  let peds: import('./pedestrians').Pedestrians | null = null;
+  if (env.quality !== 'ci') {
+    void import('./pedestrians').then(({ buildPedestrians }) => {
+      if (disposed) return;
+      peds = buildPedestrians(shared, L);
+      group.add(peds.mesh);
+      disposables.push(peds);
+    });
+  }
   let skyHolos: THREE.Mesh | null = null;
   void import('./skyHolos').then(({ buildSkyHolos }) => {
     if (disposed) return;
@@ -268,16 +278,23 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(streetMeshes.group);
   disposables.push(streetMeshes);
 
-  const paths: Path[] = [...groundPaths(L.roads, roadSurfaceY), ...bridgePaths(L.bridges, deckY)];
-  for (const hw of L.highways) {
+  const paths: Path[] = groundPaths(L.roads, roadSurfaceY);
+  if (infra) paths.push(...bridgePaths(L.bridges, (x, z) => infra.deckHeightAt(x, z) ?? 0)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
+  for (const hw of infra ? L.highways : []) {
     const s = curveSamples(hw.id);
     if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
   }
   paths.push(...skyPaths(L.skyLanes));
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
-  const vehicles = vehicleStreams(paths, L.highways);
-  const traffic = buildTraffic(shared, paths, vehicles);
+  const streams = platoonCrossings(
+    paths,
+    vehicleStreams(paths, L.highways),
+    roadCrossings(L.roads, paths, crossingHalf),
+  );
+  const lanePaths = streams.paths;
+  const vehicles = streams.vehicles;
+  const traffic = buildTraffic(shared, lanePaths, vehicles, ctx.camera);
   group.add(traffic.group);
   disposables.push(traffic);
   let ribbons: THREE.Mesh | null = null;
@@ -372,6 +389,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
+      peds?.update(ctx.camera.position, env);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);
     },

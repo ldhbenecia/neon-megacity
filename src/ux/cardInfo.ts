@@ -1,4 +1,4 @@
-import { LAYOUT, type BuildingSpec, type Layout } from '../city/layout';
+import { LAYOUT, placeAt, type BuildingSpec, type Layout } from '../city/layout';
 
 // 문자열 키: 새 레이아웃이 ux보다 먼저 아키타입이나 종류를 추가할 수 있다.
 export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
@@ -67,6 +67,7 @@ export const LANDMARK_KO: Readonly<Record<string, string>> = {
   'jamsil-stadium': '경기장',
   'yongsan-apex': '초고층 업무',
   'yeouido-gold': '초고층 업무',
+  'yeouido-parc1': '초고층 업무',
   'jamsil-blade': '초고층 전망탑',
 };
 
@@ -94,8 +95,13 @@ export interface CardInfo {
   archetype: string;
 }
 
-export function buildingCard(b: BuildingSpec, L: Pick<Layout, 'districts'> = LAYOUT): CardInfo {
-  const zone = zoneLabel(L, b.zoneId, b.district);
+export function buildingCard(
+  b: BuildingSpec,
+  L: Pick<Layout, 'districts' | 'places'> = LAYOUT,
+): CardInfo {
+  const place = placeAt(L, b.x, b.z);
+  const zone =
+    place && place.landmark !== b.tags.landmark ? place.name : zoneLabel(L, b.zoneId, b.district);
   const sub: string[] = [];
   if (b.tags.corp) sub.push(b.tags.corp);
   if (b.tags.complex) sub.push(b.tags.dong ? `${b.tags.complex} ${b.tags.dong}동` : b.tags.complex);

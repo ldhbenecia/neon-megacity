@@ -25,8 +25,25 @@ export function providePrebuilt<K extends keyof Prebuilt>(
   );
 }
 
-export function awaitPrebuilt(module: string): Promise<unknown> {
-  return pending.get(module) ?? Promise.resolve();
+// 워커가 데이터를 주지 못했을 때 메인 스레드에서 만드는 함수(지연 청크). LAYOUT이 공개된 뒤 부른다
+const fallbacks = new Map<string, (layout: Layout) => Promise<unknown>>();
+
+export function provideFallback<K extends keyof Prebuilt>(
+  module: K,
+  build: (layout: Layout) => Promise<Prebuilt[K]>,
+): void {
+  fallbacks.set(module, build);
+}
+
+// layout을 주면 데이터가 없을 때 대체 함수로 만든다. 대체도 실패하면 거부되어 부팅이 오류 화면으로 간다
+export function awaitPrebuilt(module: string, layout?: Layout): Promise<unknown> {
+  const wait = pending.get(module) ?? Promise.resolve();
+  const build = fallbacks.get(module);
+  if (!build || !layout) return wait;
+  return wait.then(async () => {
+    if (ready.get(module)?.layout === layout) return;
+    ready.set(module, { value: await build(layout), layout });
+  });
 }
 
 // 항목은 한 번만, 그 항목을 만든 레이아웃에만 준다. 두 번째 init은 직접 만든다

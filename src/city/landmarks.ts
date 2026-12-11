@@ -12,6 +12,7 @@ export interface LandmarkDef {
   rotY: number;
   fallback: Archetype | null; // null: 건물이 아님(수상 시설 등)
   zone?: string;
+  corp?: string; // 기업 표기(고층 미디어는 영어로 바뀐다)
 }
 
 export const LANDMARK_DEFS: readonly LandmarkDef[] = [
@@ -19,13 +20,26 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'yeouido-assembly',
     name: '국회의사당',
     kind: 'domeHall',
-    at: { x: -1150, z: 300 },
-    w: 70,
-    d: 46,
+    at: { x: -1160, z: 200 }, // 섬 서쪽 끝(북쪽 강변 띠 때문에 좁다). 앞마당 포함 부지, 섬 축에 맞춰 돌린다
+    w: 90,
+    d: 70,
     h: 40,
-    rotY: 0,
+    rotY: -0.5,
     fallback: 'officeSlab',
+    zone: 'yeouido-west',
+  },
+  {
+    id: 'yeouido-gold',
+    name: '63빌딩',
+    kind: 'steppedSlab',
+    at: { x: -740, z: 540 }, // 섬 동쪽 끝 한강변. 실제 약 250 m, 63층
+    w: 54,
+    d: 32,
+    h: 250,
+    rotY: -0.5,
+    fallback: 'setbackTower',
     zone: 'yeouido',
+    corp: '한화',
   },
   {
     id: 'dongdaemun-plaza',
@@ -53,22 +67,22 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'sungnyemun',
     name: '숭례문',
     kind: 'cityGate',
-    at: { x: -395, z: -575 },
+    at: { x: -420, z: -608 }, // 세종대로 북쪽 가: 광화문에서 서울역 쪽으로 가는 길목, 서울역의 북동
     w: 26,
     d: 12,
     h: 14,
-    rotY: 0.6,
+    rotY: -1.0, // 문 통로(로컬 z)를 세종대로 방향에 맞춘다
     fallback: 'palaceHall',
   },
   {
     id: 'seoul-station',
     name: '서울역',
     kind: 'stationHall',
-    at: { x: -445, z: -525 },
+    at: { x: -530, z: -520 }, // 숭례문의 남서, 한강대로가 시작하는 갈림길 서쪽
     w: 50,
     d: 24,
     h: 22,
-    rotY: 0,
+    rotY: Math.PI / 2, // 정면(로컬 +z)이 동쪽 광장을 보고 긴 변이 남북
     fallback: 'lowOffice',
   },
   {
@@ -122,7 +136,7 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     at: { x: 25, z: 440 },
     w: 80,
     d: 30,
-    h: 14,
+    h: 18,
     rotY: 0,
     fallback: null,
   },
@@ -130,9 +144,9 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'seokchon-lake',
     name: '석촌호수',
     kind: 'lake',
-    at: { x: 1700, z: 545 },
-    w: 170,
-    d: 60,
+    at: { x: 1650, z: 630 }, // 롯데월드타워 남쪽, 잠실로(z 570) 건너. 가운데 x 1650으로 송파대로가 지나 서호·동호로 나뉜다
+    w: 230,
+    d: 90,
     h: 0,
     rotY: 0,
     fallback: null,

@@ -107,11 +107,8 @@ describe.each(SEEDS)('seed %i', (seed) => {
       band('yongsan', 280, 451),
       band('yongsan', 120, 251),
     ]).toEqual([1, 6, 16]);
-    expect([
-      band('yeouido', 430, 431),
-      band('yeouido', 300, 361),
-      band('yeouido', 120, 221),
-    ]).toEqual([1, 4, 18]);
+    expect([band('yeouido', 380, 381), band('yeouido', 280, 341)]).toEqual([1, 3]);
+    expect(band('yeouido', 120, 221)).toBeGreaterThanOrEqual(15); // 섬 동쪽 절반이 좁아 계획 16 중 하나가 빠지는 시드가 있다
     expect([band('jamsil', 555, 556), band('jamsil', 150, 301)]).toEqual([1, 10]);
     for (const id of ['yongsan', 'yeouido', 'jamsil']) {
       expect(band(id, 0, 120), `${id} podiums`).toBeGreaterThan(0);
@@ -156,7 +153,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       'apt-ichon': 5,
       'apt-banpo': 20,
       'apt-apgu': 7,
-      'apt-jamsil': 7,
+      'apt-jamsil': 4, // 잠실종합운동장 둘레 광장이 강변 슬래브 몇 동을 비운다
       'apt-gwangjin': 18,
     };
     for (const [id, n] of Object.entries(min)) expect(slabs(id), id).toBeGreaterThanOrEqual(n);
@@ -168,14 +165,16 @@ describe.each(SEEDS)('seed %i', (seed) => {
     const min: Record<string, number> = {
       mapo: 38,
       yongsan: 20,
-      yeouido: 28,
+      yeouido: 20, // 서쪽은 국회와 여의도공원이라 금융가는 동쪽 절반만
       jamsil: 22,
       // The 테헤란로 media slabs take the avenue frontage: fewer, larger towers.
       gangnam: 17,
       cheongdam: 20,
       hongdae: 60,
       itaewon: 140,
-      jongno: 230,
+      jongno: 200, // x 180 동쪽은 동대문
+      dongdaemun: 80,
+      sangam: 40,
       seongsu: 180,
       wangsimni: 160,
       seocho: 126,

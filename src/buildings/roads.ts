@@ -33,6 +33,13 @@ class FlatBuilder {
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
+  append(o: FlatBuilder): void {
+    const base = this.pos.length / 3;
+    this.pos.push(...o.pos);
+    this.col.push(...o.col);
+    this.nrm.push(...o.nrm);
+    for (const i of o.idx) this.idx.push(base + i);
+  }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -45,6 +52,51 @@ class FlatBuilder {
 }
 
 const isHill = (r: Road): boolean => r.district === 'hillside';
+
+export const MARK_CELL = 150; // m, 차선 점선과 횡단보도를 가까이서만 그리는 칸
+const CELL_SPAN = 512;
+
+export function markCell(x: number, z: number): number {
+  const i = Math.floor(x / MARK_CELL) + CELL_SPAN / 2;
+  const j = Math.floor(z / MARK_CELL) + CELL_SPAN / 2;
+  return i * CELL_SPAN + j;
+}
+
+export function markCellOrigin(code: number): { x: number; z: number } {
+  return {
+    x: (Math.floor(code / CELL_SPAN) - CELL_SPAN / 2) * MARK_CELL,
+    z: ((code % CELL_SPAN) - CELL_SPAN / 2) * MARK_CELL,
+  };
+}
+
+// 그룹 materialIndex: 0은 늘 그리는 바탕, 1 + 2 × 칸 + (먼 대체면 1)
+export const markGroup = (cell: number, far: boolean): number => 1 + cell * 2 + (far ? 1 : 0);
+
+class MarkSink {
+  private cells = new Map<number, [near: FlatBuilder, far: FlatBuilder]>();
+  at(x: number, z: number): [FlatBuilder, FlatBuilder] {
+    const c = markCell(x, z);
+    let b = this.cells.get(c);
+    if (!b) {
+      b = [new FlatBuilder(), new FlatBuilder()];
+      this.cells.set(c, b);
+    }
+    return b;
+  }
+  appendTo(B: FlatBuilder, groups: [number, number, number][]): void {
+    for (const [cell, pair] of [...this.cells].sort((a, b) => a[0] - b[0])) {
+      pair.forEach((b, k) => {
+        const start = B.idx.length;
+        B.append(b);
+        if (B.idx.length > start)
+          groups.push([start, B.idx.length - start, markGroup(cell, k === 1)]);
+      });
+    }
+  }
+}
+
+const mixHex = (a: number, b: number, t: number): number =>
+  new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
 export const TERRAIN_STEP = 3; // m
 
@@ -173,6 +225,9 @@ function strip(
 
 export function buildRoads(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
+  const marks = new MarkSink();
+  const zebraFar = mixHex(ROAD.asphalt, ROAD.markWhite, 0.5); // 0.6 m 줄, 1.2 m 간격
+  const dashFar = mixHex(ROAD.asphalt, ROAD.markWhite, 0.35); // 3 m 점선, 8~9 m 간격
   const roads = L.roads.filter((r) => r.kind !== 'stair');
   const crossBounds = (r: Road): Bounds =>
     segmentBounds(r.a, r.b, 0.03 * Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) + 1);
@@ -213,29 +268,56 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         if (!zebra || edge <= 0.01 || edge >= len - 0.01) continue;
         const z0 = edge + dir * 0.6;
         const z1 = edge + dir * 3.6;
+        const [s0, s1] = [Math.min(z0, z1), Math.max(z0, z1)];
+        const t = (s0 + s1) / 2 / len;
+        const [near, far] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+        let last = -hw + 0.8;
         for (let l = -hw + 0.8; l < hw - 0.8; l += 1.2) {
-          strip(B, r, Math.min(z0, z1), Math.max(z0, z1), l, l + 0.6, lift, ROAD.markWhite);
+          strip(near, r, s0, s1, l, l + 0.6, lift, ROAD.markWhite);
+          last = l + 0.6;
         }
+        if (last > -hw + 0.8) strip(far, r, s0, s1, -hw + 0.8, last, lift, zebraFar);
       }
       const m0 = f0 + 4.5;
       const m1 = f1 - 4.5;
       if (m1 - m0 < 2) continue;
+      const dashes = (lane: number, step: number): void => {
+        let from = -1;
+        let to = -1;
+        let farB: FlatBuilder | null = null;
+        const flush = (): void => {
+          if (farB && to > from)
+            strip(farB, r, from, to, lane - 0.075, lane + 0.075, lift, dashFar);
+        };
+        for (let s = m0; s < m1 - 3; s += step) {
+          const t = (s + 1.5) / len;
+          const [near, far] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+          strip(near, r, s, s + 3, lane - 0.075, lane + 0.075, lift, ROAD.markWhite);
+          if (far !== farB) {
+            flush();
+            farB = far;
+            from = s;
+          }
+          to = s + 3;
+        }
+        flush();
+      };
       if (r.kind === 'arterial') {
         strip(B, r, m0, m1, -0.35, -0.2, lift, ROAD.markYellow);
         strip(B, r, m0, m1, 0.2, 0.35, lift, ROAD.markYellow);
-        for (const lane of [-hw / 2, hw / 2]) {
-          for (let s = m0; s < m1 - 3; s += 9)
-            strip(B, r, s, s + 3, lane - 0.075, lane + 0.075, lift, ROAD.markWhite);
-        }
+        for (const lane of [-hw / 2, hw / 2]) dashes(lane, 9);
       } else {
-        for (let s = m0; s < m1 - 3; s += 8)
-          strip(B, r, s, s + 3, -0.075, 0.075, lift, ROAD.markWhite);
+        dashes(0, 8);
       }
       strip(B, r, m0, m1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
       strip(B, r, m0, m1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
     }
   }
-  return B.build();
+  const groups: [number, number, number][] = [[0, B.idx.length, 0]];
+  marks.appendTo(B, groups);
+  const g = B.build();
+  for (const [start, count, m] of groups) g.addGroup(start, count, m);
+  return g;
 }
 
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {

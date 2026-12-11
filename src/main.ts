@@ -2,14 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CITY, LAYOUT } from './city/layout';
 import { postEnabled } from './core/gl';
-import { awaitPrebuilt } from './core/prebuilt';
+import { awaitPrebuilt, provideBootChunk } from './core/prebuilt';
 import { NIGHT } from './core/palette';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraFar, parseQuery } from './core/query';
 import type { CityModule, CityModuleInstance, CompileHook, Ctx, Env, Quality } from './core/types';
 import * as lighting from './lighting/index';
 import * as terrain from './terrain/index';
 import * as buildings from './buildings/index';
-import * as infra from './infra/index';
 import * as neon from './neon/index';
 import * as atmosphere from './atmosphere/index';
 import { startAnalytics, track } from './ux/analytics';
@@ -22,13 +21,33 @@ const START_TIME = 0.76; // ?time= 없으면 해 지기 직전(18:14)에서 시�
 
 const BOOT_WEIGHTS = { setup: 5, compile: 15, firstFrame: 3 } as const;
 
-const MODULES: readonly (readonly [name: string, weight: number, module: CityModule])[] = [
-  ['lighting', 8, lighting],
-  ['terrain', 8, terrain],
-  ['buildings', 30, buildings],
-  ['infra', 7, infra],
-  ['neon', 17, neon],
-  ['atmosphere', 7, atmosphere],
+// 첫 내려받기를 줄이려고 infra는 부팅 때 병렬로 받는 청크다. 두 번 실패하면 고가와 대교 없이 뜬다
+let infra: CityModule | null = null;
+provideBootChunk(
+  'infra',
+  import('./infra/index')
+    .catch(() => import('./infra/index'))
+    .then(
+      (m) => {
+        infra = m;
+      },
+      (err: unknown) => {
+        console.warn('infra: chunk failed to load twice, the city boots without infra', err);
+      },
+    ),
+);
+
+const MODULES: readonly (readonly [
+  name: string,
+  weight: number,
+  module: () => CityModule | null,
+])[] = [
+  ['lighting', 8, () => lighting],
+  ['terrain', 8, () => terrain],
+  ['buildings', 30, () => buildings],
+  ['infra', 7, () => infra],
+  ['neon', 17, () => neon],
+  ['atmosphere', 7, () => atmosphere],
 ];
 
 const query = parseQuery(window.location.search);
@@ -244,10 +263,12 @@ async function boot(): Promise<void> {
 
   // 순서가 중요하다: lighting이 env를 먼저 계산하고 나머지가 같은 프레임에 읽는다.
   const modules: (readonly [name: string, instance: CityModuleInstance])[] = [];
-  for (const [name, weight, mod] of MODULES) {
+  for (const [name, weight, get] of MODULES) {
     loader.stage(name, weight);
     await nextFrame();
-    await awaitPrebuilt(name); // 워커가 아직 만드는 중인 이 모듈 데이터(지형 형상)를 기다린다
+    await awaitPrebuilt(name, LAYOUT); // 워커가 아직 만드는 중인 이 모듈 데이터(지형 형상)나 부팅 청크를 기다린다
+    const mod = get();
+    if (!mod) continue;
     try {
       modules.push([name, mod.init(ctx)]);
     } catch (err) {

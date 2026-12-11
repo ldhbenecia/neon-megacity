@@ -149,6 +149,16 @@ const H = (min: number, max: number, tallShare = 0, tallMax = max): ZoneHeights 
 
 const yeouido = ISLANDS.find((i) => i.id === 'yeouido');
 if (!yeouido) throw new Error('yeouido island missing');
+// 실제처럼 서쪽 끝 국회, 가운데 남북 여의도공원 띠, 동쪽 절반 금융가와 동쪽 끝(한강변) 63빌딩
+const YEOUIDO_PARK = [-1050, -975] as const; // x
+export const YEOUIDO_PEAK: Vec2 = { x: -880, z: 400 }; // 파크원 자리: 공원 동쪽 여의대로 쪽
+// 섬 다각형은 북쪽 기슭(x 증가) 다음 남쪽 기슭(x 감소) 순서라 x로 잘라도 이어진다
+function islandSlice(x0: number, x1: number): Vec2[] {
+  const pts = (yeouido as NonNullable<typeof yeouido>).polygon;
+  const half = pts.length / 2;
+  const keep = (p: Vec2): boolean => p.x >= x0 && p.x <= x1;
+  return [...pts.slice(0, half).filter(keep), ...pts.slice(half).filter(keep)];
+}
 
 // 채움 구역은 분류에서 남는 자리를 받는 마지막 구역이라 다각형은 윤곽일 뿐이다: 강 중심선에서 잘라 제 쪽만 덮는다
 function fillHalf(side: Side): Vec2[] {
@@ -206,6 +216,22 @@ const DEFS: ZoneDef[] = [
     heights: H(0, 0),
     coverage: 0,
     litScale: 0,
+  },
+  {
+    id: 'dongdaemun',
+    kind: 'oldtown',
+    name: '동대문',
+    nameEn: 'DONGDAEMUN',
+    side: 'north',
+    polygon: rect(180, 440, -890, -580), // 흥인지문과 DDP. 종로 격자를 그대로 이어 쓴다
+    gridAngle: 0,
+    origin: { x: -190, z: -820 },
+    pitch: [48, 48],
+    roadWidth: 6,
+    roadKind: 'street',
+    heights: H(8, 30, 0.05, 70),
+    coverage: 0.55,
+    litScale: 0.5,
   },
   {
     id: 'jongno',
@@ -411,6 +437,22 @@ const DEFS: ZoneDef[] = [
     litScale: 1,
   },
   {
+    id: 'sangam',
+    kind: 'sangga',
+    name: '상암',
+    nameEn: 'SANGAM',
+    side: 'north',
+    polygon: rect(-1640, -1140, -1140, -660), // 서울월드컵경기장 둘레. 강북권 격자를 그대로 쓴다
+    gridAngle: -6 * DEG,
+    origin: { x: 0, z: -900 },
+    pitch: [72, 72],
+    roadWidth: 12,
+    roadKind: 'street',
+    heights: H(12, 40, 0.1, 60),
+    coverage: 0.5,
+    litScale: 1,
+  },
+  {
     id: 'fill-north',
     kind: 'sangga',
     name: '강북권',
@@ -428,14 +470,46 @@ const DEFS: ZoneDef[] = [
     litScale: 1,
   },
   {
+    id: 'yeouido-west',
+    kind: 'campus',
+    name: '여의도 국회',
+    nameEn: 'NATIONAL ASSEMBLY',
+    side: 'south',
+    polygon: islandSlice(-Infinity, YEOUIDO_PARK[0]),
+    gridAngle: riverAngle(-1150),
+    origin: { x: -1150, z: 165 },
+    pitch: [110, 110],
+    roadWidth: 14,
+    roadKind: 'street',
+    heights: H(10, 24, 0, 30),
+    coverage: 0.25,
+    litScale: 0.6,
+  },
+  {
+    id: 'yeouido-park',
+    kind: 'park',
+    name: '여의도공원',
+    nameEn: 'YEOUIDO PARK',
+    side: 'south',
+    polygon: islandSlice(YEOUIDO_PARK[0], YEOUIDO_PARK[1]),
+    gridAngle: 0,
+    origin: { x: (YEOUIDO_PARK[0] + YEOUIDO_PARK[1]) / 2, z: 300 },
+    pitch: [0, 0],
+    roadWidth: 0,
+    roadKind: 'alley',
+    heights: H(0, 0),
+    coverage: 0,
+    litScale: 0,
+  },
+  {
     id: 'yeouido',
     kind: 'megacore',
     name: '여의도',
     nameEn: 'YEOUIDO',
     side: 'south',
-    polygon: yeouido.polygon,
-    gridAngle: riverAngle(-930),
-    origin: riverOffset(-1090, riverWidthAt(-1090) / 2 + 170),
+    polygon: islandSlice(YEOUIDO_PARK[1], Infinity),
+    gridAngle: riverAngle(-760),
+    origin: YEOUIDO_PEAK,
     pitch: [420, 420],
     roadWidth: 24,
     roadKind: 'arterial',
@@ -712,6 +786,10 @@ const DEFS: ZoneDef[] = [
 // 넘어와 있어 그 너머를 맡고, 첫 격자 도로도 경계 안쪽에 둔다. 목록 순서대로 판정하고 마지막이 나머지를 받는다
 export const WEST_EDGE_X = -2120;
 export const EAST_EDGE_X = CORE_HALF_X;
+// 강서만 지도 끝 너머로 75 m 줄 셋을 더 짓는다: 끝 띠가 80 m뿐이라 얇아 보였다. 끝은 안개에 묻힌다
+export const GANGSEO_REACH = 210; // m
+export const edgeHalfX = (zoneId: string): number =>
+  zoneId === 'gangseo' ? HALF_X + GANGSEO_REACH : HALF_X;
 const OUT = HALF_X + 80; // 지도 밖으로 조금 더 채워 끝이 안개에 묻히게
 const EDGE = {
   side: 'south',
@@ -755,6 +833,7 @@ const WEST_DEFS: ZoneDef[] = [
     name: '강서',
     nameEn: 'GANGSEO',
     polygon: rect(-OUT, WEST_EDGE_X, 350, HALF_Z),
+    gridBounds: rect(-(HALF_X + GANGSEO_REACH), WEST_EDGE_X, 350, HALF_Z),
     origin: { x: -2127, z: 400 },
     pitch: [75, 215],
     heights: H(14, 65, 0.2, 80),

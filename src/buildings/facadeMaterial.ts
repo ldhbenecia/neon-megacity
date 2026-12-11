@@ -11,6 +11,7 @@ export interface FacadeUniforms {
   uSkyFill: { value: THREE.Color }; // 선형, 알베도에 곱함
   uPower: { value: number };
   uTime: { value: number };
+  uCycle: { value: number }; // s, 움직임 줄이기면 0에 멈춤
   uDigits: { value: THREE.Texture };
   uWinColors: { value: THREE.Color[] };
   uWhite: { value: THREE.Color };
@@ -54,6 +55,7 @@ export function createFacadeUniforms(): FacadeUniforms {
     uSkyFill: { value: new THREE.Color(0, 0, 0) },
     uPower: { value: 1 },
     uTime: { value: 0 },
+    uCycle: { value: 0 },
     uDigits: { value: digitAtlas() },
     uWinColors: {
       value: [
