@@ -1,6 +1,6 @@
 import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
-import type { BuildingSpec, Layout, Vec2 } from '../city/types';
+import type { BuildingSpec, Lake, Layout, Vec2 } from '../city/types';
 import {
   MAP_HALF_X,
   MAP_HALF_Z,
@@ -12,6 +12,7 @@ import {
   noise2,
   outsideMap,
 } from './shape';
+import { lakeDistance } from './lake';
 
 export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
@@ -136,7 +137,12 @@ export interface TreeSpot {
 }
 
 // 숲 비중이 높은 그린벨트에만 나무 무리를 둔다. 지면 반경 끝은 능선 발치라 비운다
-export function treeSpots(f: BeltField, radius: number, seed = 8801): TreeSpot[] {
+export function treeSpots(
+  f: BeltField,
+  radius: number,
+  seed = 8801,
+  lakes: readonly Lake[] = [],
+): TreeSpot[] {
   const rng = createRng(seed);
   const out: TreeSpot[] = [];
   const step = BELT.treeStep;
@@ -149,6 +155,7 @@ export function treeSpots(f: BeltField, radius: number, seed = 8801): TreeSpot[]
       const shade = rng.next();
       if (Math.hypot(px, pz) > radius - 120) continue;
       if (sampleBelt(f, px, pz, 0) < 0.35 || sampleBelt(f, px, pz, 2) < 0.55) continue;
+      if (lakes.some((l) => lakeDistance([l], px, pz) < l.shoreW + r)) continue; // 수관이 물과 산책로에 걸리지 않게
       out.push({ x: px, z: pz, r, h, shade });
     }
   }
@@ -230,12 +237,14 @@ export interface GreenbeltData {
 }
 
 // 레이아웃 워커에서 구워 넘긴다(메인 스레드 부팅 약 0.2 s 절약). 없으면 terrain이 직접 부른다
-export function buildGreenbeltData(layout: Pick<Layout, 'buildings' | 'districts'>): GreenbeltData {
+export function buildGreenbeltData(
+  layout: Pick<Layout, 'buildings' | 'districts'> & Partial<Pick<Layout, 'lakes'>>,
+): GreenbeltData {
   const radius = groundRadius();
   const parks = layout.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
   const field = buildBeltField(layout.buildings, parks, radius);
   const height = groundHeightAt();
-  const spots = treeSpots(field, radius);
+  const spots = treeSpots(field, radius, undefined, layout.lakes);
   const trees = new Float32Array(spots.length * TREE_STRIDE);
   spots.forEach((t, i) =>
     trees.set([t.x, height(t.x, t.z), t.z, t.r, t.h, t.shade], i * TREE_STRIDE),
