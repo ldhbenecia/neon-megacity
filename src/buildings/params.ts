@@ -3,6 +3,7 @@ import { createRng } from '../core/random';
 import { baseKindOf, isUnbuilt } from '../city/layout';
 import { sideNormal } from '../city/math';
 import { ZONES } from '../city/districts';
+import type { Bounds } from '../city/spatial';
 import type { Archetype, BuildingSpec, DistrictKind, Side } from '../city/types';
 import type { Quality } from '../core/types';
 
@@ -208,8 +209,15 @@ export interface ChunkGrid {
   size: number;
 }
 
-export function chunkGrid(layout: { extentX: number; extentZ: number }, size: number): ChunkGrid {
-  return { halfX: layout.extentX / 2, halfZ: layout.extentZ / 2, size };
+// 격자는 원점 대칭이라 LAYOUT.bounds의 먼 쪽까지 넓힌다. extent 밖 건물이 가장자리 칸으로 몰리면 LOD0이 안 붙는다
+export function chunkGrid(
+  layout: { extentX: number; extentZ: number; bounds?: Bounds },
+  size: number,
+): ChunkGrid {
+  const b = layout.bounds;
+  const hx = Math.max(layout.extentX / 2, b ? Math.max(-b.minX, b.maxX) : 0);
+  const hz = Math.max(layout.extentZ / 2, b ? Math.max(-b.minZ, b.maxZ) : 0);
+  return { halfX: hx, halfZ: hz, size };
 }
 
 export function chunkCount(half: number, size: number): number {
