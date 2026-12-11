@@ -266,7 +266,7 @@ async function boot(): Promise<void> {
   for (const [name, weight, get] of MODULES) {
     loader.stage(name, weight);
     await nextFrame();
-    await awaitPrebuilt(name); // 워커가 아직 만드는 중인 이 모듈 데이터(지형 형상)나 부팅 청크를 기다린다
+    await awaitPrebuilt(name, LAYOUT); // 워커가 아직 만드는 중인 이 모듈 데이터(지형 형상)나 부팅 청크를 기다린다
     const mod = get();
     if (!mod) continue;
     try {

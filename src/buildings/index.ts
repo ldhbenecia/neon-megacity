@@ -13,7 +13,7 @@ import { createFacadeDetail } from './facadeDetail';
 
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
 import { chunkGrid } from './params';
-import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
+import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
@@ -21,13 +21,14 @@ import { createChunkLods } from './chunkLod';
 
 function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const pre = takePrebuilt('buildings', LAYOUT);
-  const puddle = puddleTexture(LAYOUT.seed, pre?.puddle);
+  if (!pre) throw new Error('buildings: no prebuilt roads (main awaits awaitPrebuilt before init)');
+  const puddle = puddleTexture(LAYOUT.seed, pre.puddle);
   const wet = { value: 0.55 };
   const puddleNight = { value: 1 };
   const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
   const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
-  const roadGeo = pre ? unpackGeometry(pre.roads) : buildRoads(LAYOUT);
-  const walkGeo = pre ? unpackGeometry(pre.walks) : buildSidewalks(LAYOUT);
+  const roadGeo = unpackGeometry(pre.roads);
+  const walkGeo = unpackGeometry(pre.walks);
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
