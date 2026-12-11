@@ -1,4 +1,4 @@
-// 사용법: npm run build 뒤 npm run size. 첫 로드 JS gzip 목표 350 KB(경고), 상한 400 KB(실패).
+// 사용법: npm run build 뒤 npm run size. 초기 JS gzip 목표 350 KB(경고), 상한 400 KB(실패), 초기 + 부팅 병렬 목표 365 KB(경고).
 // 지연 청크는 보고만 하고 세지 않는다. 외부 에셋 예산(scripts/assets.ts)도 검사한다.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { bundleGzip } from './bundle';
 
 const TARGET_KB = 350;
 const LIMIT_KB = 400;
+const FIRST_LOAD_TARGET_KB = 365; // 첫 화면 전에 받는 JS(초기 + 부팅 병렬). 넘으면 경고만
 // 워커(약 54 KB)는 three-lite 별칭이 깨져도 약 8 KB만 커져 크기 상한으로는 못 가른다.
 const WORKER_LIMIT_KB = 66;
 // 정적 참조는 없지만 부팅 때 바로 받아 init 전에 기다리는 청크(src/core/prebuilt.ts provideBootChunk, main.ts의 infra)
@@ -34,6 +35,9 @@ console.log(
 console.log(
   `boot-parallel ${bootKb.toFixed(1)} KB gzip (fetched during boot, before power-on; initial + boot ${(initial + bootKb).toFixed(1)} KB)`,
 );
+console.log(
+  `first load ${(initial + bootKb).toFixed(1)} KB gzip = initial ${initial.toFixed(1)} + boot ${bootKb.toFixed(1)} (target ${FIRST_LOAD_TARGET_KB})`,
+);
 if (BOOT_CHUNKS.some((name) => ![...boot].some((f) => f.includes(`/${name}-`)))) {
   console.error(`boot chunk missing: expected ${BOOT_CHUNKS.join(', ')} in dist/assets`);
   process.exit(1);
@@ -60,6 +64,11 @@ if (readFileSync(join('dist', worker.file), 'utf8').includes(THREE_CORE_MARKER))
 if (worker.gzip / 1024 > WORKER_LIMIT_KB) {
   console.error(`city worker ${kb(worker.gzip)} KB gzip is over ${WORKER_LIMIT_KB} KB`);
   process.exit(1);
+}
+if (initial + bootKb > FIRST_LOAD_TARGET_KB) {
+  console.warn(
+    `::warning::first-load JS ${(initial + bootKb).toFixed(1)} KB gzip is over the ${FIRST_LOAD_TARGET_KB} KB target`,
+  );
 }
 if (initial > TARGET_KB) {
   console.warn(

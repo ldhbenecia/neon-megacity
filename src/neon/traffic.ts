@@ -4,7 +4,7 @@ import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import { toInstanced } from './geom';
-import { packPaths, type Path, type Vehicle } from './lanes';
+import { packPaths, pathLoop, type Path, type Vehicle } from './lanes';
 import { LOD_BAND, NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod';
 import {
   CAR_MODELS,
@@ -72,7 +72,7 @@ function pack(
     out.iPath.set(
       [
         v.path,
-        p.closed ? 1 : 0,
+        p.closed ? 1 : -pathLoop(p), // 음수: 열린 경로, 크기는 한 바퀴 / 보이는 길이
         Math.min(0.45, p.fade / Math.max(p.length, 1)),
         p.kind === 'flying' ? 1 : 0,
       ],

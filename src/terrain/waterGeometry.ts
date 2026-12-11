@@ -81,9 +81,12 @@ export function buildWaterGeometry(): THREE.BufferGeometry {
     );
   });
   for (const m of islandMoats()) appendFan(pos, idx, grow(m, MOAT_WATER_UNDER));
+  const river = pos.length / 3;
   for (const l of LAYOUT.lakes) appendFan(pos, idx, grow(l.poly, LAKE_WATER_UNDER), l.waterY);
+  const lake = new Uint8Array(pos.length / 3).fill(255, river); // 1 = 석촌호수: water.ts가 반사와 물결을 줄인다
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('aLake', new THREE.BufferAttribute(lake, 1, true));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
