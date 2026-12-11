@@ -12,7 +12,7 @@ import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
-import { chunkGrid } from './params';
+import { chunkGrid, lodDistancesFor } from './params';
 import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { createWetMaterial, puddleTexture } from './wetSurface';
@@ -68,6 +68,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
   const detail = ci ? null : createFacadeDetail(ctx, uniforms);
   let skyworks: { dispose(): void } | null = null;
+  let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
   const loadSkyworks = (): void => {
@@ -78,6 +79,11 @@ export function init(ctx: Ctx): CityModuleInstance {
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined); // 없어도 도시는 그대로
+    import('./streetVendors')
+      .then((m) => {
+        if (!disposed) vendors = m.createStreetVendors(LAYOUT, group, facadeNear);
+      })
+      .catch(() => undefined);
   };
   const info = {
     chunks: chunks.length,
@@ -125,6 +131,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
+      vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       street.marks.update(ctx.camera);
       info['LOD0 chunks'] = lods.lod0Count();
     },
@@ -137,6 +144,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uDigits.value.dispose();
       disposed = true;
       skyworks?.dispose();
+      vendors?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();

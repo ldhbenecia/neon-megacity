@@ -59,7 +59,7 @@ export function densityOf(d: DistrictKind): Density {
 
 const CHANCE: Record<Density, number> = { dense: 0.8, mid: 0.3, sparse: 0.08 };
 
-const SIZE: Record<PropKind, readonly [w: number, d: number]> = {
+export const SIZE: Record<PropKind, readonly [w: number, d: number]> = {
   subway: [3.2, 6],
   vending: [2.4, 0.9],
   kiosk: [0.8, 0.6],
@@ -134,26 +134,39 @@ export function busStopStations(L: Layout): BusStopStation[] {
   return out;
 }
 
-function computeStreetProps(L: Layout): StreetProp[] {
+export type Near = { r: Road; t: number; d: number };
+
+// 소품 배치 도구. 노점(streetVendors)도 같은 규칙으로 놓는다
+export function streetPlacer(L: Layout): {
+  nearest: (x: number, z: number) => Near | null;
+  offRoads: (x: number, z: number, pad: number) => boolean;
+  free: (x: number, z: number, r: number) => boolean;
+  claim: (x: number, z: number, r: number) => boolean;
+} {
   const roads = L.roads.filter((r) => r.kind !== 'stair');
   const grid = new GridHash(32);
   roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 8)));
   const taken = new GridHash(16);
   const boxes: { x: number; z: number; r: number }[] = [];
-  const claim = (x: number, z: number, r: number): boolean => {
+  const free = (x: number, z: number, r: number): boolean => {
     const b = { minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r };
     for (const id of taken.query(b)) {
       const o = boxes[id];
       if (o && Math.hypot(o.x - x, o.z - z) < o.r + r) return false;
     }
+    return true;
+  };
+  const claim = (x: number, z: number, r: number): boolean => {
+    if (!free(x, z, r)) return false;
+    const b = { minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r };
     taken.insert(boxes.length, b);
     boxes.push({ x, z, r });
     return true;
   };
   for (const s of L.slots) claim(s.x, s.z, s.kind === 'busStop' ? 2.6 : 0.7);
 
-  const nearest = (x: number, z: number): { r: Road; t: number; d: number } | null => {
-    let best: { r: Road; t: number; d: number } | null = null;
+  const nearest = (x: number, z: number): Near | null => {
+    let best: Near | null = null;
     for (const id of grid.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
       const r = roads[id];
       if (!r) continue;
@@ -171,7 +184,11 @@ function computeStreetProps(L: Layout): StreetProp[] {
       const d = Math.hypot(x - (r.a.x + (r.b.x - r.a.x) * t), z - (r.a.z + (r.b.z - r.a.z) * t));
       return d > r.width / 2 + pad;
     });
+  return { nearest, offRoads, free, claim };
+}
 
+function computeStreetProps(L: Layout): StreetProp[] {
+  const { nearest, offRoads, claim } = streetPlacer(L);
   const subways: { x: number; z: number }[] = [];
   const out: StreetProp[] = [];
   type Rng = ReturnType<typeof createRng>;
@@ -255,7 +272,7 @@ function computeStreetProps(L: Layout): StreetProp[] {
   return out;
 }
 
-class Local {
+export class Local {
   private c: number;
   private s: number;
   constructor(
