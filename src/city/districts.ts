@@ -786,6 +786,10 @@ const DEFS: ZoneDef[] = [
 // 넘어와 있어 그 너머를 맡고, 첫 격자 도로도 경계 안쪽에 둔다. 목록 순서대로 판정하고 마지막이 나머지를 받는다
 export const WEST_EDGE_X = -2120;
 export const EAST_EDGE_X = CORE_HALF_X;
+// 강서만 지도 끝 너머로 75 m 줄 셋을 더 짓는다: 끝 띠가 80 m뿐이라 얇아 보였다. 끝은 안개에 묻힌다
+export const GANGSEO_REACH = 210; // m
+export const edgeHalfX = (zoneId: string): number =>
+  zoneId === 'gangseo' ? HALF_X + GANGSEO_REACH : HALF_X;
 const OUT = HALF_X + 80; // 지도 밖으로 조금 더 채워 끝이 안개에 묻히게
 const EDGE = {
   side: 'south',
@@ -829,6 +833,7 @@ const WEST_DEFS: ZoneDef[] = [
     name: '강서',
     nameEn: 'GANGSEO',
     polygon: rect(-OUT, WEST_EDGE_X, 350, HALF_Z),
+    gridBounds: rect(-(HALF_X + GANGSEO_REACH), WEST_EDGE_X, 350, HALF_Z),
     origin: { x: -2127, z: 400 },
     pitch: [75, 215],
     heights: H(14, 65, 0.2, 80),

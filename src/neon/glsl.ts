@@ -80,7 +80,7 @@ vec3 pathAt(float row, float u) {
 }
 float wrapU(float u, float closed) { return closed > 0.5 ? fract(u) : clamp(u, 0.0, 1.0); }
 void vehicleFrame(out vec3 P, out vec3 F, out vec3 R, out float fade) {
-  float u = fract(iMotion.x + iMotion.y * uTime);
+  float u = fract(iMotion.x + iMotion.y * uTime) * max(-iPath.y, 1.0); // 1 넘는 구간은 끝 뒤에 숨는다
   float ff = iPath.z;
   fade = iPath.y > 0.5 ? 1.0 : smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);
   float uu = iMotion.z > 0.0 ? u : 1.0 - u;

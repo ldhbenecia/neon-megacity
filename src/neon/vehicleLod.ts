@@ -1,4 +1,4 @@
-import { pathPoint, type Path, type Vehicle } from './lanes';
+import { pathLoop, pathPoint, type Path, type Vehicle } from './lanes';
 
 export const NEAR_R = 90; // m, 이 안의 차만 새 모델과 라이트 바로 그린다
 export const LOD_BAND = 10; // m, NEAR_R 앞뒤로 두 단계가 디더로 섞이는 반폭
@@ -12,7 +12,7 @@ export function carPosition(
   time: number,
 ): { x: number; y: number; z: number } {
   const t = v.u0 + v.speed * time;
-  const u = t - Math.floor(t);
+  const u = (t - Math.floor(t)) * pathLoop(p);
   const q = pathPoint(p, v.dir > 0 ? u : 1 - u);
   return { x: q.x, y: q.y + v.lift, z: q.z };
 }

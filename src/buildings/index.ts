@@ -13,7 +13,7 @@ import { createFacadeDetail } from './facadeDetail';
 
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
 import { chunkGrid, lodDistancesFor } from './params';
-import { ROAD_Y, SIDEWALK_H, buildRoads, buildSidewalks } from './roads';
+import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { SIZE, planStreetProps } from './streetProps';
 import { GeoBuilder } from './builder';
@@ -23,13 +23,14 @@ import { createChunkLods } from './chunkLod';
 
 function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const pre = takePrebuilt('buildings', LAYOUT);
-  const puddle = puddleTexture(LAYOUT.seed, pre?.puddle);
+  if (!pre) throw new Error('buildings: no prebuilt roads (main awaits awaitPrebuilt before init)');
+  const puddle = puddleTexture(LAYOUT.seed, pre.puddle);
   const wet = { value: 0.55 };
   const puddleNight = { value: 1 };
   const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
   const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
-  const roadGeo = pre ? unpackGeometry(pre.roads) : buildRoads(LAYOUT);
-  const walkGeo = pre ? unpackGeometry(pre.walks) : buildSidewalks(LAYOUT);
+  const roadGeo = unpackGeometry(pre.roads);
+  const walkGeo = unpackGeometry(pre.walks);
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
@@ -73,6 +74,20 @@ export function init(ctx: Ctx): CityModuleInstance {
   let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
+  let lakeside: { dispose(): void } | null = null;
+  let lakesidePending = !ci && LAYOUT.lakes.length > 0; // 붙기 전에는 lod0Pending에 1을 더해 캡처가 기다린다
+  if (lakesidePending) {
+    import('./lakeside')
+      .then((m) => {
+        if (disposed) return;
+        lakeside = m.createLakeside(LAYOUT, group, facade);
+        ctx.requestShadowUpdate();
+      })
+      .catch(() => undefined) // 없어도 호수 수면과 산책로는 terrain이 그린다
+      .finally(() => {
+        lakesidePending = false;
+      });
+  }
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -111,7 +126,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
-    lod0Pending: lods.pending,
+    lod0Pending: () => lods.pending() + (lakesidePending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -152,6 +167,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposed = true;
       skyworks?.dispose();
       vendors?.dispose();
+      lakeside?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();
