@@ -3,6 +3,7 @@ import { createRng } from '../core/random';
 import { baseKindOf, isUnbuilt } from '../city/layout';
 import { sideNormal } from '../city/math';
 import { ZONES } from '../city/districts';
+import type { Bounds } from '../city/spatial';
 import type { Archetype, BuildingSpec, DistrictKind, Side } from '../city/types';
 import type { Quality } from '../core/types';
 
@@ -208,27 +209,14 @@ export interface ChunkGrid {
   size: number;
 }
 
-// 지도 확장으로 extent 밖에 놓인 건물과 블록도 제 칸을 갖도록 내용물 범위까지 넓힌다. 밖의 점은 가장자리 칸으로 몰려 LOD0이 안 붙는다
+// 격자는 원점 대칭이라 LAYOUT.bounds의 먼 쪽까지 넓힌다. extent 밖 건물이 가장자리 칸으로 몰리면 LOD0이 안 붙는다
 export function chunkGrid(
-  layout: {
-    extentX: number;
-    extentZ: number;
-    buildings?: readonly { x: number; z: number }[];
-    blocks?: readonly { x: number; z: number; w: number; d: number }[];
-  },
+  layout: { extentX: number; extentZ: number; bounds?: Bounds },
   size: number,
 ): ChunkGrid {
-  let hx = layout.extentX / 2;
-  let hz = layout.extentZ / 2;
-  for (const b of layout.buildings ?? []) {
-    hx = Math.max(hx, Math.abs(b.x) + 1);
-    hz = Math.max(hz, Math.abs(b.z) + 1);
-  }
-  for (const b of layout.blocks ?? []) {
-    const r = Math.hypot(b.w, b.d) / 2;
-    hx = Math.max(hx, Math.abs(b.x) + r);
-    hz = Math.max(hz, Math.abs(b.z) + r);
-  }
+  const b = layout.bounds;
+  const hx = Math.max(layout.extentX / 2, b ? Math.max(-b.minX, b.maxX) : 0);
+  const hz = Math.max(layout.extentZ / 2, b ? Math.max(-b.minZ, b.maxZ) : 0);
   return { halfX: hx, halfZ: hz, size };
 }
 
