@@ -14,6 +14,7 @@ export interface Path {
   fade: number;
   altitude?: readonly [number, number];
   arterial?: boolean; // 차량 상한에서도 간선은 유지
+  lanes?: number; // 지상 대로의 한 방향 차로 수(폭 WIDE_ROAD_M 이상)
   hidden?: number; // m, 열린 경로 끝 뒤에 차가 보이지 않게 달리는 길이(짧은 길의 횡단 빈틈, crossing.ts)
 }
 
@@ -28,6 +29,9 @@ export interface Vehicle {
 }
 
 export const LANE_W = 3.3;
+export const WIDE_ROAD_M = 30; // 테헤란로, 세종대로, 강남대로 같은 대로
+export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
+const WIDE_DENSITY = 10; // 대/km/차로
 
 export function resample(pts: readonly Vec3[], n: number): { points: Vec3[]; length: number } {
   const cum: number[] = [0];
@@ -93,6 +97,9 @@ export function groundPaths(
       kind: 'ground',
       fade: 10,
       arterial: r.kind === 'arterial',
+      ...(r.width >= WIDE_ROAD_M
+        ? { lanes: Math.min(5, Math.max(2, Math.floor((r.width / 2 - 2) / LANE_W))) }
+        : {}),
     });
   }
   return out;
@@ -211,6 +218,8 @@ export function laneSlots(
     ([1, -1] as const).flatMap((dir) => offs.map((lane) => ({ dir, lane })));
   if (p.kind === 'flying') return both([0]);
   if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
+  if (p.kind === 'ground' && p.lanes)
+    return both(Array.from({ length: p.lanes }, (_, i) => LANE_W * (i + 0.5)));
   if (p.kind === 'ground')
     return both(p.length > 300 ? [LANE_W * 0.5, LANE_W * 1.5] : [LANE_W * 0.5]);
   if (p.kind === 'bridge') return both([LANE_W * 0.5 + 0.6, LANE_W * 1.5 + 0.6]);
@@ -239,12 +248,16 @@ export function vehicleStreams(
   const rng = createRng(opts.seed ?? 6060);
   const hw = new Map(highways.map((h) => [h.id, h]));
   const density = { ground: 2.2, bridge: 26, highway: 34, flying: 3, rail: 1.2, ...opts.density };
-  const perLane = (p: Path): number => Math.max(1, Math.round((density[p.kind] * p.length) / 1000));
-  // 상한 초과 시 이면도로부터 줄이고 간선은 혼자 넘칠 때만
+  const perKm = (p: Path): number =>
+    p.kind === 'ground' && p.lanes ? WIDE_DENSITY : density[p.kind];
+  const perLane = (p: Path): number => Math.max(1, Math.round((perKm(p) * p.length) / 1000));
+  const slotCars = (list: readonly Path[]): number =>
+    list.reduce((n, p) => n + perLane(p) * laneSlots(p, hw).length, 0);
+  // 상한 초과 시 이면도로부터 줄이고 간선은 혼자 넘칠 때만. 대로는 따로 WIDE_CAP
   const groundCount = (art: boolean): number =>
-    paths
-      .filter((p) => p.kind === 'ground' && !!p.arterial === art)
-      .reduce((n, p) => n + perLane(p) * laneSlots(p, hw).length, 0);
+    slotCars(paths.filter((p) => p.kind === 'ground' && !p.lanes && !!p.arterial === art));
+  const wideCars = slotCars(paths.filter((p) => p.kind === 'ground' && !!p.lanes));
+  const wideScale = Math.min(1, WIDE_CAP / Math.max(1, wideCars));
   const arterialCars = groundCount(true);
   const sideCars = groundCount(false);
   const cap = opts.groundCap ?? GROUND_CAP;
@@ -255,14 +268,15 @@ export function vehicleStreams(
     sideScale = sideCars > 0 ? Math.max(0, (cap - arterialCars * mainScale) / sideCars) : 1;
   }
   const out: Vehicle[] = [];
-  const carry = { main: 0, side: 0 };
+  const carry = { main: 0, side: 0, wide: 0 };
   paths.forEach((p, pi) => {
     let groundSpeed = 0;
     for (const slot of laneSlots(p, hw)) {
       let count = perLane(p);
-      const scale = p.kind !== 'ground' ? 1 : p.arterial ? mainScale : sideScale;
+      const scale =
+        p.kind !== 'ground' ? 1 : p.lanes ? wideScale : p.arterial ? mainScale : sideScale;
       if (scale < 1) {
-        const key = p.arterial ? 'main' : 'side'; // 짧은 길이 모두 0대가 되지 않게 소수를 넘김
+        const key = p.lanes ? 'wide' : p.arterial ? 'main' : 'side'; // 짧은 길이 모두 0대가 되지 않게 소수를 넘김
         carry[key] += count * scale;
         count = Math.floor(carry[key]);
         carry[key] -= count;

@@ -15,7 +15,14 @@ export interface Crossing {
 export const CROSSING_CLEAR_M = 9; // 횡단보도 중심에서 차 중심까지: 버스 반 길이 5.5 + 보행자가 서는 폭 3 + 여유
 export const CROSSING_WALK_MS = 1.2; // 보행자 속도 1.1~1.5 m/s의 아래쪽
 const PLATOON_GAP_M = 14; // 무리 안 같은 차선 차 사이
-const OFFSETS = 64;
+const OFFSETS = 32;
+const MAX_GROUPS = 6; // 경로 한 바퀴에 둘 무리 수 상한(신호 주기처럼 여러 번 지나감)
+
+function countBy(cars: readonly Vehicle[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const v of cars) m.set(`${v.dir}:${v.lane}`, (m.get(`${v.dir}:${v.lane}`) ?? 0) + 1);
+  return m;
+}
 
 const ALWAYS: CrossingWindow = { period: 0, open: [0, 0] };
 
@@ -140,23 +147,29 @@ export function platoonCrossings(
     const slack = (list: readonly Vehicle[]): number => slackOn(path, list);
     const step = PLATOON_GAP_M / Math.max(loopLen, 1);
     const base = (cars[0] as Vehicle).u0;
-    const placed = (off: number): Vehicle[] => {
+    // 차선마다 k번째 차는 무리 k % groups의 floor(k / groups)번째 자리. 무리는 한 바퀴에 고르게, 역방향만 off만큼 민다
+    const placed = (groups: number, off: number): Vehicle[] => {
       const rank = new Map<string, number>();
       return cars.map((v) => {
         const key = `${v.dir}:${v.lane}`;
         const k = rank.get(key) ?? 0;
         rank.set(key, k + 1);
-        return { ...v, u0: (((base + (v.dir > 0 ? 0 : off) + k * step) % 1) + 1) % 1 };
+        const u =
+          base + (v.dir > 0 ? 0 : off) + (k % groups) / groups + Math.floor(k / groups) * step;
+        return { ...v, u0: ((u % 1) + 1) % 1 };
       });
     };
-    let best = placed(0);
-    let bestSlack = slack(best);
-    for (let k = 1; k < OFFSETS && bestSlack < 1.5; k++) {
-      const cand = placed(k / OFFSETS);
-      const sl = slack(cand);
-      if (sl > bestSlack) {
-        best = cand;
-        bestSlack = sl;
+    let best = cars;
+    let bestSlack = -Infinity;
+    const perLane = Math.max(...[...countBy(cars).values()]);
+    for (let groups = Math.min(MAX_GROUPS, perLane); groups >= 1 && bestSlack < 1; groups--) {
+      for (let k = 0; k < OFFSETS && bestSlack < 1.5; k++) {
+        const cand = placed(groups, k / OFFSETS / groups);
+        const sl = slack(cand);
+        if (sl > bestSlack) {
+          best = cand;
+          bestSlack = sl;
+        }
       }
     }
     if (bestSlack <= rawSlack) continue;
