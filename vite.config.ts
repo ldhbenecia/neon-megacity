@@ -62,7 +62,19 @@ export default defineConfig({
   // The Pages workflow sets BASE_PATH=/neon-megacity/ for the project site.
   base: process.env.BASE_PATH ?? './',
   plugins: [preloadApp()],
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 1500,
+    rolldownOptions: {
+      output: {
+        // 기능 폴더의 index.ts 청크(부팅 병렬 infra)는 폴더 이름을 단다: scripts/bundle-size.ts가 이름으로 찾는다
+        chunkFileNames: (c) => {
+          const dir = /\/src\/(\w+)\/index\.ts$/.exec(c.facadeModuleId ?? '')?.[1];
+          return `assets/${dir ?? '[name]'}-[hash].js`;
+        },
+      },
+    },
+  },
   // The city worker is an ES module worker, bundled on its own (it carries its own generator copy).
   worker: {
     format: 'es',
