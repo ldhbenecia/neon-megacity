@@ -3,8 +3,6 @@ import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
 import { fillColorOrNight } from '../core/color';
 import type { Ctx, CityModuleInstance } from '../core/types';
-import { buildChannel, buildGround } from './ground';
-import { buildGreenbeltData } from './greenbelt';
 import { createGreenbeltMesh, type GreenbeltMesh } from './greenbeltMesh';
 import { createGroundDetail } from './groundDetail';
 import { createRidges, type RidgeEnv } from './ridges';
@@ -19,9 +17,11 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   const rim = createRim(nearRidge());
   const pre = takePrebuilt('terrain', LAYOUT);
-  const greenbeltData = pre?.greenbelt ?? buildGreenbeltData(LAYOUT);
+  if (!pre)
+    throw new Error('terrain: no prebuilt geometry (main awaits awaitPrebuilt before init)');
+  const greenbeltData = pre.greenbelt;
   const detail = createGroundDetail(greenbeltData.field);
-  const groundGeo = pre ? unpackGeometry(pre.ground) : buildGround();
+  const groundGeo = unpackGeometry(pre.ground);
   const groundMat = new THREE.MeshStandardMaterial({
     name: 'TerrainGround',
     vertexColors: true,
@@ -39,7 +39,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   ground.matrixAutoUpdate = false;
   group.add(ground);
 
-  const channelGeo = pre ? unpackGeometry(pre.channel) : buildChannel();
+  const channelGeo = unpackGeometry(pre.channel);
   const channelMat = new THREE.MeshStandardMaterial({
     name: 'RiverChannel',
     vertexColors: true,
