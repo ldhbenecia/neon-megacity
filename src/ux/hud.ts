@@ -1,6 +1,6 @@
 import { type BuildingSpec } from '../city/layout';
 import { clockMinutes, formatClock } from '../core/clock';
-import { type CardInfo, buildingCard } from './cardInfo';
+import type { CardInfo } from './cardInfo';
 
 export type RigMode = 'orbit' | 'fly' | 'cinematic' | 'flight';
 
@@ -70,6 +70,21 @@ export function createHud(opts: {
     if (root) root.dataset[name] = open ? 'open' : 'closed';
   };
 
+  let shown: BuildingSpec | null = null;
+  let cardInfo: Promise<typeof import('./cardInfo')> | null = null;
+  const loadCardInfo = (): Promise<typeof import('./cardInfo')> =>
+    (cardInfo ??= import('./cardInfo')
+      .catch(() => import('./cardInfo'))
+      .catch((err: unknown) => {
+        cardInfo = null; // 두 번 실패하면 다음 선택 때 다시 받는다
+        throw err;
+      }));
+  const open = (b: BuildingSpec | null): void => {
+    if (!card) return;
+    card.hidden = !b;
+    mark('card', !!b);
+    for (const fn of cardListeners) fn(!!b);
+  };
   const field = (name: string, text: string): void => {
     const el = card?.querySelector<HTMLElement>(`[data-field="${name}"]`);
     if (el) el.textContent = text;
@@ -120,13 +135,23 @@ export function createHud(opts: {
     },
     showCard(b) {
       if (!card) return;
-      if (b) {
-        const info = buildingCard(b);
-        for (const k of Object.keys(info) as (keyof CardInfo)[]) field(k, info[k]);
+      shown = b;
+      if (!b) {
+        open(null);
+        return;
       }
-      card.hidden = !b;
-      mark('card', !!b);
-      for (const fn of cardListeners) fn(!!b);
+      // 카드 문구는 첫 선택 때 받는 청크다. 기다리는 사이 다른 건물을 고르면 마지막 것만 연다
+      void loadCardInfo().then(
+        ({ buildingCard }) => {
+          if (shown !== b) return;
+          const info = buildingCard(b);
+          for (const k of Object.keys(info) as (keyof CardInfo)[]) field(k, info[k]);
+          open(b);
+        },
+        (err: unknown) => {
+          console.error('card chunk failed to load', err);
+        },
+      );
     },
     toast(text) {
       if (!toastEl) return;

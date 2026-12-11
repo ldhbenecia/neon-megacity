@@ -10,6 +10,7 @@ import {
   archetypeLabel,
   buildingCard,
   buildingKindLabel,
+  LANDMARK_KO,
   zoneLabel,
 } from '../src/ux/cardInfo';
 import {
@@ -110,7 +111,7 @@ describe('parseUxQuery', () => {
 
 describe('building card (8.3)', () => {
   it('describes a building in Korean from the layout spec', () => {
-    const b = LAYOUT.buildings.find((x) => x.tags.corp) ?? LAYOUT.buildings[0]!;
+    const b = LAYOUT.buildings.find((x) => x.tags.corp && !x.tags.landmark) ?? LAYOUT.buildings[0]!;
     const card = buildingCard(b);
     expect(card.name).toBe(b.tags.name);
     expect(card.height).toBe(`${Math.round(b.h + b.spireH)} m`);
@@ -155,8 +156,25 @@ describe('building card (8.3)', () => {
     }
   });
 
+  it('labels landmarks by what they are, not by their tier archetype', () => {
+    const want: Record<string, string> = {
+      'dongdaemun-plaza': '전시·문화시설',
+      heunginjimun: '성문',
+      'sangam-stadium': '경기장',
+      'jamsil-blade': '초고층 전망탑',
+    };
+    for (const [id, label] of Object.entries(want)) {
+      const b = LAYOUT.buildings.find((x) => x.tags.landmark === id);
+      expect(b, id).toBeDefined();
+      expect(buildingCard(b!).archetype, id).toBe(label);
+    }
+    for (const b of LAYOUT.buildings.filter((x) => x.tags.landmark)) {
+      expect(LANDMARK_KO[b.tags.landmark!], b.tags.landmark).toBeDefined();
+    }
+  });
+
   it('falls back from zone name to district kind to a generic label', () => {
-    const L = { districts: [{ ...LAYOUT.districts[0]!, id: 'z1', name: '여의도' }] };
+    const L = { districts: [{ ...LAYOUT.districts[0]!, id: 'z1', name: '여의도' }], places: [] };
     expect(zoneLabel(L, 'z1', 'megacore')).toBe('여의도');
     expect(zoneLabel(L, 'unknown', 'nightlife')).toBe(DISTRICT_KO.nightlife);
     expect(zoneLabel(L, 'unknown', 'spaceport')).toBe(DISTRICT_FALLBACK);

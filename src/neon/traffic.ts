@@ -3,8 +3,17 @@ import { clamp } from '../city/math';
 import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
-import { mergeParts, toInstanced } from './geom';
-import { packPaths, type Path, type Vehicle } from './lanes';
+import { toInstanced } from './geom';
+import { packPaths, pathLoop, type Path, type Vehicle } from './lanes';
+import { LOD_BAND, NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod';
+import {
+  CAR_MODELS,
+  FLYER_HULLS,
+  carModel,
+  farBoxGeometry,
+  hullGeometry,
+  type CarModel,
+} from './vehicleModels';
 
 export const PATH_TEX_WIDTH = 512;
 
@@ -24,35 +33,6 @@ function pathTexture(paths: readonly Path[]): THREE.DataTexture {
   return tex;
 }
 
-function instanceAttributes(
-  geo: THREE.InstancedBufferGeometry,
-  paths: readonly Path[],
-  list: readonly Vehicle[],
-): void {
-  const n = list.length;
-  const iPath = new Float32Array(n * 4);
-  const iMotion = new Float32Array(n * 4);
-  const iExtra = new Float32Array(n * 2);
-  list.forEach((v, i) => {
-    const p = paths[v.path] as Path;
-    iPath.set(
-      [
-        v.path,
-        p.closed ? 1 : 0,
-        Math.min(0.45, p.fade / Math.max(p.length, 1)),
-        p.kind === 'flying' ? 1 : 0,
-      ],
-      i * 4,
-    );
-    iMotion.set([v.u0, v.speed, v.dir, v.lane], i * 4);
-    iExtra.set([v.lift, v.seed % 1000], i * 2);
-  });
-  geo.setAttribute('iPath', new THREE.InstancedBufferAttribute(iPath, 4));
-  geo.setAttribute('iMotion', new THREE.InstancedBufferAttribute(iMotion, 4));
-  geo.setAttribute('iExtra', new THREE.InstancedBufferAttribute(iExtra, 2));
-  geo.instanceCount = n;
-}
-
 const PAINT_TOTAL = CAR_PAINT.reduce((a, [, w]) => a + w, 0);
 
 export function carPaint(seed: number): number {
@@ -64,67 +44,165 @@ export function carPaint(seed: number): number {
   return (CAR_PAINT[0] as readonly [number, number])[0];
 }
 
-function paintAttribute(
-  geo: THREE.InstancedBufferGeometry,
-  list: readonly Vehicle[],
-  kind: 'car' | 'fly' | 'train',
-): void {
-  const paint = new Float32Array(list.length * 3);
-  const c = new THREE.Color();
-  list.forEach((v, i) => {
-    const hex =
-      kind === 'car'
-        ? carPaint(v.seed)
-        : kind === 'fly'
-          ? VEHICLE_SHELL.flyer
-          : VEHICLE_SHELL.train;
-    c.setHex(hex).toArray(paint, i * 3);
-  });
-  geo.setAttribute('iPaint', new THREE.InstancedBufferAttribute(paint, 3));
+const SIZES = { iPath: 4, iMotion: 4, iExtra: 2, iPaint: 3, iDim: 3 } as const;
+type Packed = Record<keyof typeof SIZES, Float32Array>;
+type Dim = readonly [number, number, number];
+const ONE: Dim = [1, 1, 1];
+
+function emptyPacked(n: number): Packed {
+  return {
+    iPath: new Float32Array(n * 4),
+    iMotion: new Float32Array(n * 4),
+    iExtra: new Float32Array(n * 2),
+    iPaint: new Float32Array(n * 3),
+    iDim: new Float32Array(n * 3),
+  };
 }
 
-function lightGeometry(flying: boolean): THREE.BufferGeometry {
+function pack(
+  paths: readonly Path[],
+  list: readonly Vehicle[],
+  paint: (v: Vehicle) => number,
+  dim: (v: Vehicle) => Dim,
+): Packed {
+  const out = emptyPacked(list.length);
+  const c = new THREE.Color();
+  list.forEach((v, i) => {
+    const p = paths[v.path] as Path;
+    out.iPath.set(
+      [
+        v.path,
+        p.closed ? 1 : -pathLoop(p), // 음수: 열린 경로, 크기는 한 바퀴 / 보이는 길이
+        Math.min(0.45, p.fade / Math.max(p.length, 1)),
+        p.kind === 'flying' ? 1 : 0,
+      ],
+      i * 4,
+    );
+    out.iMotion.set([v.u0, v.speed, v.dir, v.lane], i * 4);
+    out.iExtra.set([v.lift, v.seed % 1000], i * 2);
+    c.setHex(paint(v)).toArray(out.iPaint, i * 3);
+    out.iDim.set(dim(v), i * 3);
+  });
+  return out;
+}
+
+function attach(
+  geo: THREE.InstancedBufferGeometry,
+  p: Packed,
+  count: number,
+  dynamic = false,
+): void {
+  for (const [k, size] of Object.entries(SIZES) as [keyof Packed, number][]) {
+    const a = new THREE.InstancedBufferAttribute(p[k], size);
+    if (dynamic) a.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute(k, a);
+  }
+  geo.instanceCount = count;
+}
+
+function copySlot(dst: Packed, di: number, src: Packed, si: number): void {
+  for (const [k, size] of Object.entries(SIZES) as [keyof Packed, number][])
+    dst[k].set(src[k].subarray(si * size, si * size + size), di * size);
+}
+
+const modelOf = (v: Vehicle): CarModel => CAR_MODELS[carModel(v.seed)] as CarModel;
+const hullOf = (m: CarModel): CarModel['hulls'][number] => m.hulls[0] as CarModel['hulls'][number];
+const bodyDim = (v: Vehicle): Dim => {
+  const h = hullOf(modelOf(v));
+  return [h.len, h.base + h.hgt, h.wid];
+};
+const lightDim = (v: Vehicle): Dim => {
+  const m = modelOf(v);
+  const h = hullOf(m);
+  return [h.len, m.lightY, h.wid];
+};
+
+// 차 불빛은 단위 차(길이·높이·폭 1)에 iDim을 곱하고 aAbs(m)를 더한다. 비행 차량은 iDim 1, aAbs 없음
+// 5, 6은 전조등과 후미등 라이트 바: 가로는 월드 길이, 두께는 화면에서 최소 굵기를 지킨다
+function lightGeometry(set: 'carFar' | 'carNear' | 'flyer'): THREE.BufferGeometry {
   const pos: number[] = [];
+  const abs: number[] = [];
   const corner: number[] = [];
   const kind: number[] = [];
   const index: number[] = [];
-  const sprite = (x: number, y: number, z: number, k: number): void => {
+  type V = readonly [
+    x: number,
+    y: number,
+    z: number,
+    ax: number,
+    ay: number,
+    az: number,
+    cx: number,
+    cy: number,
+  ];
+  const quad = (pts: readonly V[], k: number, flip = false): void => {
     const base = pos.length / 3;
-    for (const [cx, cy] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ] as const) {
+    for (const [x, y, z, ax, ay, az, cx, cy] of pts) {
       pos.push(x, y, z);
+      abs.push(ax, ay, az);
       corner.push(cx, cy);
       kind.push(k);
     }
-    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const o = flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+    index.push(...o.map((i) => base + i));
   };
-  const half = flying ? 3 : 2.2;
-  sprite(half, 0.75, -0.65, 0);
-  sprite(half, 0.75, 0.65, 0);
-  sprite(-half, 0.85, -0.6, 1);
-  sprite(-half, 0.85, 0.6, 1);
-  if (flying) {
-    sprite(0, -0.6, 0, 3);
-  } else {
-    const base = pos.length / 3;
-    for (const [x, z] of [
-      [2.4, -1.4],
-      [12, -2.6],
-      [12, 2.6],
-      [2.4, 1.4],
-    ] as const) {
-      pos.push(x, 0.06, z);
-      corner.push((x - 2.4) / 9.6, z / 2.6);
-      kind.push(2);
+  const sprite = (x: number, y: number, z: number, ax: number, k: number): void =>
+    quad(
+      [
+        [x, y, z, ax, 0, 0, -1, -1],
+        [x, y, z, ax, 0, 0, 1, -1],
+        [x, y, z, ax, 0, 0, 1, 1],
+        [x, y, z, ax, 0, 0, -1, 1],
+      ],
+      k,
+    );
+  const bar = (x: number, y: number, half: number, ax: number, ay: number, k: number): void =>
+    quad(
+      [
+        [x, y, -half, ax, ay, 0, -1, -1],
+        [x, y, half, ax, ay, 0, 1, -1],
+        [x, y, half, ax, ay, 0, 1, 1],
+        [x, y, -half, ax, ay, 0, -1, 1],
+      ],
+      k,
+    );
+  if (set === 'flyer') {
+    const h = FLYER_HULLS[0] as (typeof FLYER_HULLS)[number];
+    const front = h.len / 2 + 0.04;
+    const side = h.wid * 0.36;
+    for (const z of [-side, side]) {
+      sprite(front, 0.05, z, 0, 0);
+      sprite(-front, 0.05, z, 0, 1);
     }
-    index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    sprite(0, -0.75, 0, 0, 3);
+  } else {
+    const pool = (): void =>
+      quad(
+        [
+          [0.5, 0, 0, 0.24, 0.06, -1.4, 0, -1.4 / 2.6],
+          [0.5, 0, 0, 9.84, 0.06, -2.6, 1, -1],
+          [0.5, 0, 0, 9.84, 0.06, 2.6, 1, 1],
+          [0.5, 0, 0, 0.24, 0.06, 1.4, 0, 1.4 / 2.6],
+        ],
+        2,
+        true,
+      );
+    if (set === 'carFar') {
+      for (const z of [-0.34, 0.34]) sprite(0.5, 1, z, 0.04, 0); // 먼 단계는 크기를 셰이더가 키운다
+      for (const z of [-0.32, 0.32]) sprite(-0.5, 1, z, -0.04, 1);
+    } else {
+      for (const z of [-0.36, 0.36]) {
+        sprite(0.5, 1, z, 0.04, 0);
+        sprite(-0.5, 1, z, -0.04, 1);
+      }
+      bar(0.5, 1, 0.4, 0.04, 0.05, 5);
+      bar(-0.5, 1, 0.42, -0.04, 0.05, 6);
+    }
+    pool();
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aAbs', new THREE.Float32BufferAttribute(abs, 3));
   g.setAttribute('aCorner', new THREE.Float32BufferAttribute(corner, 2));
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   g.setIndex(index);
@@ -188,31 +266,15 @@ export function trainCars(trains: readonly Vehicle[], paths: readonly Path[]): V
   return out;
 }
 
-function bodyGeometry(flying: boolean): THREE.BufferGeometry {
-  const box = (
-    w: number,
-    h: number,
-    d: number,
-    x: number,
-    y: number,
-    z: number,
-    cabin = false,
-  ): THREE.BufferGeometry => withGlass(new THREE.BoxGeometry(w, h, d).translate(x, y, z), cabin);
-  const parts = flying
-    ? [
-        box(6, 0.9, 2.6, 0, 0, 0),
-        box(2.4, 0.7, 1.7, 0.6, 0.75, 0, true),
-        box(4, 0.6, 0.8, -0.4, -0.1, 1.8),
-        box(4, 0.6, 0.8, -0.4, -0.1, -1.8),
-      ]
-    : [box(4.4, 0.8, 1.9, 0, 0.6, 0), box(2.3, 0.6, 1.7, -0.3, 1.3, 0, true)];
-  return mergeParts(parts);
-}
-
-function lightMaterial(shared: NeonUniforms, pathTex: THREE.DataTexture): THREE.ShaderMaterial {
+function lightMaterial(
+  shared: NeonUniforms,
+  pathTex: THREE.DataTexture,
+  nearOnly = 0, // m, 0이면 거리 제한 없음, 음수면 그 거리 밖만
+): THREE.ShaderMaterial {
   return glowMaterial(shared, GlowMode.vehicle, {
     uniforms: {
       uPath: { value: pathTex },
+      uVehNear: { value: nearOnly },
       uHead: { value: new THREE.Color(MATERIAL.headlight).multiplyScalar(3.5) },
       uTail: { value: new THREE.Color(MATERIAL.taillight).multiplyScalar(3.2) },
       uGlowA: { value: new THREE.Color(NEON.neonCyan.hex).multiplyScalar(1.6) },
@@ -221,20 +283,35 @@ function lightMaterial(shared: NeonUniforms, pathTex: THREE.DataTexture): THREE.
   });
 }
 
+// lod 0: 늘 그림, 1: NEAR_R 안만, 2: NEAR_R 밖만
 export function bodyMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
+  lod: 0 | 1 | 2 = 0,
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.4 });
   const glass = new THREE.Color(VEHICLE_SHELL.glass);
+  const cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12);
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uPath = { value: pathTex };
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uGlass = { value: glass };
+    shader.uniforms.uCabin = { value: cabin };
+    shader.uniforms.uNight = shared.uNight;
+    shader.uniforms.uLod = { value: new THREE.Vector2(lod, NEAR_R) };
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec3 uGlass;\nvarying vec3 vPaint;\nvarying float vGlass;',
+        '#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;',
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        // 경계 띠에서 두 단계가 서로 겹치지 않는 픽셀 디더로 바뀐다(먼 단계는 잡음을 뒤집어 남은 픽셀을 채움)
+        `#include <clipping_planes_fragment>
+        if (vKeep < 1.0) {
+          float lodN = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if ((uLod.x > 1.5 ? 1.0 - lodN : lodN) >= vKeep) discard;
+        }`,
       )
       .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, uGlass, vGlass);')
       .replace(
@@ -244,16 +321,26 @@ export function bodyMaterial(
       .replace(
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.08, vGlass);',
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등',
       );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nattribute vec3 iPaint;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\n${PATH_PARS}`,
+        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
       )
       .replace(
         '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
         `vec3 vP; vec3 vF; vec3 vR; float vFade;
         vehicleFrame(vP, vF, vR, vFade);
+        vKeep = 1.0;
+        if (uLod.x > 0.5) {
+          float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
+          vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
+          vFade *= step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
+        }
         vPaint = iPaint;
         vGlass = aGlass;
         vec3 objectNormal = vF * normal.x + vec3(0.0, normal.y, 0.0) + vR * normal.z;
@@ -263,7 +350,7 @@ export function bodyMaterial(
       )
       .replace(
         '#include <begin_vertex>',
-        `vec3 transformed = vP + (vF * position.x + vec3(0.0, position.y, 0.0) + vR * position.z) * vFade;`,
+        `vec3 p = position * iDim;\nvec3 transformed = vP + (vF * p.x + vec3(0.0, p.y, 0.0) + vR * p.z) * vFade;`,
       );
   };
   m.customProgramCacheKey = () => 'neon-vehicle-body';
@@ -304,6 +391,7 @@ export function buildTraffic(
   shared: NeonUniforms,
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
+  camera?: THREE.Camera,
 ): Traffic {
   const group = new THREE.Group();
   group.name = 'neon-traffic';
@@ -313,43 +401,127 @@ export function buildTraffic(
     const k = paths[v.path]?.kind;
     return k === 'flying' ? 'fly' : k === 'rail' ? 'train' : 'car';
   };
-  const cars = vehicles.filter((v) => kindOf(v) === 'car');
-  const flyers = vehicles.filter((v) => kindOf(v) === 'fly');
+  const cars = shareOrder(vehicles.filter((v) => kindOf(v) === 'car'));
+  const flyers = shareOrder(vehicles.filter((v) => kindOf(v) === 'fly'));
   const trains = trainCars(
     vehicles.filter((v) => kindOf(v) === 'train'),
     paths,
   );
-  const sets: ['car' | 'fly' | 'train', Vehicle[]][] = [
-    ['car', cars],
-    ['fly', flyers],
-    ['train', trains],
-  ];
   const scaled: { geo: THREE.InstancedBufferGeometry; n: number }[] = [];
-  for (const [kind, raw] of sets) {
-    if (!raw.length) continue;
-    const list = kind === 'train' ? raw : shareOrder(raw);
-    const flying = kind === 'fly';
-    const lg = toInstanced(kind === 'train' ? carLightGeometry() : lightGeometry(flying));
-    instanceAttributes(lg, paths, list);
-    const bg = toInstanced(kind === 'train' ? carBodyGeometry() : bodyGeometry(flying));
-    instanceAttributes(bg, paths, list);
-    paintAttribute(bg, list, kind);
-    if (kind !== 'train') scaled.push({ geo: lg, n: list.length }, { geo: bg, n: list.length });
-    const lm = lightMaterial(shared, tex);
-    const bm = bodyMaterial(shared, tex);
-    const lights = new THREE.Mesh(lg, lm);
-    const bodies = new THREE.Mesh(bg, bm);
-    lights.name = `${kind}-lights`;
-    bodies.name = `${kind}-bodies`;
-    for (const m of [lights, bodies]) {
-      m.frustumCulled = false; // 위치는 셰이더가 정함
-      m.castShadow = false;
-      m.receiveShadow = false;
-      group.add(m);
-    }
-    lights.renderOrder = 2;
-    disposables.push(lg, bg, lm, bm);
+  const bm = bodyMaterial(shared, tex);
+  const bmNear = bodyMaterial(shared, tex, 1);
+  const bmFar = bodyMaterial(shared, tex, 2);
+  const lm = lightMaterial(shared, tex);
+  const lmNear = lightMaterial(shared, tex, NEAR_R);
+  const lmFar = lightMaterial(shared, tex, -NEAR_R);
+  disposables.push(bm, bmNear, bmFar, lm, lmNear, lmFar);
+  const addMesh = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    name: string,
+    lights = false,
+  ): THREE.InstancedBufferGeometry => {
+    const ig = toInstanced(geo);
+    const m = new THREE.Mesh(ig, mat);
+    m.name = name;
+    m.frustumCulled = false; // 위치는 셰이더가 정함
+    m.castShadow = false;
+    m.receiveShadow = false;
+    if (lights) m.renderOrder = 2;
+    group.add(m);
+    disposables.push(ig);
+    return ig;
+  };
+  const plain = (
+    name: string,
+    list: readonly Vehicle[],
+    paint: number,
+    light: THREE.BufferGeometry,
+    body: THREE.BufferGeometry,
+    scale: boolean,
+  ): void => {
+    if (!list.length) return;
+    const p = pack(
+      paths,
+      list,
+      () => paint,
+      () => ONE,
+    );
+    const lg = addMesh(light, lm, `${name}-lights`, true);
+    attach(lg, p, list.length);
+    const bg = addMesh(body, bm, `${name}-bodies`);
+    attach(bg, p, list.length);
+    if (scale) scaled.push({ geo: lg, n: list.length }, { geo: bg, n: list.length });
+  };
+  plain(
+    'fly',
+    flyers,
+    VEHICLE_SHELL.flyer,
+    lightGeometry('flyer'),
+    hullGeometry(FLYER_HULLS),
+    true,
+  );
+  plain('train', trains, VEHICLE_SHELL.train, carLightGeometry(), carBodyGeometry(), false);
+
+  // 지상 차: 멀리는 모든 차를 상자 하나와 불빛 스프라이트로, NEAR_R 안은 고른 차만 새 모델과 라이트 바로
+  const nearMeshes: { geo: THREE.InstancedBufferGeometry; data: Packed; model: number }[] = [];
+  let lightsAll: Packed | null = null;
+  let bodiesAll: Packed | null = null;
+  if (cars.length) {
+    const paint = (v: Vehicle): number => carPaint(v.seed);
+    lightsAll = pack(paths, cars, paint, lightDim);
+    bodiesAll = pack(paths, cars, paint, bodyDim);
+    const fl = addMesh(lightGeometry('carFar'), lmFar, 'car-far-lights', true);
+    attach(fl, lightsAll, cars.length);
+    const fb = addMesh(farBoxGeometry(), bmFar, 'car-far-bodies');
+    attach(fb, bodiesAll, cars.length);
+    scaled.push({ geo: fl, n: cars.length }, { geo: fb, n: cars.length });
+    const nearLights = addMesh(lightGeometry('carNear'), lmNear, 'car-near-lights', true);
+    const nearLightData = emptyPacked(NEAR_MAX);
+    attach(nearLights, nearLightData, 0, true);
+    nearMeshes.push({ geo: nearLights, data: nearLightData, model: -1 });
+    CAR_MODELS.forEach((m, mi) => {
+      const geo = addMesh(hullGeometry(m.hulls), bmNear, `car-${m.name}-bodies`);
+      const data = emptyPacked(NEAR_MAX);
+      attach(geo, data, 0, true);
+      nearMeshes.push({ geo, data, model: mi });
+    });
   }
+  const models = cars.map((v) => carModel(v.seed));
+  const last = new THREE.Vector3(Infinity, 0, 0);
+  const cam = new THREE.Vector3();
+  let since = Infinity;
+  const refreshNear = (limit: number): void => {
+    if (!lightsAll || !bodiesAll) return;
+    const pick = nearCars(
+      cars,
+      paths,
+      shared.uTime.value,
+      cam,
+      NEAR_R + NEAR_MARGIN,
+      limit,
+      NEAR_MAX,
+    );
+    for (const nm of nearMeshes) {
+      let k = 0;
+      for (const i of pick) {
+        if (nm.model < 0) copySlot(nm.data, k++, lightsAll, i);
+        else if (models[i] === nm.model) {
+          copySlot(nm.data, k, bodiesAll, i);
+          nm.data.iDim.set(ONE, k * 3);
+          k++;
+        }
+      }
+      for (const name of Object.keys(SIZES)) {
+        const a = nm.geo.getAttribute(name) as THREE.InstancedBufferAttribute;
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, k * a.itemSize);
+        a.needsUpdate = true;
+      }
+      nm.geo.instanceCount = k;
+    }
+  };
+
   let target = 1;
   let current = 1;
   return {
@@ -367,11 +539,20 @@ export function buildTraffic(
       };
     },
     update(dt) {
-      if (current === target) return;
-      const step = dt / SHARE_FADE_S;
-      current =
-        current < target ? Math.min(target, current + step) : Math.max(target, current - step);
-      for (const s of scaled) s.geo.instanceCount = Math.round(s.n * current);
+      if (current !== target) {
+        const step = dt / SHARE_FADE_S;
+        current =
+          current < target ? Math.min(target, current + step) : Math.max(target, current - step);
+        for (const s of scaled) s.geo.instanceCount = Math.round(s.n * current);
+        since = Infinity;
+      }
+      if (!camera || !nearMeshes.length) return;
+      since += dt;
+      camera.getWorldPosition(cam);
+      if (since < 0.25 && cam.distanceToSquared(last) < 15 * 15) return; // 여유 NEAR_MARGIN 안
+      since = 0;
+      last.copy(cam);
+      refreshNear(Math.round(cars.length * current));
     },
     dispose() {
       for (const d of disposables) d.dispose();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RIVER } from '../city/layout';
+import { LAYOUT, RIVER } from '../city/layout';
 import type { Vec2 } from '../city/layout';
 import {
   SIDE_STRIPS,
@@ -17,6 +17,8 @@ import {
   waterEdgeD,
   type ChannelSlices,
 } from './shape';
+
+const LAKE_WATER_UNDER = 0.4; // m, 수면 가장자리를 호안 벽 밑으로 밀어 넣어 틈이 보이지 않게
 
 function appendBand(
   pos: number[],
@@ -42,12 +44,12 @@ function appendBand(
   }
 }
 
-// 볼록 다각형만 받는다.
-function appendFan(pos: number[], idx: number[], poly: readonly Vec2[]): void {
+// 중심에서 모든 변이 보이는 다각형(볼록, 석촌호수 윤곽)만 받는다.
+function appendFan(pos: number[], idx: number[], poly: readonly Vec2[], y = RIVER.waterY): void {
   const c = centroid(poly);
   const base = pos.length / 3;
-  pos.push(c.x, RIVER.waterY, c.z);
-  for (const p of poly) pos.push(p.x, RIVER.waterY, p.z);
+  pos.push(c.x, y, c.z);
+  for (const p of poly) pos.push(p.x, y, p.z);
   let area = 0;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i] as Vec2;
@@ -79,8 +81,12 @@ export function buildWaterGeometry(): THREE.BufferGeometry {
     );
   });
   for (const m of islandMoats()) appendFan(pos, idx, grow(m, MOAT_WATER_UNDER));
+  const river = pos.length / 3;
+  for (const l of LAYOUT.lakes) appendFan(pos, idx, grow(l.poly, LAKE_WATER_UNDER), l.waterY);
+  const lake = new Uint8Array(pos.length / 3).fill(255, river); // 1 = 석촌호수: water.ts가 반사와 물결을 줄인다
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('aLake', new THREE.BufferAttribute(lake, 1, true));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();

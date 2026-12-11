@@ -1,7 +1,7 @@
-import { EDGE_ZONE_IDS, ZONES, zoneAt, zoneBank } from '../districts';
+import { EDGE_ZONE_IDS, ZONES, edgeHalfX, zoneAt, zoneBank } from '../districts';
 import { MAX_DECK_THICKNESS, MIN_ROAD_CLEARANCE, bridgeDeckY } from '../highways';
 import { toLocal, type Obb } from '../math';
-import { HALF_X, terrainHeight, waterClear } from '../river';
+import { terrainHeight, waterClear } from '../river';
 import type { Bridge, DistrictZone, NamedRoad, Road, RoadKind, Vec2 } from '../types';
 import {
   zoneRng,
@@ -46,7 +46,7 @@ function clipLine(
     const p = at(t);
     const inside =
       i <= n &&
-      (!edge || Math.abs(p.x) <= HALF_X - 6) &&
+      (!edge || Math.abs(p.x) <= edgeHalfX(zone.id) - 6) &&
       zoneAt(p.x, p.z).id === zone.id &&
       edgesOk(p) &&
       !inKeepout(keepout, p.x, p.z, half) &&

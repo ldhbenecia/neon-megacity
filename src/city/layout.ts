@@ -89,6 +89,7 @@ export {
   allTiers,
   buildingVolumes,
   deckHeightAt,
+  placeAt,
   ridgeHeight,
   ridgePoint,
   type Vec3Like,

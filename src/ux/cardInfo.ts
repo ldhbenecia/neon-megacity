@@ -1,4 +1,4 @@
-import { LAYOUT, type BuildingSpec, type Layout } from '../city/layout';
+import { LAYOUT, placeAt, type BuildingSpec, type Layout } from '../city/layout';
 
 // 문자열 키: 새 레이아웃이 ux보다 먼저 아키타입이나 종류를 추가할 수 있다.
 export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
@@ -54,9 +54,31 @@ export function archetypeLabel(archetype: string): string {
 
 const PALACE_PART_KO: Readonly<Record<string, string>> = { gate: '문', pavilion: '정자' };
 
+// 랜드마크는 tier 아키타입이 아니라 고유 형태로 그려지므로 아키타입 이름이 맞지 않는다
+export const LANDMARK_KO: Readonly<Record<string, string>> = {
+  'yeouido-assembly': '의사당',
+  'dongdaemun-plaza': '전시·문화시설',
+  heunginjimun: '성문',
+  sungnyemun: '성문',
+  'seoul-station': '옛 역사',
+  'jongno-tower': '고층 업무·전망',
+  'yeongdong-hall': '전시·컨벤션',
+  'sangam-stadium': '경기장',
+  'jamsil-stadium': '경기장',
+  'yongsan-apex': '초고층 업무',
+  'yeouido-gold': '초고층 업무',
+  'yeouido-parc1': '초고층 업무',
+  'jamsil-blade': '초고층 전망탑',
+};
+
 export function buildingKindLabel(b: Pick<BuildingSpec, 'archetype' | 'tags'>): string {
+  const lm = b.tags.landmark;
   const part = b.tags.palacePart;
-  return (part && own(PALACE_PART_KO, part)) || archetypeLabel(b.archetype);
+  return (
+    (lm && own(LANDMARK_KO, lm)) ||
+    (part && own(PALACE_PART_KO, part)) ||
+    archetypeLabel(b.archetype)
+  );
 }
 
 export function zoneLabel(L: Pick<Layout, 'districts'>, zoneId: string, kind: string): string {
@@ -73,8 +95,13 @@ export interface CardInfo {
   archetype: string;
 }
 
-export function buildingCard(b: BuildingSpec, L: Pick<Layout, 'districts'> = LAYOUT): CardInfo {
-  const zone = zoneLabel(L, b.zoneId, b.district);
+export function buildingCard(
+  b: BuildingSpec,
+  L: Pick<Layout, 'districts' | 'places'> = LAYOUT,
+): CardInfo {
+  const place = placeAt(L, b.x, b.z);
+  const zone =
+    place && place.landmark !== b.tags.landmark ? place.name : zoneLabel(L, b.zoneId, b.district);
   const sub: string[] = [];
   if (b.tags.corp) sub.push(b.tags.corp);
   if (b.tags.complex) sub.push(b.tags.dong ? `${b.tags.complex} ${b.tags.dong}동` : b.tags.complex);

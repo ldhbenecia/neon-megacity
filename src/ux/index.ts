@@ -7,10 +7,9 @@ import { reducedMotion } from '../core/reducedMotion';
 import { nextFrame } from './loader';
 import type { UserTier } from './quality';
 import { createPerf, type Perf } from './perf';
-import { riverSignedDistance, riversideHalfAt, zoneAt } from '../city/layout';
+import { LAYOUT, placeAt, riverSignedDistance, riversideHalfAt, zoneAt } from '../city/layout';
 import { startPose } from './presets';
 import { parseUxQuery } from './query';
-import { installStatsHooks } from './statsHooks';
 import type { Ui } from './ui';
 
 export { createLoader, nextFrame } from './loader';
@@ -82,10 +81,15 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
   setUiState('loading');
   // 한 번 재시도: 불안정한 네트워크나 배포를 넘긴 탭이 해시 청크를 놓칠 수 있다.
   const loadUi = (): Promise<typeof import('./ui')> => import('./ui').catch(() => import('./ui'));
+  // ?stats 훅도 UI와 같이 붙여 powered가 되면 window.__hangang이 있다
+  const loadStats = (): Promise<typeof import('./statsHooks') | null> =>
+    q.stats ? import('./statsHooks').catch(() => import('./statsHooks')) : Promise.resolve(null);
+  let statsHooks: ReturnType<typeof import('./statsHooks').installStatsHooks> | null = null;
   void nextFrame()
-    .then(loadUi)
-    .then((m) => {
+    .then(() => Promise.all([loadUi(), loadStats()]))
+    .then(([m, stats]) => {
       if (disposed) return;
+      statsHooks = stats?.installStatsHooks(ctx, rig, perf) ?? null;
       ui = m.createUi(ctx, rig, hud, perf);
       setUiState('ready');
     })
@@ -93,8 +97,6 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       console.error('UI chunk failed to load', err);
       setUiState('failed');
     });
-
-  const statsHooks = q.stats ? installStatsHooks(ctx, rig, perf) : null;
 
   let districtFor = 0;
   let power: { t: number } | null = null;
@@ -138,7 +140,8 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
         const onRiver =
           zone.kind === 'riverside' &&
           Math.abs(riverSignedDistance(t.x, t.z)) <= riversideHalfAt(t.x);
-        hud.setDistrict(zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : '');
+        const place = placeAt(LAYOUT, t.x, t.z)?.name;
+        hud.setDistrict(place ?? (zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : ''));
         ui?.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
       }
       statsHooks?.afterUpdate();

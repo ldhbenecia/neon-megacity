@@ -5,12 +5,40 @@ import { mergeParts as merge } from './geom';
 import { buildEmissiveSolids, type SolidInstance } from './signs';
 import { LAMP, type Pool, type StreetPlan } from './streetPlan';
 
-function lampBodyGeometry(): THREE.BufferGeometry {
-  return merge([
-    new THREE.CylinderGeometry(0.11, 0.16, LAMP.height, 6).translate(0, LAMP.height / 2, 0),
-    new THREE.BoxGeometry(LAMP.arm + 0.3, 0.12, 0.12).translate(LAMP.arm / 2, LAMP.height - 0.1, 0),
-    new THREE.BoxGeometry(1.1, 0.22, 0.45).translate(LAMP.arm, LAMP.height - 0.2, 0),
-  ]);
+// 위아래 마개 없는 육각 기둥(12)과 기둥에서 등기구 끝까지 넓어지는 사각 테이퍼 팔(마개 포함 10), 22 삼각형
+export function lampBodyGeometry(): THREE.BufferGeometry {
+  const pole = new THREE.CylinderGeometry(0.11, 0.16, LAMP.height, 6, 1, true)
+    .translate(0, LAMP.height / 2, 0)
+    .toNonIndexed();
+  pole.deleteAttribute('uv');
+  const h = LAMP.height;
+  const x1 = LAMP.arm + 0.55;
+  const ring = (x: number, w: number, top: number, bottom: number): THREE.Vector3[] => [
+    new THREE.Vector3(x, bottom, w),
+    new THREE.Vector3(x, top, w),
+    new THREE.Vector3(x, top, -w),
+    new THREE.Vector3(x, bottom, -w),
+  ];
+  const a = ring(0, 0.05, h - 0.05, h - 0.15); // 기둥 안에 묻히는 시작 단면
+  const b = ring(x1, 0.25, h - 0.08, h - 0.36); // 등기구 끝: 렌즈(폭 0.38 m, 팔 끝 0.55 m 안)를 덮는 크기
+  const pos: number[] = [];
+  const quad = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, t: THREE.Vector3): void => {
+    for (const v of [p, q, r, p, r, t]) pos.push(v.x, v.y, v.z);
+  };
+  for (let k = 0; k < 4; k++) {
+    const k1 = (k + 1) % 4;
+    quad(
+      a[k] as THREE.Vector3,
+      b[k] as THREE.Vector3,
+      b[k1] as THREE.Vector3,
+      a[k1] as THREE.Vector3,
+    );
+  }
+  quad(b[0] as THREE.Vector3, b[3] as THREE.Vector3, b[2] as THREE.Vector3, b[1] as THREE.Vector3);
+  const arm = new THREE.BufferGeometry();
+  arm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  arm.computeVertexNormals();
+  return merge([pole, arm]);
 }
 
 function shelterGeometry(): THREE.BufferGeometry {

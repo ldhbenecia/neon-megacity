@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ADDITIVE_TAIL, COMMON_PARS, PATH_PARS, neonMaterial, type NeonUniforms } from './glsl';
 import { NEON } from '../core/palette';
 import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './wallSigns';
+import { LOD_BAND } from './vehicleLod';
 
 // 후광 지름 상한(화면 짧은 변 비율): 가까이 ≤ HALO_NEAR_M, 멀리 ≥ HALO_FAR_M
 export const HALO_SCREEN_NEAR = 0.1;
@@ -51,11 +52,13 @@ const VERTEX = /* glsl */ `
   ${HALO_DEFS}
   #define HALO_GROW_MAX_M 28.0
   #define DRONE_CYCLE ${DRONE_CYCLE.toFixed(1)}
+  #define VEH_LOD_BAND ${LOD_BAND.toFixed(1)}
   ${PATH_PARS}
   uniform float uMode;
   uniform vec3 uHead; uniform vec3 uTail; uniform vec3 uGlowA; uniform vec3 uGlowB;
   attribute vec4 iPos; attribute vec4 iColor; attribute vec4 iRect; attribute vec4 iParam;
   attribute vec2 iSize; attribute vec2 aCorner; attribute float aKind;
+  attribute vec3 iDim; attribute vec3 aAbs; uniform float uVehNear;
   varying vec2 vUv; varying vec3 vCol; varying float vAlpha; varying vec4 vRect; varying vec4 vParam;
   varying float vWorldY; varying float vPower; varying float vFace; varying float vFade;
   varying vec2 vWorld; varying float vPool; varying float vKind;
@@ -171,34 +174,47 @@ const VERTEX = /* glsl */ `
       vec2 toCam = cameraPosition.xz - iPos.xz; // 반대편 물줄기는 틈으로 비치므로 흐리게
       vFade *= mix(0.2, 1.0, step(0.0, dot(outw, toCam)));
     } else if (uMode > 2.5) {
+      float kind = aKind;
       vec3 P; vec3 F; vec3 R; float fade;
       vehicleFrame(P, F, R, fade);
-      vec3 world = P + F * position.x + vec3(0.0, position.y, 0.0) + R * position.z;
+      vec3 lp = position * iDim + aAbs; // 차 불빛은 단위 차 기준
+      float camP = distance(cameraPosition, P);
+      if (uVehNear != 0.0) {
+        float farT = smoothstep(abs(uVehNear) - VEH_LOD_BAND, abs(uVehNear) + VEH_LOD_BAND, camP);
+        fade *= uVehNear > 0.0 ? 1.0 - farT : farT; // 차체 디더 띠와 같은 폭으로 밝기를 넘긴다
+      }
+      vec3 world = P + F * lp.x + vec3(0.0, lp.y, 0.0) + R * lp.z;
       mvPosition = viewMatrix * vec4(world, 1.0);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), F);
       vec3 col;
-      if (aKind < 0.5) {
+      if (kind < 0.5 || (kind > 4.5 && kind < 5.5)) {
         col = uHead * (0.25 + 0.75 * smoothstep(-0.2, 0.6, facing));
-      } else if (aKind < 1.5) {
+      } else if (kind < 1.5 || kind > 5.5) {
         col = uTail * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -facing));
-      } else if (aKind < 2.5) {
+      } else if (kind < 2.5) {
         col = uHead * 0.035 * uNight;
-      } else if (aKind < 3.5) {
+      } else if (kind < 3.5) {
         col = mix(uGlowA, uGlowB, step(0.5, fract(iExtra.y * 0.618)));
       } else {
         col = mix(uHead * 0.22, uGlowA * 0.45, step(0.7, fract(iExtra.y * 0.317)));
       }
-      if (aKind < 1.5 || (aKind > 2.5 && aKind < 3.5)) {
-        float size = aKind > 2.5 ? 1.1 : (aKind < 0.5 ? 0.32 : 0.28);
-        float vd = -mvPosition.z;
+      float vd = -mvPosition.z;
+      float pxM = max(vd, 1.0) / max(projectionMatrix[0][0], projectionMatrix[1][1]); // 화면 높이 1당 m
+      if (kind > 4.5) {
+        vec3 along = (viewMatrix * vec4(R, 0.0)).xyz;
+        vec2 dir = length(along.xy) > 1e-4 ? normalize(along.xy) : vec2(1.0, 0.0);
+        mvPosition.xy += vec2(-dir.y, dir.x) * aCorner.y * max(0.06, 0.0016 * pxM); // 얇은 선, 멀어도 1~2 px
+        col *= 0.55;
+      } else if (kind < 1.5 || (kind > 2.5 && kind < 3.5)) {
+        float size = kind > 2.5 ? 1.1 : (kind < 0.5 ? 0.24 : 0.2) * (uVehNear < 0.0 ? 1.35 : 1.0); // 먼 단계는 #279 이전 크기
         float k = clamp(vd / 90.0, 1.0, 7.0);
         float vFar = smoothstep(HALO_NEAR_M, HALO_FAR_M, vd); // 후광과 같은 화면 크기 상한
-        float vCap = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, vFar) * max(vd, 1.0)
-          / max(projectionMatrix[0][0], projectionMatrix[1][1]);
+        float vCap = mix(HALO_SCREEN_NEAR, HALO_SCREEN_FAR, vFar) * pxM;
         mvPosition.xy += aCorner * min(size * k, vCap);
         col /= k;
       }
-      vCol = col * fade * mix(0.35, 1.0, uNight);
+      col *= fade;
+      vCol = col * mix(0.35, 1.0, uNight);
       vUv = aCorner;
       vKind = aKind;
     } else {
@@ -341,7 +357,9 @@ const FRAGMENT = /* glsl */ `
       gl_FragColor = vec4(col * a, 1.0);
     } else if (uMode > 2.5) {
       float a;
-      if (vKind > 3.5) {
+      if (vKind > 4.5) {
+        a = (1.0 - smoothstep(0.8, 1.0, abs(vUv.x))) * exp(-vUv.y * vUv.y * 2.5);
+      } else if (vKind > 3.5) {
         float pane = 1.0 - step(0.78, fract(vUv.x * 0.625));
         a = pane * smoothstep(0.0, 0.15, vUv.y) * (1.0 - smoothstep(0.85, 1.0, vUv.y));
       } else if (vKind > 1.5 && vKind < 2.5) {

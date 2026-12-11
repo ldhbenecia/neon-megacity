@@ -77,6 +77,20 @@ export interface InfraColors {
   stageLine: RGB;
   poolWater: RGB;
   poolLane: RGB;
+  bikePath: RGB;
+  bikeCenter: RGB;
+  bikeEdge: RGB;
+  walkPath: RGB;
+  parkMat: readonly RGB[];
+  parkTent: readonly RGB[];
+  parkLantern: RGB;
+  parkLamp: RGB;
+  kioskBody: RGB;
+  kioskWindow: RGB;
+  kioskSign: RGB;
+  kioskTable: RGB;
+  gymFrame: RGB;
+  gymAccent: RGB;
 }
 
 const GUIDEWAY = 0x9fabb2;
@@ -86,6 +100,10 @@ const GANTRY = 0xb89a2a; // 안전 노랑
 const DECK_WOOD = 0x4a3c2e;
 const PONTOON = 0x5c6266;
 const HULL = 0xc8ccce;
+const BIKE_PATH = 0x1c2224;
+const WALK_PATH = 0x4a3a34; // 우레탄 산책로
+const KIOSK = 0xd6dcdc;
+const GYM = 0x2f6f8a;
 
 function mix(a: RGB, b: RGB): RGB {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -164,5 +182,29 @@ export function infraColors(): InfraColors {
     stageLine: lin(NEON.neonMagenta.hex, 2.8),
     poolWater: lin(NEON.neonCyan.hex, 0.45), // 수영장 바닥 조명, 면이 넓어 낮게
     poolLane: lin(NEON.neonWhite.hex, 0.9),
+    bikePath: lin(BIKE_PATH),
+    bikeCenter: lin(MATERIAL.laneYellow),
+    bikeEdge: lin(NEON.neonCyan.hex, 0.7),
+    walkPath: lin(WALK_PATH),
+    parkMat: [
+      lin(NEON.neonCyan.hex, 0.35),
+      lin(NEON.neonAmber.hex, 0.4),
+      lin(NEON.neonMagenta.hex, 0.3),
+      lin(MATERIAL.laneWhite, 0.7),
+    ],
+    parkTent: [
+      lin(NEON.neonOrange.hex, 0.45),
+      lin(NEON.neonTeal.hex, 0.4),
+      lin(MATERIAL.laneYellow),
+      lin(MATERIAL.concrete),
+    ],
+    parkLantern: lin(NEON.windowWarm.hex, 1.6),
+    parkLamp: lin(MATERIAL.streetLightCore, 2.4),
+    kioskBody: lin(KIOSK),
+    kioskWindow: lin(NEON.windowCool.hex, 0.55),
+    kioskSign: lin(NEON.neonCyan.hex, 1.4),
+    kioskTable: lin(MATERIAL.concrete),
+    gymFrame: lin(GYM),
+    gymAccent: lin(MATERIAL.laneYellow),
   };
 }

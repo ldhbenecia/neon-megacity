@@ -1,9 +1,10 @@
-import { EDGE_ZONE_IDS, zoneAt } from '../districts';
+import { EDGE_ZONE_IDS, edgeHalfX, zoneAt } from '../districts';
 import { onBridge } from '../highways';
-import { footprintObb, obbBounds, obbOverlap, type Obb } from '../math';
+import { footprintObb, obbBounds, obbOverlap, pointSegmentDistance, type Obb } from '../math';
 import { HALF_X, HALF_Z, bankPoint, RIVER, parkWidthAt, riverFrame, surfaceHeight } from '../river';
-import { GridHash } from '../spatial';
+import { GridHash, segmentBounds } from '../spatial';
 import type {
+  Block,
   Bridge,
   BuildingSpec,
   DistrictZone,
@@ -25,6 +26,7 @@ export function buildSlots(
   bridges: readonly Bridge[],
   alleys: LotsResult['alleys'],
   keepout: readonly Obb[],
+  seam: readonly Block[] = [],
 ): StreetSlot[] {
   const rng = zoneRng(seed, 'slots');
   const hash = new GridHash();
@@ -37,11 +39,12 @@ export function buildSlots(
       if (obbOverlap(footprints[id] as Obb, probe)) return false;
     }
     if (inKeepout(keepout, p.x, p.z, 1)) return false;
+    const zone = zoneAt(p.x, p.z);
     return (
-      Math.abs(p.x) < HALF_X &&
+      Math.abs(p.x) < edgeHalfX(zone.id) &&
       Math.abs(p.z) < HALF_Z &&
       surfaceHeight(p.x, p.z) > RIVER.waterY + 0.5 &&
-      buildableGround(zoneAt(p.x, p.z), p.x, p.z)
+      buildableGround(zone, p.x, p.z)
     );
   };
   const add = (kind: SlotKind, p: Vec2, rotY: number): void => {
@@ -113,6 +116,7 @@ export function buildSlots(
     );
   }
   edgeGreen(seed, add);
+  seamTrees(seed, roads, seam, add);
   return slots;
 }
 
@@ -130,6 +134,31 @@ function edgeGreen(seed: number, add: (kind: SlotKind, p: Vec2, rotY: number) =>
       if (!EDGE_ZONE_IDS.has(zone.id)) continue;
       const want = zone.kind === 'park' ? 0.45 : 0.25 * (1 - f); // SEOUL.md 7.4 나무 수 한도
       if (rng.chance(want)) add('tree', p, rng.range(0, Math.PI * 2));
+    }
+  }
+}
+
+// 옛 끝과 확장 띠 사이 선형 공원: 도로 위만 피해 심는다
+function seamTrees(
+  seed: number,
+  roads: readonly Road[],
+  seam: readonly Block[],
+  add: (kind: SlotKind, p: Vec2, rotY: number) => void,
+): void {
+  const rng = zoneRng(seed, 'slots:seam');
+  const hash = new GridHash();
+  roads.forEach((r, id) => hash.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
+  const onRoad = (p: Vec2): boolean =>
+    hash.query({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z }).some((id) => {
+      const r = roads[id] as Road;
+      return pointSegmentDistance(p, r.a, r.b) < r.width / 2 + 2;
+    });
+  for (const b of seam) {
+    for (let u = -b.w / 2 + 6; u < b.w / 2 - 4; u += 16) {
+      for (let v = -b.d / 2 + 6; v < b.d / 2 - 4; v += 16) {
+        const p = { x: b.x + u + rng.range(-4, 4), z: b.z + v + rng.range(-4, 4) };
+        if (rng.chance(0.5) && !onRoad(p)) add('tree', p, rng.range(0, Math.PI * 2));
+      }
     }
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { zoneAt } from '../src/city/districts';
 import { LAYOUT } from '../src/city/layout';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
 import { toLocal, toWorld } from '../src/city/math';
@@ -48,14 +49,15 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     }
   });
 
-  it('sets the 잠실 tower at 555 m and keeps the 국회의사당 on 여의도', () => {
+  it('sets the 잠실 tower at 555 m and keeps the 국회의사당 on the west end of 여의도', () => {
     expect(mark('jamsil-blade').h).toBe(555);
     expect(mark('jamsil-blade').kind).toBe('supertall');
     const assembly = LAYOUT.buildings.find((b) => b.id === mark('yeouido-assembly').buildingId);
-    expect(assembly?.zoneId).toBe('yeouido');
+    expect(assembly?.zoneId).toBe('yeouido-west');
+    expect(assembly!.x).toBeLessThan(mark('yeouido-gold').x - 300);
   });
 
-  it('floats the 반포 islands on the river and keeps the 석촌호수 clear of buildings and streets', () => {
+  it('floats the 반포 islands on the river and keeps buildings off the 석촌호수 site (roads and slots: lakes.test.ts)', () => {
     for (const c of corners(mark('banpo-floating'))) {
       expect(waterSignedDistance(c.x, c.z)).toBeLessThan(0);
     }
@@ -66,18 +68,6 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
     };
     for (const b of LAYOUT.buildings) {
       expect(inLake(b.x, b.z, Math.max(b.w, b.d) / 2), `building ${b.id}`).toBe(false);
-    }
-    // Lake rectangle grown by the road's half width: sample each road every 5 m.
-    for (const r of LAYOUT.roads) {
-      const n = Math.ceil(Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) / 5);
-      for (let i = 0; i <= n; i++) {
-        const x = r.a.x + ((r.b.x - r.a.x) * i) / n;
-        const z = r.a.z + ((r.b.z - r.a.z) * i) / n;
-        expect(inLake(x, z, r.width / 2), `road ${r.id}`).toBe(false);
-      }
-    }
-    for (const s of LAYOUT.slots) {
-      expect(inLake(s.x, s.z, 1), `slot ${s.kind}`).toBe(false);
     }
   });
 
@@ -110,8 +100,27 @@ describe('Seoul landmarks (SEOUL.md 4.5)', () => {
       // 석촌호수 side (south of the tower) stays low.
       if (b.z > jamsil.z) expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(110);
     }
-    for (const b of around('yeouido-gold', 160)) {
-      expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(260);
+    for (const b of around('yeouido-gold', 75)) {
+      expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(60);
+    }
+    for (const id of ['yeouido-assembly', 'sangam-stadium', 'jamsil-stadium']) {
+      expect(around(id, 100), id).toEqual([]);
+    }
+  });
+
+  it('shows the real neighbourhood in the HUD for each landmark', () => {
+    const want: Record<string, string> = {
+      'dongdaemun-plaza': '동대문',
+      heunginjimun: '동대문',
+      'jongno-tower': '종로·광화문',
+      'sangam-stadium': '상암',
+      'yeouido-gold': '여의도',
+      'jamsil-blade': '잠실',
+      'namsan-mast': '남산',
+    };
+    for (const [id, name] of Object.entries(want)) {
+      const l = mark(id);
+      expect(zoneAt(l.x, l.z).name, id).toBe(name);
     }
   });
 

@@ -1,15 +1,24 @@
 import {
   LAYOUT,
+  buildingContaining,
   isNorthOfRiver,
+  raycastBuildings,
   surfaceHeight,
+  type BuildingSpec,
   type DistrictZone,
   type Landmark,
   type Layout,
   type Vec3,
 } from '../city/layout';
 import { CAMERA_LIMITS, cameraPreset, type CameraPreset } from '../core/query';
-import { cameraFloor, resolveCollision, targetFloor } from './collision';
-import { clamp } from '../city/math';
+import {
+  BEARING_STEPS,
+  cameraFloor,
+  frameBuildingClear,
+  resolveCollision,
+  targetFloor,
+} from './collision';
+import { DEG, clamp } from '../city/math';
 import { fitPolar, type Pose } from './motion';
 import { poseInLimits, type UxQuery } from './query';
 
@@ -161,17 +170,59 @@ export interface LandmarkView extends Pose {
   buildingId: number | null;
 }
 
+// 강 쪽에서 보면 옆면이나 뒷면이 보이는 랜드마크: rotY에 더할 각. 카메라는 방위 b의 (sin b, cos b) 쪽에 선다
+const LANDMARK_FRONT: Readonly<Record<string, number>> = {
+  'seoul-station': 0, // 역사 정면(+x, 동쪽)
+  sungnyemun: Math.PI, // 홍예(문 통로)가 난 긴 면, 세종대로가 있는 북동쪽
+};
+
+const FAR = 1000; // m, 방위만 전하는 가상 카메라까지의 거리
+
 export function landmarkView(L: Layout, lm: Landmark): LandmarkView {
   const north = isNorthOfRiver(lm.x, lm.z);
-  const size = Math.max(lm.h, Math.hypot(lm.w, lm.d), 60);
-  const back = clamp(size * 1.4 + 120, 220, 900);
-  const ty = surfaceHeight(lm.x, lm.z) + lm.h * 0.4;
-  const pose: Pose = {
-    position: { x: lm.x, y: ty + back * 0.5, z: lm.z + (north ? 1 : -1) * back },
-    target: { x: lm.x, y: ty, z: lm.z },
-  };
-  for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
+  const front = LANDMARK_FRONT[lm.id];
+  const bearing = front !== undefined ? lm.rotY + front : north ? 0 : Math.PI;
+  const b = lm.buildingId !== null ? L.buildings[lm.buildingId] : undefined;
+  const pose = b ? buildingLandmarkPose(L, b, bearing) : openLandmarkPose(L, lm, bearing);
   return { id: lm.id, name: lm.name, north, buildingId: lm.buildingId, ...safePose(L, pose) };
+}
+
+function buildingLandmarkPose(L: Layout, b: BuildingSpec, bearing: number): Pose {
+  const from = {
+    x: b.x + Math.sin(bearing) * FAR,
+    y: b.baseY + b.h * 0.5 + FAR * Math.tan(30 * DEG),
+    z: b.z + Math.cos(bearing) * FAR,
+  };
+  return frameBuildingClear(L, b, from, true);
+}
+
+function openLandmarkPose(L: Layout, lm: Landmark, bearing: number): Pose {
+  const size = Math.max(lm.h, Math.hypot(lm.w, lm.d), 60);
+  const back = lm.kind === 'floatingIslands' ? 150 : clamp(size * 1.4 + 120, 220, 900); // 강 위라 가릴 것이 없어 낮은 섬이 작게 보이지 않게 당김
+  const ground = surfaceHeight(lm.x, lm.z);
+  const ty = ground + lm.h * 0.4;
+  const target = { x: lm.x, y: ty, z: lm.z };
+  let first: Pose | null = null;
+  for (const step of BEARING_STEPS) {
+    const a = bearing + step * DEG;
+    const pose: Pose = {
+      position: { x: lm.x + Math.sin(a) * back, y: ty + back * 0.5, z: lm.z + Math.cos(a) * back },
+      target,
+    };
+    for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
+    first ??= pose;
+    const p = pose.position;
+    const seen = [0.15, 0.5, 0.9].every((f) => {
+      const hit = raycastBuildings(L, p, {
+        x: lm.x - p.x,
+        y: ground + lm.h * f - p.y,
+        z: lm.z - p.z,
+      });
+      return !hit || hit.t >= 1 || hit.id === lm.buildingId;
+    });
+    if (seen && buildingContaining(L, p.x, p.y, p.z) === null) return pose;
+  }
+  return first as Pose;
 }
 
 let landmarkCache: LandmarkView[] | null = null;

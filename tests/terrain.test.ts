@@ -40,6 +40,7 @@ import {
 import { buildChannel } from '../src/terrain/channel';
 import { buildGround, mergeFlatCells, mountainSplit } from '../src/terrain/ground';
 import { forestMask } from '../src/terrain/forest';
+import { lakeDistance } from '../src/terrain/lake';
 import { FORM_REACH } from '../src/terrain/peakForms';
 import { shadeValleys, valleyShade } from '../src/terrain/groundColor';
 import { RIM_BAND, rimBand, rimWallColor, rimWallFog, rimWeight } from '../src/terrain/rim';
@@ -293,6 +294,7 @@ describe('ground grid', () => {
       const r = Math.hypot(x, z);
       expect(r).toBeLessThanOrEqual(groundRadius() + 1e-3);
       expect(r).toBeLessThan(near.radius);
+      if (nearLake(x, z)) continue; // 석촌호수 물가의 벽과 산책로는 lake-terrain.test.ts가 본다
       // Rim vertices sit in collapsed sliver cells, so their normals are meaningless. Rock faces on
       // the ridges reach past 60°; anything above ~72° (or facing down) is a fold, not a slope.
       if (r < groundRadius() - 1) expect(nrm.getY(v)).toBeGreaterThan(0.3);
@@ -311,6 +313,7 @@ describe('ground grid', () => {
       b.fromBufferAttribute(pos, index.getX(i + 1));
       c.fromBufferAttribute(pos, index.getX(i + 2));
       if (Math.hypot(a.x, a.z) > groundRadius() - 1) continue;
+      if (nearLake(a.x, a.z)) continue;
       const n = c.sub(b).cross(a.sub(b));
       if (n.length() > 1e-6 && n.y <= 0) down++;
     }
@@ -397,6 +400,7 @@ describe('ground grid', () => {
       const m = midOf(k);
       if (Math.abs(m.x) > CITY.halfX || Math.abs(m.z) > CITY.halfZ) continue;
       if (groundWaterDistance(m.x, m.z) < 60) continue;
+      if (nearLake(m.x, m.z)) continue;
       checked.push(e);
     }
     // In 3D: a crack is a fine vertex lifted off the coarse edge.
@@ -708,3 +712,7 @@ describe('mountainSplit', () => {
     expect(n).toBeLessThan(split.length / 2);
   });
 });
+
+function nearLake(x: number, z: number): boolean {
+  return LAYOUT.lakes.some((l) => lakeDistance([l], x, z) < l.shoreW + 4);
+}

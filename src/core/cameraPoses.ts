@@ -68,15 +68,18 @@ function streetLook(road: Road, t: number, reverse: boolean): Pose {
   const s = Math.min(reverse ? 1 - t : t, 1 - 160 / len) * len;
   const px = from.x + ux * s;
   const pz = from.z + uz * s;
-  const tx = px + ux * 140;
-  const tz = pz + uz * 140;
+  const tx = px + ux * STREET_LOOK;
+  const tz = pz + uz * STREET_LOOK;
   return {
     position: [px, surfaceHeight(px, pz) + STREET_EYE, pz],
-    target: [tx, surfaceHeight(tx, tz) + 2, tz],
+    target: [tx, surfaceHeight(tx, tz) + STREET_TARGET_Y, tz],
   };
 }
 
-const STREET_EYE = 8;
+// 홍대 배너(길 위 6~9 m)와 줄 전구(4.8~6.2 m, 처짐 포함) 아래에서 올려다보는 높이
+const STREET_EYE = 3.5; // m
+const STREET_LOOK = 60; // m, 이 거리에서 maxPolarAngle 여유를 지키려면 타깃이 눈보다 1.6 m 넘게 낮아야 해 비탈길이 탈락하지 않게 짧게 둔다
+const STREET_TARGET_Y = 0.5; // m
 
 export function streetFrontage({ position: p, target: t }: Pose): number {
   const dx = t[0] - p[0];
@@ -105,7 +108,7 @@ const MIN_DROP = Math.tan(Math.PI / 2 - CAMERA_LIMITS.maxPolarAngle + POLAR_MARG
 function streetViewClear({ position: p, target: t }: Pose, strict = true): boolean {
   if (p[1] - t[1] < Math.hypot(t[0] - p[0], t[2] - p[2]) * MIN_DROP) return false;
   if (!strict) return terrainClear(p, t);
-  if (Math.abs(p[1] - STREET_EYE - (t[1] - 2)) > 4) return false;
+  if (Math.abs(p[1] - STREET_EYE - (t[1] - STREET_TARGET_Y)) > 4) return false;
   const dx = t[0] - p[0];
   const dz = t[2] - p[2];
   const len = Math.hypot(dx, dz);

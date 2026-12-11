@@ -68,6 +68,54 @@ Because SwiftShader does not reproduce GPU-specific NaN or precision bugs, **a f
 `npm run perf` on a real GPU is required before merging** any change to shaders, post-processing,
 lighting or materials; paste its screen column in the PR body. CI keeps its SwiftShader checks.
 
+## Snapshot: main 3e84a69 (2088 detail pass, layout bounds, Seoul Station and Assembly forms)
+
+Apple M4 (Metal ANGLE), 1600×900 at DPR 1.5 (tier high), full quality, `rain=0.35`, `npm run perf`
+(240 frames per scenario), measured by the manager on a quiet machine. All 18 scenarios pass the
+screen check with no console errors. The topdown sunset p95 of 28.6 ms is a single spike in that run.
+
+| scenario                   | frame ms (mean / p95) | calls | tris   | programs | textures | geo MB | tex MB | black % (rest / move) |
+| -------------------------- | --------------------- | ----- | ------ | -------- | -------- | ------ | ------ | --------------------- |
+| 1 한강과 용산 · night      | 6.1 / 7.5             | 136   | 0.97 M | 41       | 34       | 76.0   | 94.4   | 4 / 11                |
+| 1 한강과 용산 · sunset     | 6.3 / 7.3             | 134   | 0.96 M | 41       | 34       | 76.0   | 94.4   | 1 / 5                 |
+| 1 한강과 용산 · noon       | 6.2 / 7.7             | 132   | 0.96 M | 41       | 34       | 76.0   | 94.4   | 0 / 0                 |
+| 2 여의도 상공 · night      | 6.3 / 7.4             | 96    | 0.91 M | 41       | 34       | 77.1   | 94.4   | 0 / 0                 |
+| 2 여의도 상공 · sunset     | 6.6 / 7.7             | 94    | 0.91 M | 41       | 34       | 77.1   | 94.4   | 0 / 0                 |
+| 2 여의도 상공 · noon       | 6.6 / 7.8             | 92    | 0.91 M | 41       | 34       | 77.1   | 94.4   | 0 / 0                 |
+| 6 잠실 스카이라인 · night  | 5.4 / 6.9             | 97    | 0.87 M | 41       | 32       | 76.5   | 94.4   | 8 / 9                 |
+| 6 잠실 스카이라인 · sunset | 5.5 / 6.7             | 95    | 0.86 M | 41       | 32       | 76.5   | 94.4   | 0 / 0                 |
+| 6 잠실 스카이라인 · noon   | 5.5 / 6.6             | 93    | 0.86 M | 41       | 32       | 76.5   | 94.4   | 0 / 0                 |
+| 7 홍대 골목 · night        | 6.4 / 7.7             | 121   | 1.01 M | 41       | 34       | 84.3   | 94.4   | 14 / 15               |
+| 7 홍대 골목 · sunset       | 6.8 / 8.2             | 119   | 1.01 M | 41       | 34       | 84.3   | 94.4   | 6 / 16                |
+| 7 홍대 골목 · noon         | 7.1 / 8.5             | 116   | 1.01 M | 41       | 34       | 84.3   | 94.4   | 0 / 1                 |
+| overview · night           | 8.5 / 12.2            | 155   | 0.96 M | 41       | 33       | 75.9   | 94.4   | 0 / 0                 |
+| overview · sunset          | 8.6 / 15.7            | 153   | 0.96 M | 41       | 33       | 75.9   | 94.4   | 0 / 0                 |
+| overview · noon            | 8.6 / 12.9            | 151   | 0.96 M | 41       | 33       | 75.9   | 94.4   | 0 / 0                 |
+| topdown · night            | 10.7 / 15.3           | 156   | 0.94 M | 41       | 33       | 75.9   | 94.4   | 6 / 20                |
+| topdown · sunset           | 11.1 / 28.6           | 154   | 0.94 M | 41       | 33       | 75.9   | 94.4   | 0 / 0                 |
+| topdown · noon             | 11.0 / 14.5           | 152   | 0.94 M | 41       | 33       | 75.9   | 94.4   | 0 / 0                 |
+
+Budget (draw calls 220, triangles 1.2 M, programs 42): worst 156 calls (topdown), 1.01 M triangles
+(홍대), 41 programs, 32–34 textures (94.4 MB). Boot stages:
+
+| stage       | min–max (18 boots) | median  |
+| ----------- | ------------------ | ------- |
+| lighting    | 38–54 ms           | 42 ms   |
+| terrain     | 206–283 ms         | 244 ms  |
+| buildings   | 330–420 ms         | 366 ms  |
+| infra       | 115–131 ms         | 118 ms  |
+| neon        | 199–238 ms         | 206 ms  |
+| atmosphere  | 38–45 ms           | 39 ms   |
+| compile     | 178–208 ms         | 185 ms  |
+| first-frame | 38–275 ms          | 41 ms   |
+| interactive | 1660–2000 ms       | 1754 ms |
+| 0 0         |
+
+JS (`npm run size`, measured from a build of the same commit): initial 337.5 KB gzip (app chunk
+211.7 KB, the shared three core + city chunk `palace-*.js` 114.3 KB; the chunk takes its name
+from a city module, but 371 of its 413 raw KB are `three.core.js`), boot-parallel neonCore
+41.1 KB, city worker 63.6 KB. After the infra boot chunk (see "JS bundle" below): initial 316.1 KB.
+
 ## Snapshot: main c546911 (Seoul presets #105, phase-2 modules)
 
 Apple M4 (Metal ANGLE), 1600×900 at DPR 1.5 (tier high), full quality, `rain=0.35`, `npm run perf`
@@ -567,6 +615,26 @@ initial only. Measured with `npm run perf` on the M4 (18 scenarios, medians): in
 first frame 69 → 45 ms, interactive (power-on) 3030 → 2239 ms. Two runs only, so the absolute
 gain is noisy, but no stage got slower. The earlier "dropped" verdict above was for lazy chunks
 fetched at their own boot stage; this one is fetched at evaluation time.
+
+**Update (infra boot chunk).** At 337.5 KB on main 3e84a69 `src/main.ts` loads `src/infra/index.ts`
+the same way as neon: `import()` while the app chunk is evaluated, registered with
+`provideBootChunk('infra', ...)`, retried once, and on a second failure the city boots without
+infra. `vite.config.ts` names a feature folder's `index.ts` chunk after the folder (`infra-*.js`)
+so `npm run size` counts it as `boot`. The `?stats` hooks (`statsHooks.ts`, `memory.ts`) now load
+with the UI chunk, before `__city.powered`. Initial 337.5 → 316.1 KB (app chunk 211.7 → 190.1 KB),
+boot-parallel 43.7 → 65.8 KB (infra 21.3 KB), initial + boot 381.2 → 381.9 KB. `npm run perf --
+--only="여의도 상공" --frames=30`, three runs each (the main runs came after, at a higher load):
+infra init 121–135 vs 128–193 ms, interactive 1822–2064 vs 2069–2872 ms; no stage got slower.
+
+**Update (manager): the target is the first load, initial + boot-parallel, ≤ 365 KB.** Moving code
+into a boot chunk only shifts bytes, so `npm run size` now prints a `first load` line (initial +
+boot) and warns above 365 KB. Real savings come from code the first frame does not run: the
+main-thread fallback for the city worker's geometry (`src/city/prebuild.ts`, shared with the
+worker) is a lazy chunk fetched only when the worker gave no data (retried once; a second failure
+shows the boot error screen as before, `awaitPrebuilt(name, LAYOUT)` in `main.ts`), and the
+building card text (`cardInfo.ts`) loads on the first selection. First load 382.6 → 378.6 KB
+(initial 316.5 → 312.5 KB) on main ebcfb36, 385.5 → 381.3 KB on main b1e7ef8. Next: landmark forms as a lazy mesh group
+(hangang-lm, about −5 KB).
 
 ## Asset budget (external files)
 

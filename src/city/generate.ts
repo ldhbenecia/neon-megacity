@@ -5,15 +5,28 @@ import { highwaySamples, makeBridges, makeHighways } from './highways';
 import { ISLANDS, MOUNTAINS, RIVER, SAETGANG, riverWidthAt } from './river';
 import { palacePonds, palaceWalls } from './palace';
 import { GridHash, segmentBounds } from './spatial';
-import type { BuildingSpec, Layout, PeakForm, Ridge, RidgePeak, Vec2 } from './types';
+import type {
+  Block,
+  Bounds,
+  BuildingSpec,
+  Layout,
+  PeakForm,
+  Ridge,
+  RidgePeak,
+  Road,
+  Vec2,
+} from './types';
 import { zoneRng, Obstacles } from './generator/ground';
 import { buildRoads } from './generator/roads';
 import { SANGGA_ALLEY } from './generator/lotGrid';
 import { buildLots } from './generator/lots';
 import { buildSpecs } from './generator/specs';
 import { buildSlots } from './generator/slots';
+import { seamBlocks } from './generator/seam';
 import { makeSkyLanes, buildingHash } from './generator/skyLanes';
 import { makeLandmarks, landmarkSites } from './generator/landmarks';
+import { makeLakes, splitLakeKeepout } from './generator/lakes';
+import { makePlaces } from './generator/places';
 
 export { MAX_SLENDER } from './generator/megaPlan';
 export { FLAT_GROUND, PALACE_FRONT_DEPTH, riverSweep } from './generator/ground';
@@ -81,7 +94,8 @@ export function generateLayout(seed = 2077): Layout {
   const highways = makeHighways(bridges);
   const namedRoads = makeNamedRoads(bridges);
   const sites = landmarkSites(namedRoads, highways, bridges);
-  const roads = buildRoads(seed, bridges, namedRoads, [...sites.values()]);
+  const keepout = splitLakeKeepout(sites);
+  const roads = buildRoads(seed, bridges, namedRoads, keepout);
 
   const obstacles = new Obstacles();
   for (const r of roads) obstacles.add(r.a, r.b, r.width / 2 + 0.5);
@@ -126,12 +140,16 @@ export function generateLayout(seed = 2077): Layout {
     for (const id of b.buildingIds) (buildings[id] as BuildingSpec).blockId = i;
     b.id = i;
   });
-  const slots = buildSlots(seed, roads, buildings, bridges, alleys, [...sites.values()]);
+  const seam = seamBlocks(buildings, highways, usedBlocks.length + openBlocks.length);
+  const slots = buildSlots(seed, roads, buildings, bridges, alleys, keepout, seam);
+
+  const landmarks = makeLandmarks(buildings, sites);
 
   return {
     seed,
     extentX: EXTENT_X,
     extentZ: EXTENT_Z,
+    bounds: contentBounds(buildings, roads, [...usedBlocks, ...openBlocks, ...seam]),
     districts: [...ZONES],
     river: {
       ...RIVER,
@@ -148,15 +166,38 @@ export function generateLayout(seed = 2077): Layout {
     highways,
     ridges: makeRidges(seed),
     roads,
-    blocks: [...usedBlocks, ...openBlocks],
+    blocks: [...usedBlocks, ...openBlocks, ...seam],
     buildings,
     slots,
     islands: ISLANDS.map((i) => ({ ...i, polygon: i.polygon.map((p) => ({ ...p })) })),
     mountains: MOUNTAINS.map((m) => ({ ...m, peak: { ...m.peak } })),
     namedRoads,
-    landmarks: makeLandmarks(buildings, sites),
+    landmarks,
     skyLanes: makeSkyLanes(buildings, buildingHash(buildings)),
     palaceWalls: palaceWalls(roads.filter((r) => r.kind !== 'stair')),
     palacePonds: palacePonds(),
+    lakes: makeLakes(sites),
+    places: makePlaces(landmarks),
   };
+}
+
+export function contentBounds(
+  buildings: readonly BuildingSpec[],
+  roads: readonly Road[],
+  blocks: readonly Block[],
+): Bounds {
+  const b: Bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  const add = (x: number, z: number, r: number): void => {
+    b.minX = Math.min(b.minX, x - r);
+    b.maxX = Math.max(b.maxX, x + r);
+    b.minZ = Math.min(b.minZ, z - r);
+    b.maxZ = Math.max(b.maxZ, z + r);
+  };
+  for (const s of buildings) add(s.x, s.z, Math.hypot(s.w, s.d) / 2);
+  for (const r of roads) {
+    add(r.a.x, r.a.z, r.width / 2);
+    add(r.b.x, r.b.z, r.width / 2);
+  }
+  for (const k of blocks) add(k.x, k.z, Math.hypot(k.w, k.d) / 2);
+  return b;
 }
