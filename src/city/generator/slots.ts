@@ -1,4 +1,4 @@
-import { EDGE_ZONE_IDS, zoneAt } from '../districts';
+import { EDGE_ZONE_IDS, edgeHalfX, zoneAt } from '../districts';
 import { onBridge } from '../highways';
 import { footprintObb, obbBounds, obbOverlap, pointSegmentDistance, type Obb } from '../math';
 import { HALF_X, HALF_Z, bankPoint, RIVER, parkWidthAt, riverFrame, surfaceHeight } from '../river';
@@ -39,11 +39,12 @@ export function buildSlots(
       if (obbOverlap(footprints[id] as Obb, probe)) return false;
     }
     if (inKeepout(keepout, p.x, p.z, 1)) return false;
+    const zone = zoneAt(p.x, p.z);
     return (
-      Math.abs(p.x) < HALF_X &&
+      Math.abs(p.x) < edgeHalfX(zone.id) &&
       Math.abs(p.z) < HALF_Z &&
       surfaceHeight(p.x, p.z) > RIVER.waterY + 0.5 &&
-      buildableGround(zoneAt(p.x, p.z), p.x, p.z)
+      buildableGround(zone, p.x, p.z)
     );
   };
   const add = (kind: SlotKind, p: Vec2, rotY: number): void => {
